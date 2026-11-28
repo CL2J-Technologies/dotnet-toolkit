@@ -17,11 +17,22 @@ updates:
         update-types:
           - minor
           - patch
+      # Everything the group above leaves, that is the majors: one pull request per dependency
+      # across every directory, instead of one per project (#135). A dependency goes to the first
+      # group it matches, so the minor and patch updates stay in the group above.
+      nuget-major:
+        group-by: dependency-name
+        patterns:
+          - "*"
     ignore:
-      # Majors held back on purpose until #76 ships them together, in one breaking release.
+      # Majors held back on purpose until #76 ships them (#103, #104, #136, #137).
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Data.SqlClient"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "MySqlConnector"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
