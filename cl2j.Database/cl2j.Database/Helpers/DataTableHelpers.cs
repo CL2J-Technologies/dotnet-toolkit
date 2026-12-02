@@ -16,8 +16,8 @@ namespace cl2j.Database.Helpers
                     dataTable.Columns.Add(column.Name, Types.TypeString);
                 else
                 {
-                    var propertyType = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
-                    dataTable.Columns.Add(column.Name, propertyType);
+                    var storedType = Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
+                    dataTable.Columns.Add(column.Name, storedType);
                 }
             }
 
@@ -38,6 +38,8 @@ namespace cl2j.Database.Helpers
                         values[i] = column.Property.PropertyType == Types.TypeDateTimeOffset && string.IsNullOrEmpty(column.ColumnAtribute.Default) ? DateTimeOffset.UtcNow : DBNull.Value;
                     else if (column.ColumnAtribute.Json)
                         values[i] = ConnectionExtensions.ToJsonString(v);
+                    else if (column.TypeHandler is { } handler)
+                        values[i] = handler.ToStoredValue(v) ?? DBNull.Value;
                     else
                         values[i] = v;
 

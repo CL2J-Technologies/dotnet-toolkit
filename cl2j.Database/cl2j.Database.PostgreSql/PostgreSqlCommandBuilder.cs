@@ -188,7 +188,7 @@ namespace cl2j.Database.PostgreSql
         ///
         ///     <para>
         ///     Binary COPY is strict: each value must be written with the type of its column, or the
-        ///     server refuses the stream. The type is therefore chosen per column from the property
+        ///     server refuses the stream. The type is therefore chosen per column from the stored
         ///     type, mirroring <see cref="MapClrType"/>. Npgsql has no per-importer transaction: the
         ///     COPY runs in the connection's current one, which is why the transaction given must be
         ///     the connection's own.
@@ -238,7 +238,8 @@ namespace cl2j.Database.PostgreSql
         private static async Task WriteValue(NpgsqlBinaryImporter writer, ColumnDescriptor column, object value, CancellationToken cancellationToken)
         {
             var attribute = column.ColumnAtribute;
-            var type = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
+            //The stored type: the rows already hold what a handler turned the values into.
+            var type = Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
 
             if (JsonType(column) is { } jsonType)
                 await writer.WriteAsync((string)value, jsonType, cancellationToken);
