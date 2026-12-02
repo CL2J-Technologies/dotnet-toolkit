@@ -36,6 +36,7 @@ await connection.BulkInsert(manySales);                                    // Sq
 - **Bulk insert is built in, and fast.** 1,000,000 rows in 1.70 s, against 1.61 s for hand-written `SqlBulkCopy` and 39.2 s for EF Core `AddRange` + `SaveChanges`.
 - **The SQL is written for you.** `CreateTable`, `Insert`, `Update`, `Delete`, `QueryKey`, `QueryKeys` (batched) and queries by example come from the class.
 - **JSON columns with one attribute:** `Json = true`.
+- **Extensible per database:** your own property types, another storage rule for a built-in type, provider-specific columns, your own key generator, another engine ([Extending](#extending-cl2jdatabase)).
 - **Generated, prefixed keys.** `KeyPrefix = "sal_"` gives identifiers you can attribute to a table in a log, with a pluggable generator.
 - **Plan-cache-friendly parameters.** They are declared from the column, not from the value, so the server's plan cache stays small and a `varchar` key stays seekable ([details](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/parameters-and-plan-cache.md)).
 - **Three database engines behind one API:** SQL Server, MySQL and PostgreSQL, each tested against a real server.
@@ -93,6 +94,8 @@ Every page lists what the repository's tests prove and says plainly what the lib
 | Insert, update (whole row or one column), delete | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
 | `SqlBulkCopy` from a list | [Bulk insert](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/bulk-insert.md) |
 | Properties stored as JSON | [JSON columns](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/json-columns.md) |
+| Properties of your own types (`Email`, `Money`, `OrderId`) through type handlers | [Type handlers](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md) |
+| Extending: own types, built-in type overrides, provider-specific columns, key generators, other engines | [Extending cl2j.Database](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/extending.md) |
 | Commit and rollback across several writes | [Transactions](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/transactions.md) |
 | Create, drop and check tables, foreign keys, defaults | [Schema](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/schema.md) |
 | 18 tested types, what each keeps and loses | [Type mapping](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-mapping.md) |
@@ -145,7 +148,7 @@ What the registration does:
   ```
 
 - Takes the identifier generator as an optional parameter: `AddSqlServerDatabase(o => ..., new PrefixedV7Generator())` (see [Replacing the identifier generator](#replacing-the-identifier-generator)).
-- Returns an `IDatabaseBuilder` (`Services` and `Name`), the hook for per-database extensions such as custom type handlers.
+- Returns an `IDatabaseBuilder` (`Services` and `Name`), the hook for per-database extensions: [type handlers](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md) are registered on it, with `.AddTypeHandler<Email, string>(e => e.Address, s => new Email(s))`.
 
 ## Which options and logger apply
 
@@ -256,7 +259,7 @@ A short prefix makes an identifier in a log attributable to its table. With no p
 
 ## Type mapping (SQL Server)
 
-`bool` -> `bit`, `byte` -> `tinyint`, `short` -> `smallint`, `int` -> `int`, `long` -> `bigint`, `float` -> `real`, `double` -> `float`, `decimal` -> `decimal(Length,Decimals)` (**`Length` is required**), `Guid` -> `uniqueidentifier`, `string` -> `varchar(Length)` or `varchar(max)`, `byte[]` -> `varbinary`, `DateTime` -> `datetime2`, `DateTimeOffset` -> `datetimeoffset`, `DateOnly` -> `date`, `TimeOnly`/`TimeSpan` -> `time`, `char` -> `char(1)`, enums -> `int` (not null), `Json = true` -> `nvarchar(max)` (`nvarchar(Length)`). Nullable value types are unwrapped. Any other type throws `No column type for '...'. Declare one with [Column(TypeName = "...")].`
+`bool` -> `bit`, `byte` -> `tinyint`, `short` -> `smallint`, `int` -> `int`, `long` -> `bigint`, `float` -> `real`, `double` -> `float`, `decimal` -> `decimal(Length,Decimals)` (**`Length` is required**), `Guid` -> `uniqueidentifier`, `string` -> `varchar(Length)` or `varchar(max)`, `byte[]` -> `varbinary`, `DateTime` -> `datetime2`, `DateTimeOffset` -> `datetimeoffset`, `DateOnly` -> `date`, `TimeOnly`/`TimeSpan` -> `time`, `char` -> `char(1)`, enums -> `int` (not null), `Json = true` -> `nvarchar(max)` (`nvarchar(Length)`). Nullable value types are unwrapped. Any other type needs `[Column(TypeName = "...")]` or a [type handler](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md); without either, `CreateTable` throws `No column type for '...'`.
 
 Three things to know:
 
@@ -324,6 +327,46 @@ Notes:
 - `BuildSelectStatement<T>(sql)` (on both `IDatabase` and a connection) returns the `SELECT` the library would build for `T`, optionally followed by your own `WHERE`/`ORDER BY` text.
 
 More: [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md), [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md), [Bulk insert](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/bulk-insert.md), [Transactions](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/transactions.md).
+
+# Extending cl2j.Database
+
+A property can have a type of your own. A **type handler**, registered on a database, converts it to and from a stored type; the DDL, the parameters, the bulk insert and the reads follow. This is a whole program, run with a SQL Server connection string as its argument:
+
+```cs
+using cl2j.Database;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
+    .AddTypeHandler<Email, string>(email => email.Address, address => new Email(address));
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Subscriber>();
+await connection.CreateTable<Subscriber>();                  // Contact is varchar(100)
+await connection.Insert(new Subscriber { Contact = new Email("ada@example.com") });
+
+var found = await connection.Query<Subscriber>(new { Contact = new Email("ada@example.com") });
+Console.WriteLine(found.Single().Contact.Address);           // ada@example.com
+
+public sealed record Email(string Address);
+
+[Table("Subscribers")]
+public class Subscriber
+{
+    public int Id { get; set; }
+
+    [Column(Length = 100)]
+    public Email Contact { get; set; } = null!;
+}
+```
+
+The same seam replaces how a built-in type or an enum is stored and declares provider-specific columns (`jsonb`, arrays, spatial types); keys and whole database engines can be replaced too. [Extending cl2j.Database](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/extending.md) shows each case with a complete example and what it costs.
 
 # Replacing the identifier generator
 

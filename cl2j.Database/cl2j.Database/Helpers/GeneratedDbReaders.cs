@@ -18,8 +18,11 @@ namespace cl2j.Database.Helpers
         /// <summary>Registers the generated reader of <typeparamref name="T"/>.</summary>
         /// <param name="shape">The mapping the generator saw, compared with the one seen at run time before the reader is used.</param>
         /// <param name="columnNames">The column names, in the order of the ordinals <paramref name="read"/> expects.</param>
-        /// <param name="read">Reads the current row.</param>
-        public static void Register<T>(string shape, string[] columnNames, Func<DbDataReader, int[], T> read)
+        /// <param name="read">
+        ///     Reads the current row. Its third argument holds the type handlers of the database being
+        ///     read, in the order of the ordinals, or is null when no column has one.
+        /// </param>
+        public static void Register<T>(string shape, string[] columnNames, Func<DbDataReader, int[], object?[]?, T> read)
         {
             ArgumentNullException.ThrowIfNull(shape);
             ArgumentNullException.ThrowIfNull(columnNames);
@@ -44,6 +47,6 @@ namespace cl2j.Database.Helpers
             return Registrations.TryGetValue(type, out found) ? (Registration<T>)found : null;
         }
 
-        internal sealed record Registration<T>(string Shape, string[] ColumnNames, Func<DbDataReader, int[], T> Read);
+        internal sealed record Registration<T>(string Shape, string[] ColumnNames, Func<DbDataReader, int[], object?[]?, T> Read);
     }
 }

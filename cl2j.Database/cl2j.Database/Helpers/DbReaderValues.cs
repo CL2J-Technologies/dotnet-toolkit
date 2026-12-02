@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
+using cl2j.Database.TypeHandlers;
 
 namespace cl2j.Database.Helpers
 {
@@ -79,5 +80,39 @@ namespace cl2j.Database.Helpers
         /// </summary>
         public static T? Json<T>(DbDataReader reader, int ordinal)
             => reader.IsDBNull(ordinal) ? default : JsonSerializer.Deserialize<T>(reader.GetString(ordinal));
+
+        /// <summary>
+        ///     A column whose type may have a handler. With one, the stored value is read as a property
+        ///     of the stored type would be, then handed to it. Without one, the value is cast.
+        /// </summary>
+        /// <param name="reader">A reader positioned on a row.</param>
+        /// <param name="ordinal">The column to read.</param>
+        /// <param name="handler">The handler of the column, or null.</param>
+        /// <param name="strict">A key or required column: a NULL is not tested for, and fails as the
+        ///     provider fails it. Otherwise a NULL reads as the default, without reaching the handler.</param>
+        public static T Handled<T>(DbDataReader reader, int ordinal, object? handler, bool strict)
+        {
+            ArgumentNullException.ThrowIfNull(reader);
+
+            if (handler is IStoredValueReader<T> stored)
+                return !strict && reader.IsDBNull(ordinal) ? default! : stored.Read(reader, ordinal);
+
+            var value = reader.GetValue(ordinal);
+            return !strict && value is DBNull ? default! : (T)value;
+        }
+
+        /// <summary><see cref="Handled{T}"/> for a <see cref="Nullable{T}"/> property, whose handler serves the wrapped type.</summary>
+        /// <inheritdoc cref="Handled{T}"/>
+        public static T? HandledNullable<T>(DbDataReader reader, int ordinal, object? handler, bool strict)
+            where T : struct
+        {
+            ArgumentNullException.ThrowIfNull(reader);
+
+            if (handler is IStoredValueReader<T> stored)
+                return !strict && reader.IsDBNull(ordinal) ? null : stored.Read(reader, ordinal);
+
+            var value = reader.GetValue(ordinal);
+            return !strict && value is DBNull ? null : (T?)value;
+        }
     }
 }

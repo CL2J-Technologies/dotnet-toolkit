@@ -3,6 +3,7 @@ using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
+using cl2j.Database.TypeHandlers;
 
 namespace cl2j.Database.CommandBuilders
 {
@@ -60,6 +61,12 @@ namespace cl2j.Database.CommandBuilders
         ///     The generator passed to the constructor, or <see cref="GuidIdentifierGenerator.Default"/>.
         /// </summary>
         public IIdentifierGenerator IdentifierGenerator => identifierGenerator;
+
+        /// <summary>
+        ///     The type handlers registered on the database this builder serves, set when it is created
+        ///     through dependency injection; <c>null</c> when it has none.
+        /// </summary>
+        public TypeHandlerCollection? TypeHandlers { get; internal set; }
 
         /// <summary>
         ///     The most keys a single query-by-keys statement carries. Defaults to
@@ -325,8 +332,9 @@ namespace cl2j.Database.CommandBuilders
         ///     The column type for a property, then <c>DEFAULT x</c> when the column declares one.
         ///
         ///     <para>
-        ///     In order: an explicit <c>TypeName</c> wins; a <c>Json</c> column takes
-        ///     <see cref="GetJsonColumnType"/>; otherwise <c>Nullable&lt;T&gt;</c> is unwrapped and
+        ///     In order: an explicit <c>TypeName</c> wins, then what the column's type handler returns
+        ///     from <c>GetColumnType</c>; a <c>Json</c> column takes <see cref="GetJsonColumnType"/>;
+        ///     otherwise <c>Nullable&lt;T&gt;</c> is unwrapped from the stored type and
         ///     <see cref="MapClrType"/> decides, and a <c>null</c> from it is a
         ///     <see cref="DatabaseException"/> asking for a <c>TypeName</c>. There is deliberately no
         ///     silent fallback type.
@@ -338,8 +346,8 @@ namespace cl2j.Database.CommandBuilders
 
             string propertyTypeDesc;
 
-            if (!string.IsNullOrEmpty(columnAttr.TypeName))
-                propertyTypeDesc = columnAttr.TypeName;
+            if (column.DeclaredType is { Length: > 0 } declared)
+                propertyTypeDesc = declared;
             else if (columnAttr.Json)
                 propertyTypeDesc = GetJsonColumnType(columnAttr);
             else
@@ -347,14 +355,14 @@ namespace cl2j.Database.CommandBuilders
                 //Nullable<T> is not the type it wraps, so every nullable value type used to miss
                 //every branch of the type map and land on the varchar(MAX) default: an ordinary
                 //"int?" column was created as text. Unwrap first, once. See issue #27.
-                var type = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
+                var type = Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
 
                 //No silent fallback. A varchar(MAX) default is how a Guid came to be stored as
                 //text without anyone noticing, and how every nullable column did the same. A type
                 //nobody mapped is a failure at schema creation, which is the cheapest moment to
                 //find it; TypeName remains the way to say what the column should be.
                 propertyTypeDesc = MapClrType(type, column)
-                    ?? throw new DatabaseException($"No column type for '{type.Name}' on '{column.Name}'. Declare one with [Column(TypeName = \"...\")].");
+                    ?? throw new DatabaseException($"No column type for '{type.Name}' on '{column.Name}'. Declare one with [Column(TypeName = \"...\")], or {(column.TypeHandler is null ? "register a handler for the type with AddTypeHandler" : "return one from GetColumnType on its type handler")}.");
             }
 
             if (!string.IsNullOrEmpty(columnAttr.Default))
@@ -422,7 +430,7 @@ namespace cl2j.Database.CommandBuilders
             //Appended after the data type GetColumnDataType already wrote, so it must not repeat it:
             //the Guid branch used to add a second UNIQUEIDENTIFIER. A long key was refused outright,
             //although INSERT and IsSuppliedByTheServer already treat it as an identity.
-            var type = column.Property.PropertyType;
+            var type = column.StoredType;
 
             if (type == Types.TypeInt || type == Types.TypeLong)
                 return IdentityKeyDeclaration;

@@ -65,7 +65,8 @@ namespace cl2j.Database.Helpers
             var isEnum = value is Enum;
             parameter.Value = isEnum ? Convert.ToInt32(value, CultureInfo.InvariantCulture) : value ?? DBNull.Value;
 
-            var declaredType = column is null ? null : Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
+            //The stored type: a handled property is declared as what its handler turns it into.
+            var declaredType = column is null ? null : Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
 
             var type = dbType ?? (isEnum ? (DbType?)DbType.Int32 : null) ?? ParameterTyping.DbTypeFor(column, value) ?? (value is null ? NullType(command, column, declaredType) : null);
             if (type is not null)
@@ -110,8 +111,17 @@ namespace cl2j.Database.Helpers
             //table of our own: the declaration a value gets is exactly the provider's inference, and
             //a table could only ever drift from it.
             var probe = command.CreateParameter();
-            probe.Value = Activator.CreateInstance(declaredType)!;
-            return probe.DbType;
+            try
+            {
+                probe.Value = Activator.CreateInstance(declaredType)!;
+                return probe.DbType;
+            }
+            catch (ArgumentException) when (column?.TypeHandler is not null)
+            {
+                //A stored type the provider infers nothing from, as SqlClient says by throwing. The
+                //parameter keeps the provider's default, and the handler may still declare it.
+                return null;
+            }
         }
 
         private static void Declare(DbParameter parameter, object? value, Type? declaredType)

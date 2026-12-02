@@ -24,7 +24,7 @@ namespace cl2j.Database.SqlServer
         {
             //SCOPE_IDENTITY returns numeric(38,0); cast it back to the type the caller declared
             //so ExecuteScalar hands over an int rather than a decimal.
-            var cast = identity.Property.PropertyType == Types.TypeLong ? "bigint" : "int";
+            var cast = identity.StoredType == Types.TypeLong ? "bigint" : "int";
             return $";SELECT CAST(SCOPE_IDENTITY() AS {cast})";
         }
 

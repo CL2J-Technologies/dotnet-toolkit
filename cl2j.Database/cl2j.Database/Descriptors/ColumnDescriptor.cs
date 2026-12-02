@@ -1,5 +1,6 @@
 ﻿using System.Reflection;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.TypeHandlers;
 
 namespace cl2j.Database.Descriptors
 {
@@ -18,6 +19,34 @@ namespace cl2j.Database.Descriptors
         ///     makes sense for a table with a single key column. Set once, by <see cref="TableDescriptorFactory"/>.
         /// </summary>
         public bool IsPartOfCompositeKey { get; set; }
+
+        /// <summary>
+        ///     The handler of the property's type on the database this column was described for;
+        ///     <c>null</c> when it has none, which is always the case of a <c>Json</c> column. Set
+        ///     once, by <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public TypeHandler? TypeHandler { get; internal set; }
+
+        private Type? handledStoredType;
+
+        /// <summary>
+        ///     The type the database sees: the property type, or the handler's stored type. A
+        ///     <see cref="Nullable{T}"/> property over a value stored type gives a nullable stored
+        ///     type.
+        /// </summary>
+        public Type StoredType => TypeHandler is null ? Property.PropertyType : handledStoredType ??= GetHandledStoredType(TypeHandler);
+
+        /// <summary>
+        ///     The column type somebody named: <c>TypeName</c> on the property, else what the column's
+        ///     type handler returns from <c>GetColumnType</c>; <c>null</c> when the provider chooses.
+        ///     It is written as it was given, length and precision included.
+        /// </summary>
+        public string? DeclaredType => string.IsNullOrEmpty(ColumnAtribute.TypeName) ? TypeHandler?.ColumnTypeOf(this) : ColumnAtribute.TypeName;
+
+        private Type GetHandledStoredType(TypeHandler handler)
+            => handler.StoredType.IsValueType && Nullable.GetUnderlyingType(Property.PropertyType) is not null
+                ? typeof(Nullable<>).MakeGenericType(handler.StoredType)
+                : handler.StoredType;
 
         public override string ToString()
         {

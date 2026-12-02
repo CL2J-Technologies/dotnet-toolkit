@@ -80,7 +80,7 @@ namespace cl2j.Database.Generators.Tests
                         internal static void Register()
                             => global::cl2j.Database.Helpers.GeneratedDbReaders.Register<global::Shop.Product>(Shape, ColumnNames, Read);
 
-                        internal static global::Shop.Product Read(global::System.Data.Common.DbDataReader reader, int[] ordinals)
+                        internal static global::Shop.Product Read(global::System.Data.Common.DbDataReader reader, int[] ordinals, object[] handlers)
                         {
                             var v0 = reader.GetInt32(ordinals[0]);
                             var v1 = reader.GetString(ordinals[1]);
@@ -111,6 +111,102 @@ namespace cl2j.Database.Generators.Tests
                 """.Replace("VERSION", typeof(DbReaderGenerator).Assembly.GetName().Version!.ToString(), StringComparison.Ordinal);
 
             Assert.Equal(expected.ReplaceLineEndings("\n"), result.SourceOf("Shop.Product"));
+        }
+
+        [Fact]
+        public void A_type_the_library_does_not_map_is_read_through_the_handler_helper()
+        {
+            var result = GeneratorHarness.RunClean(Usings + """
+                namespace Shop
+                {
+                    public sealed record Email(string Address);
+
+                    public readonly record struct OrderId(int Value);
+
+                    public class Customer
+                    {
+                        public OrderId Id { get; set; }
+
+                        [Column(Required = true)]
+                        public Email Email { get; set; } = null!;
+
+                        public OrderId? Parent { get; set; }
+
+                        public string[]? Tags { get; set; }
+                    }
+                }
+                """);
+
+            var expected = """
+                        internal static global::Shop.Customer Read(global::System.Data.Common.DbDataReader reader, int[] ordinals, object[] handlers)
+                        {
+                            var v0 = global::cl2j.Database.Helpers.DbReaderValues.Handled<global::Shop.OrderId>(reader, ordinals[0], handlers?[0], strict: true);
+                            var v1 = global::cl2j.Database.Helpers.DbReaderValues.Handled<global::Shop.Email>(reader, ordinals[1], handlers?[1], strict: true);
+                            var v2 = global::cl2j.Database.Helpers.DbReaderValues.HandledNullable<global::Shop.OrderId>(reader, ordinals[2], handlers?[2], strict: false);
+                            var v3 = global::cl2j.Database.Helpers.DbReaderValues.Handled<string[]>(reader, ordinals[3], handlers?[3], strict: false);
+
+                            return new global::Shop.Customer
+                            {
+                                Id = v0,
+                                Email = v1,
+                                Parent = v2,
+                                Tags = v3,
+                            };
+                        }
+                    }
+                }
+
+                """;
+
+            var source = result.SourceOf("Shop.Customer");
+            Assert.Contains("\"1|Email=Email:S|Id=Id:S|Parent=Parent:O|Tags=Tags:O\"", source, StringComparison.Ordinal);
+            Assert.EndsWith(expected.ReplaceLineEndings("\n"), source, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_type_the_library_maps_never_asks_for_a_handler()
+        {
+            var result = GeneratorHarness.RunClean(Usings + """
+                public enum Level { Low }
+
+                public class Everything
+                {
+                    [Column(Key = KeyType.Key)]
+                    public int Id { get; set; }
+
+                    public bool A { get; set; }
+                    public byte B { get; set; }
+                    public short C { get; set; }
+                    public long D { get; set; }
+                    public float E { get; set; }
+                    public double F { get; set; }
+                    public decimal G { get; set; }
+                    public Guid H { get; set; }
+                    public string? I { get; set; }
+                    public char J { get; set; }
+                    public byte[]? K { get; set; }
+                    public DateTime L { get; set; }
+                    public DateTimeOffset M { get; set; }
+                    public DateOnly N { get; set; }
+                    public TimeOnly O { get; set; }
+                    public TimeSpan P { get; set; }
+                    public TimeSpan? Q { get; set; }
+                    public Level R { get; set; }
+                    public Level? S { get; set; }
+                    public int? T { get; set; }
+
+                    [Column(Required = true)]
+                    public byte[] U { get; set; } = null!;
+                }
+                """);
+
+            var source = result.SourceOf("Everything");
+
+            Assert.DoesNotContain("Handled", source, StringComparison.Ordinal);
+            Assert.Contains("(byte[])x11", source, StringComparison.Ordinal);
+            Assert.Contains("(global::System.TimeSpan)x16", source, StringComparison.Ordinal);
+            Assert.Contains("(global::System.TimeSpan?)x17", source, StringComparison.Ordinal);
+            Assert.Contains("var v21 = (byte[])reader.GetValue(ordinals[21]);", source, StringComparison.Ordinal);
         }
 
         //Discovery

@@ -1,5 +1,8 @@
 ﻿using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
+using cl2j.Database.Exceptions;
+using cl2j.Database.Helpers;
+using cl2j.Database.TypeHandlers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -70,6 +73,11 @@ namespace cl2j.Database
             services.AddOptions<DatabaseOptions>(optionsName).Configure(configure).ValidateOnStart();
             services.AddSingleton<IValidateOptions<DatabaseOptions>>(new DatabaseOptionsValidator(optionsName));
 
+            ICommandBuilder CreateCommandBuilder(IServiceProvider provider) => WithTypeHandlers(
+                commandBuilderFactory(),
+                name,
+                [.. provider.GetServices<TypeHandlerRegistration>().Where(r => r.Name == name).Select(r => r.Handler)]);
+
             ICommandBuilder ResolveCommandBuilder(IServiceProvider provider) => name is null
                 ? provider.GetRequiredService<ICommandBuilder>()
                 : provider.GetRequiredKeyedService<ICommandBuilder>(name);
@@ -82,16 +90,91 @@ namespace cl2j.Database
 
             if (name is null)
             {
-                services.AddSingleton(_ => commandBuilderFactory());
+                services.AddSingleton(CreateCommandBuilder);
                 services.AddSingleton<IDatabase>(CreateDatabase);
             }
             else
             {
-                services.AddKeyedSingleton<ICommandBuilder>(name, (_, _) => commandBuilderFactory());
+                services.AddKeyedSingleton<ICommandBuilder>(name, (provider, _) => CreateCommandBuilder(provider));
                 services.AddKeyedSingleton<IDatabase>(name, (provider, _) => CreateDatabase(provider));
             }
 
             return new DatabaseBuilder(services, name);
+        }
+
+        /// <summary>
+        ///     Stores the properties of one type in this database through <paramref name="handler"/>.
+        /// </summary>
+        /// <param name="builder">The builder of the database, as <c>AddSqlServerDatabase</c> and its siblings return it.</param>
+        /// <param name="handler">
+        ///     Any <see cref="TypeHandler.ClrType"/>, a type the library maps and an enum included:
+        ///     every property of that type then goes through the handler. Any
+        ///     <see cref="TypeHandler.StoredType"/>, a type only the provider knows included. Neither may
+        ///     be a <see cref="Nullable{T}"/>: nullable properties are served by the handler of the type
+        ///     they wrap.
+        /// </param>
+        /// <returns>The builder, to register the next one.</returns>
+        /// <remarks>
+        ///     The command builder of the database must derive from <see cref="RelationalCommandBuilder"/>,
+        ///     as those of the provider packages do: resolving it fails with a
+        ///     <see cref="DatabaseException"/> otherwise.
+        /// </remarks>
+        /// <exception cref="ArgumentException">One of the two types is a <see cref="Nullable{T}"/>.</exception>
+        /// <exception cref="InvalidOperationException">This database already has a handler for the type.</exception>
+        public static IDatabaseBuilder AddTypeHandler(this IDatabaseBuilder builder, TypeHandler handler)
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+            ArgumentNullException.ThrowIfNull(handler);
+
+            var type = handler.ClrType;
+            var storedType = handler.StoredType;
+
+            if (Nullable.GetUnderlyingType(type) is not null || Nullable.GetUnderlyingType(storedType) is not null)
+                throw new ArgumentException($"A type handler cannot be declared on a Nullable<>: '{type}' stored as '{storedType}'. Declare it on the type itself; nullable properties use it too.", nameof(handler));
+
+            if (builder.Services.Any(d => d.ServiceType == typeof(TypeHandlerRegistration)
+                    && d.ImplementationInstance is TypeHandlerRegistration registered
+                    && registered.Name == builder.Name
+                    && registered.Handler.ClrType == type))
+            {
+                var database = builder.Name is null ? "The default database" : $"The database '{builder.Name}'";
+                throw new InvalidOperationException($"{database} already has a type handler for '{type}'.");
+            }
+
+            builder.Services.AddSingleton(new TypeHandlerRegistration(builder.Name, handler));
+            return builder;
+        }
+
+        /// <summary>
+        ///     <see cref="AddTypeHandler(IDatabaseBuilder, TypeHandler)"/> for a conversion written as
+        ///     two functions.
+        /// </summary>
+        /// <param name="builder">The builder of the database.</param>
+        /// <param name="toStored">The value to write for a property value. Returning null writes NULL.</param>
+        /// <param name="fromStored">The property value for what the column holds.</param>
+        /// <returns>The builder, to register the next one.</returns>
+        public static IDatabaseBuilder AddTypeHandler<T, TStored>(this IDatabaseBuilder builder, Func<T, TStored> toStored, Func<TStored, T> fromStored)
+        {
+            ArgumentNullException.ThrowIfNull(toStored);
+            ArgumentNullException.ThrowIfNull(fromStored);
+
+            return builder.AddTypeHandler(new DelegateTypeHandler<T, TStored>(toStored, fromStored));
+        }
+
+        /// <summary>Hands a new command builder the handlers registered on its database.</summary>
+        private static ICommandBuilder WithTypeHandlers(ICommandBuilder commandBuilder, string? name, List<TypeHandler> handlers)
+        {
+            if (handlers.Count == 0)
+                return commandBuilder;
+
+            if (commandBuilder is not RelationalCommandBuilder relational)
+            {
+                var database = name is null ? "the default database" : $"the database '{name}'";
+                throw new DatabaseException($"Type handlers are registered on {database}, but its command builder '{commandBuilder.GetType().Name}' does not derive from {nameof(RelationalCommandBuilder)}.");
+            }
+
+            relational.TypeHandlers = new TypeHandlerCollection(handlers);
+            return relational;
         }
 
         /// <summary>Marks a name as taken, so that registering it twice fails with a clear message.</summary>

@@ -1,4 +1,6 @@
-﻿namespace cl2j.Database.Descriptors
+﻿using cl2j.Database.TypeHandlers;
+
+namespace cl2j.Database.Descriptors
 {
     public interface IDatabaseFormatter
     {
@@ -10,5 +12,11 @@
         string GetColumnKeyType(ColumnDescriptor column);
 
         string FormatParameterName(string name);
+
+        /// <summary>
+        ///     The type handlers of the database this formatter describes, or <c>null</c> when it has
+        ///     none.
+        /// </summary>
+        TypeHandlerCollection? TypeHandlers => null;
     }
 }

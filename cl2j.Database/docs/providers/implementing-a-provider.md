@@ -8,6 +8,9 @@ and a provider is a short subclass of `RelationalCommandBuilder` plus a test fix
 `cl2j.Database.SqlServer` is the reference implementation. The values quoted below for MySQL and
 PostgreSQL come from the two spikes that preceded the providers; check them against the server.
 
+A minimal provider that runs, and the lighter ways to extend an existing one, are in
+[Extending cl2j.Database](../extending.md#another-database-engine).
+
 ## 1. What the core already does
 
 | Concern | Where | Provider involvement |
@@ -20,7 +23,7 @@ PostgreSQL come from the two spikes that preceded the providers; check them agai
 | `DateTime` parameters | bound as `DbType.DateTime2` unless the column declares another type | adjust in `PrepareParameter` if the driver needs it |
 | Identity returned by `Insert<TIn,TOut>` | converted to `TOut` (`Convert.ChangeType`, invariant, overflow throws) | none: return the server's own type |
 | Splitting `QueryKeys` into several statements | `QueryKeyBatches`, by `MaxKeysPerStatement` | override the batch size if the engine allows more parameters |
-| Reading rows | the generated reader, cached **per entity type, not per provider** | none (see section 4) |
+| Reading rows | the generated reader, cached **per entity type, not per provider** (per database for an entity with [type handlers](../type-handlers.md)) | none (see section 4) |
 | Bulk insert preamble (descriptor, columns, `DataTable` with JSON serialised and null `DateTimeOffset` stamped) | `RelationalCommandBuilder.BulkInsert` | write the `DataTable` to the server |
 
 ## 2. Checklist: the provider project `cl2j.Database.<Name>`
@@ -43,7 +46,8 @@ Must implement:
   throws `NotSupportedException` on the first `TableExists`.
 - [ ] **`string? MapClrType(Type type, ColumnDescriptor column)`** — the column type for the
   *unwrapped* CLR type (`int?` arrives as `int`). Return `null` for a type you do not map: the base
-  throws the "declare one with `[Column(TypeName = ...)]`" error. `TypeName`, `Json` and the
+  throws the "declare one with `[Column(TypeName = ...)]`" error. For a column with a type handler
+  the type passed in is the stored type. `TypeName`, `Json`, a handler's `GetColumnType` and the
   ` DEFAULT ...` suffix are handled by the base. Use `FormatDecimal(attribute, "numeric")` for
   decimals: it refuses a decimal without a declared precision. Types to cover: enum, bool, byte,
   short, int, long, float, double, decimal, Guid, string, byte[], DateTime, DateTimeOffset,
@@ -62,7 +66,9 @@ Must implement:
   is fine, the core converts); PostgreSQL ` RETURNING {identity.NameFormatted}`.
 - [ ] **`Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)`**
   — write `rows` to `table`. `columns` already leaves out server-supplied keys and matches the
-  `DataTable` columns one to one, in order. Map columns by name, not by ordinal. Take the timeout
+  `DataTable` columns one to one, in order. The rows already hold what type handlers turned the
+  values into (`ColumnDescriptor.StoredType`), and `ColumnDescriptor.DeclaredType` is the column type a
+  property or a handler named, for an API that needs it. Map columns by name, not by ordinal. Take the timeout
   from `connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout)`, which reads the options of the database that opened the connection and falls back to the static ones.
   Decide and document what happens on an empty input and on a duplicate key (all-or-nothing like
   `SqlBulkCopy` and PostgreSQL's `COPY`, or partial like MySQL's `LOAD DATA LOCAL`).
@@ -205,7 +211,7 @@ The provider-neutral tests live in `cl2j.Database.IntegrationTests.Shared` as ab
 
 The row reader is generated at build time for the consumer's entities, or built at run time for a
 type the generator does not see (see [How rows are read](../row-reader.md)). Either way it is cached
-per entity type only, so it must work for every driver. It already accepts what the known drivers hand back for a property type:
+per entity type (per database with type handlers), never per provider, so it must work for every driver. It already accepts what the known drivers hand back for a property type:
 
 | Property | Accepted from the driver |
 |---|---|
