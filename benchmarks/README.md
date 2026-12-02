@@ -127,7 +127,7 @@ your own setup before drawing a conclusion.
 | EF Core 10 (raw SQL) | 10,000 | 6.51 ms | 1.31 | 3,700 KB | 2.14 |
 
 `QueryStream` reads the same rows and hands them over one at a time instead of building a list. Its
-total allocation is not lower than `Query`'s: 6.80 against 6.54 KB at 1 row, 20.05 against 21.74 KB
+total allocation is close to `Query`'s, higher in two cases and lower in one: 6.80 against 6.54 KB at 1 row, 20.05 against 21.74 KB
 at 100 rows, and 1,789 against 1,664 KB at 10,000 rows (about 7 percent more). The cause of the
 differences was not profiled. What the code does differently is that no list of 10,000 rows is ever
 held, and this run's counters agree: at 10,000 rows `QueryStream` shows no generation 1 or
