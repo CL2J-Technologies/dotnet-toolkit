@@ -1,3 +1,4 @@
+using System.Data.Common;
 using cl2j.Database.Helpers;
 
 namespace cl2j.Database.TypeHandlers
@@ -38,7 +39,7 @@ namespace cl2j.Database.TypeHandlers
     ///     method being called. One instance serves every connection of its database, so it must be safe
     ///     to call from several threads. What it throws reaches the caller as it is.
     /// </remarks>
-    public abstract class TypeHandler<T, TStored> : TypeHandler
+    public abstract class TypeHandler<T, TStored> : TypeHandler, IStoredValueReader<T>
     {
         /// <inheritdoc/>
         public sealed override Type ClrType => typeof(T);
@@ -55,5 +56,7 @@ namespace cl2j.Database.TypeHandlers
         internal sealed override object? ToStoredValue(object value) => ToStored((T)value);
 
         internal sealed override object? FromStoredValue(object value) => FromStored(IdentityConversion.To<TStored>(value)!);
+
+        T IStoredValueReader<T>.ReadStored(DbDataReader reader, int ordinal) => FromStored(RuntimeRowReader.StoredValue<TStored>.Read(reader, ordinal));
     }
 }

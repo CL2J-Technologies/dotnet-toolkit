@@ -18,6 +18,10 @@ namespace cl2j.Database.Helpers
         //why every conversion in DbReaderValues reads all three providers' shapes.
         private static readonly ConcurrentDictionary<Type, object> RowReaders = [];
 
+        //Handlers are what a database adds to the mapping: a reader that holds some belongs to the
+        //descriptor that resolved them, one per database.
+        private static readonly ConcurrentDictionary<(Type, TableDescriptor), object> HandledRowReaders = [];
+
         public static async Task<List<T>> Read<T>(this DbDataReader reader, TableDescriptor tableDescriptor)
         {
             if (!reader.HasRows)
@@ -61,7 +65,8 @@ namespace cl2j.Database.Helpers
 
         /// <summary>
         ///     The reader that turns a row into a <typeparamref name="T"/>, for code that walks a
-        ///     <see cref="DbDataReader"/> itself (streaming, several result sets). Cached per type.
+        ///     <see cref="DbDataReader"/> itself (streaming, several result sets). Cached per type, and
+        ///     per descriptor when a column has a type handler.
         ///
         ///     <para>
         ///     The reader the source generator wrote at build time when there is one, otherwise one
@@ -74,11 +79,20 @@ namespace cl2j.Database.Helpers
         {
             ArgumentNullException.ThrowIfNull(tableDescriptor);
 
-            if (RowReaders.TryGetValue(typeof(T), out var cached))
+            if (tableDescriptor.Columns.Exists(c => c.TypeHandler is not null))
+                return GetOrCreate<(Type, TableDescriptor), T>(HandledRowReaders, (typeof(T), tableDescriptor), tableDescriptor);
+
+            return GetOrCreate<Type, T>(RowReaders, typeof(T), tableDescriptor);
+        }
+
+        private static DbRowReader<T> GetOrCreate<TKey, T>(ConcurrentDictionary<TKey, object> cache, TKey key, TableDescriptor tableDescriptor)
+            where TKey : notnull
+        {
+            if (cache.TryGetValue(key, out var cached))
                 return (DbRowReader<T>)cached;
 
             EnsureReadable<T>(tableDescriptor);
-            return (DbRowReader<T>)RowReaders.GetOrAdd(typeof(T), _ => CreateRowReader<T>(tableDescriptor));
+            return (DbRowReader<T>)cache.GetOrAdd(key, _ => CreateRowReader<T>(tableDescriptor));
         }
 
         private static DbRowReader<T> CreateRowReader<T>(TableDescriptor tableDescriptor)

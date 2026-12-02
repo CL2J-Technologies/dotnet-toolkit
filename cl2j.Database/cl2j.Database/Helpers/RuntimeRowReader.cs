@@ -33,6 +33,8 @@ namespace cl2j.Database.Helpers
         private static readonly MethodInfo GetValue = ReaderMethod(nameof(DbDataReader.GetValue));
         private static readonly MethodInfo IsDBNull = ReaderMethod(nameof(DbDataReader.IsDBNull));
         private static readonly MethodInfo Json = typeof(DbReaderValues).GetMethod(nameof(DbReaderValues.Json))!;
+        private static readonly MethodInfo Handled = ValuesMethod(nameof(DbReaderValues.Handled));
+        private static readonly MethodInfo HandledNullable = ValuesMethod(nameof(DbReaderValues.HandledNullable));
 
         private static readonly Dictionary<Type, MethodInfo> Conversions = new()
         {
@@ -75,6 +77,10 @@ namespace cl2j.Database.Helpers
         {
             if (column.ColumnAtribute.Json)
                 return 'J';
+            //The generator reads an enum as an enum and never asks for a handler, so a reader it
+            //wrote must not match one that has a handler.
+            if (column.TypeHandler is not null && (Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType).IsEnum)
+                return 'H';
             return IsStrict(column) ? 'S' : 'O';
         }
 
@@ -131,14 +137,15 @@ namespace cl2j.Database.Helpers
             if (column.ColumnAtribute.Json)
                 return Expression.Call(Json.MakeGenericMethod(type), reader, ordinal);
 
-            if (IsStrict(column))
+            if (column.TypeHandler is { } handler)
             {
-                if (TypedGetters.TryGetValue(type, out var getter))
-                    return Expression.Call(reader, getter, ordinal);
-                if (type.IsEnum)
-                    return ToEnum(Expression.Call(reader, GetInt32, ordinal), type);
-                return Convert(Expression.Call(reader, GetValue, ordinal), type);
+                var wrapped = Nullable.GetUnderlyingType(type);
+                var read = wrapped is null ? Handled.MakeGenericMethod(type) : HandledNullable.MakeGenericMethod(wrapped);
+                return Expression.Call(read, reader, ordinal, Expression.Constant(handler, typeof(object)), Expression.Constant(IsStrict(column)));
             }
+
+            if (IsStrict(column))
+                return ReadPresent(reader, ordinal, type);
 
             if (type.IsEnum)
                 //A NULL reads as the default, like every other optional column. Only a table the library
@@ -164,6 +171,33 @@ namespace cl2j.Database.Helpers
                     Expression.TypeIs(boxed, typeof(DBNull)),
                     Expression.Default(type),
                     Convert(boxed, type)));
+        }
+
+        //The read of a column that holds a value, without a DBNull check: its typed getter when the
+        //type has one, so that nothing is boxed.
+        private static Expression ReadPresent(ParameterExpression reader, Expression ordinal, Type type)
+        {
+            if (TypedGetters.TryGetValue(type, out var getter))
+                return Expression.Call(reader, getter, ordinal);
+            if (type.IsEnum)
+                return ToEnum(Expression.Call(reader, GetInt32, ordinal), type);
+            return Convert(Expression.Call(reader, GetValue, ordinal), type);
+        }
+
+        /// <summary>
+        ///     The read of a handler's stored type: what a required column of that type does, compiled
+        ///     once per type.
+        /// </summary>
+        internal static class StoredValue<TStored>
+        {
+            internal static readonly Func<DbDataReader, int, TStored> Read = Compile();
+
+            private static Func<DbDataReader, int, TStored> Compile()
+            {
+                var reader = Expression.Parameter(typeof(DbDataReader), "reader");
+                var ordinal = Expression.Parameter(typeof(int), "ordinal");
+                return Expression.Lambda<Func<DbDataReader, int, TStored>>(ReadPresent(reader, ordinal, typeof(TStored)), reader, ordinal).Compile();
+            }
         }
 
         /// <summary>The boxed value as the property type: a conversion of <see cref="DbReaderValues"/> when the type has one, an unboxing cast otherwise.</summary>
