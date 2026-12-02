@@ -19,6 +19,8 @@
          Assert class. Same version as the test projects, which reference the xunit.v3 metapackage. -->
     <PackageReference Include="xunit.v3.extensibility.core" Version="4.0.3" />
     <PackageReference Include="xunit.v3.assert" Version="4.0.3" />
+    <!-- HostBuilder, for the dependency injection tests that start a host the way an application does. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,6 +1,8 @@
 using System.Data.Common;
+using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
 using cl2j.Database.IntegrationTests;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MySqlConnector;
 using Testcontainers.MySql;
@@ -49,9 +51,21 @@ namespace cl2j.Database.MySql.IntegrationTests
         public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
             => new MySqlDatabase(ConnectionString, options, logger);
 
+        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+            => AddMySqlDatabase(services, name, configure, identifierGenerator);
+
+        internal static IDatabaseBuilder AddMySqlDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator)
+            => name is null
+                ? services.AddMySqlDatabase(configure, identifierGenerator)
+                : services.AddMySqlDatabase(name, configure, identifierGenerator);
+
         public async ValueTask InitializeAsync()
         {
+            //The tests open raw connections, which resolve their builder from the static registry:
+            //that path is the one this call keeps covered. The dependency injection path has its own tests.
+#pragma warning disable CS0618
             cl2j.Database.MySql.MySql.Register();
+#pragma warning restore CS0618
 
             await container.StartAsync();
             ConnectionString = container.GetConnectionString();
@@ -81,6 +95,9 @@ namespace cl2j.Database.MySql.IntegrationTests
 
             public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
                 => new MySqlDatabase(inner.BulkCopyConnectionString, options, logger);
+
+            public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+                => MySqlFixture.AddMySqlDatabase(services, name, configure, identifierGenerator);
 
             public Type ConnectionType => inner.ConnectionType;
 

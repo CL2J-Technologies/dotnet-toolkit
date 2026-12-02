@@ -1,5 +1,6 @@
 ﻿using System.Data.Common;
 using System.Diagnostics;
+using cl2j.Database.CommandBuilders;
 using Microsoft.Extensions.Logging;
 
 namespace cl2j.Database.Databases
@@ -7,6 +8,35 @@ namespace cl2j.Database.Databases
     public abstract class BaseDatabase(DatabaseOptions options, ILogger logger) : IDatabase
     {
         protected readonly ILogger logger = logger;
+
+        private readonly DatabaseContext? context;
+
+        /// <summary>
+        ///     A database that carries its own command builder, options and logger, which is how the
+        ///     dependency injection registrations build it. The connections it opens carry them
+        ///     too (see <see cref="Attach"/>), so the <c>DbConnection</c> extensions called on them
+        ///     use this database's configuration rather than the process-wide static one.
+        /// </summary>
+        protected BaseDatabase(ICommandBuilder commandBuilder, DatabaseOptions options, ILogger logger)
+            : this(options, logger)
+        {
+            ArgumentNullException.ThrowIfNull(commandBuilder);
+            context = new DatabaseContext(commandBuilder, options, logger);
+        }
+
+        /// <summary>
+        ///     Ties this database's command builder, options and logger to a connection it has just
+        ///     created. A provider's <see cref="CreateConnection"/> calls it on the connection it
+        ///     returns. Does nothing for a database built without a command builder, whose
+        ///     connections keep using the static configuration.
+        /// </summary>
+        protected DbConnection Attach(DbConnection connection)
+        {
+            if (context is not null)
+                DatabaseConnectionContext.Attach(connection, context);
+
+            return connection;
+        }
 
         public abstract Task<DbConnection> CreateConnection();
 

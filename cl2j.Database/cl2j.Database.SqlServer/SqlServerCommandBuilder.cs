@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using System.Data.Common;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -38,7 +39,7 @@ namespace cl2j.Database.SqlServer
             foreach (var column in rows.Columns)
                 bulkCopy.ColumnMappings.Add(column.ToString(), column.ToString());
 
-            bulkCopy.BulkCopyTimeout = ConnectionExtensions.DatabaseOptions.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
+            bulkCopy.BulkCopyTimeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
             await bulkCopy.WriteToServerAsync(rows, cancellationToken);
         }
 

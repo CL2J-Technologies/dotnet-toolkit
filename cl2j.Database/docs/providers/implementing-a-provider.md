@@ -63,7 +63,7 @@ Must implement:
 - [ ] **`Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)`**
   — write `rows` to `table`. `columns` already leaves out server-supplied keys and matches the
   `DataTable` columns one to one, in order. Map columns by name, not by ordinal. Take the timeout
-  from `ConnectionExtensions.DatabaseOptions.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout)`.
+  from `connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout)`, which reads the options of the database that opened the connection and falls back to the static ones.
   Decide and document what happens on an empty input and on a duplicate key (all-or-nothing like
   `SqlBulkCopy` and PostgreSQL's `COPY`, or partial like MySQL's `LOAD DATA LOCAL`).
 
@@ -95,25 +95,42 @@ remove parameters, never rewrite SQL text. Known needs:
 ### 2.3 Registration and the `IDatabase` class
 
 ```csharp
-public static class <Name>
+public static class <Name>DatabaseExtensions
 {
-    public static void Register(IIdentifierGenerator? identifierGenerator = null)
-        => CommandBuilderFactory.Register(new <Name>CommandBuilder(identifierGenerator));
+    public static IDatabaseBuilder Add<Name>Database(this IServiceCollection services,
+        Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+        => services.AddDatabaseProvider(null, configure,
+            () => new <Name>CommandBuilder(identifierGenerator),
+            (options, commandBuilder, logger) => new <Name>Database(options.ConnectionString!, options, logger, commandBuilder));
+
+    // plus the overload that takes a name, passing it as the first argument of AddDatabaseProvider
 }
 
-public class <Name>Database(string connectionString, DatabaseOptions options, ILogger logger)
-    : BaseDatabase(options, logger)
+public class <Name>Database : BaseDatabase
 {
+    private readonly string connectionString;
+
+    // The registered path: the command builder, options and logger come from the container.
+    public <Name>Database(string connectionString, DatabaseOptions options, ILogger logger, ICommandBuilder commandBuilder)
+        : base(commandBuilder, options, logger) => this.connectionString = connectionString;
+
     public override async Task<DbConnection> CreateConnection()
     {
         var connection = new <Driver>Connection(connectionString);
         await connection.OpenAsync();
-        return connection;
+        return Attach(connection);   // the connection now carries this database's builder, options and logger
     }
 }
 ```
 
-These two stay per provider on purpose: a shared base would save a few lines and add a public type.
+`AddDatabaseProvider` registers the command builder, the options (validated when the host starts) and the `IDatabase`,
+and returns the `IDatabaseBuilder` that later per-database features hang their extension methods on. `Attach` is what
+makes `CommandBuilderFactory.GetCommandBuilder`, the `DbConnection` extensions and `GetDatabaseOptions()` answer
+for this database instead of the process-wide state, so keep the call in `CreateConnection`. A provider may also keep
+the earlier static `Register` and the three-argument constructor, marked `[Obsolete]`, for consumers of the
+legacy path.
+
+These classes stay per provider on purpose: a shared base would save a few lines and add a public type.
 
 ### 2.4 Project
 
@@ -135,14 +152,18 @@ The provider-neutral tests live in `cl2j.Database.IntegrationTests.Shared` as ab
   - `string ConnectionString`;
   - `Task<DbConnection> OpenAsync()` — a new, open connection per call;
   - `IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)` — the provider's `IDatabase`;
+  - `IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)`
+    — the provider's registration extension, which the shared `DependencyInjectionTestsBase` drives;
   - `Type ConnectionType` — compared exactly (`SqlConnection`);
   - `Type ServerExceptionType` — the exact type the driver throws for a rejected statement
     (`SqlException`, `MySqlException`, `PostgresException`);
   - `string CatalogScopeFilter` — appended to `INFORMATION_SCHEMA.COLUMNS` queries: SQL Server
     `""`, MySQL `" AND TABLE_SCHEMA = DATABASE()"`, PostgreSQL `" AND TABLE_SCHEMA = current_schema()"`;
-  - register the provider in `InitializeAsync`, before the first test.
+  - register the provider in the static registry in `InitializeAsync`, before the first test (the other bases
+    open bare connections, which resolve their builder from it; wrap the obsolete `Register` in a targeted
+    `#pragma warning disable CS0618`).
 - [ ] One `[Collection(...)] public class XxxTests(<Name>Fixture fixture) : XxxTestsBase(fixture)`
-  for each base: `BulkAndBatch`, `ConnectionGap`, `DatabaseFacade`, `Existence`, `GeneratedKey`,
+  for each base: `BulkAndBatch`, `ConnectionGap`, `DatabaseFacade`, `DependencyInjection`, `Existence`, `GeneratedKey`,
   `KeyAndJsonFix`, `KnownDefect`, `NullableColumn`, `Reader`, `RoundTrip`, `StringKeyInsert`,
   `Transaction`, `TypeEdgeValue`, `TypeKeyAndForeignTable`, `TypeMatrix`, `WideValue`.
 - [ ] Override the hooks whose default — always SQL Server's value — does not hold:

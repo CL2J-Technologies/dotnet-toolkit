@@ -23,7 +23,7 @@ namespace cl2j.Database.Tests
     {
         private static TableDescriptor Describe(Type type)
         {
-            cl2j.Database.SqlServer.SqlServer.Register();
+            TestProviders.RegisterSqlServer();
             var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
             return TableDescriptorFactory.Create(type, formatter);
         }

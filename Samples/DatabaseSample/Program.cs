@@ -1,9 +1,9 @@
 ﻿using System.Diagnostics;
 using cl2j.Database;
+using cl2j.Database.Databases;
 using cl2j.Database.SqlServer;
 using DatabaseSample;
 using DatabaseSample.Models;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -13,13 +13,13 @@ services.AddLogging(builder =>
     builder.AddDebug().SetMinimumLevel(LogLevel.Trace);
     builder.AddConsole().SetMinimumLevel(LogLevel.Trace);
 });
-services.AddDatabase(register: o => SqlServer.Register());
+services.AddSqlServerDatabase(o => o.ConnectionString = "Data Source=.;Initial Catalog=DatabaseSample;Integrated Security=True;MultipleActiveResultSets=False;Connection Timeout=15;encrypt=true;trustServerCertificate=true");
 var serviceProvider = services.BuildServiceProvider();
-serviceProvider.UseDatabase();
 var logger = serviceProvider.GetRequiredService<ILogger<Program>>();
 
-var connectionString = "Data Source=.;Initial Catalog=DatabaseSample;Integrated Security=True;MultipleActiveResultSets=False;Connection Timeout=15;encrypt=true;trustServerCertificate=true";
-using var connection = new SqlConnection(connectionString);
+//The connection comes from the registered database, so it carries that database's options, logger and command builder.
+var database = serviceProvider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
 
 var executePrepare = true;
 if (executePrepare)

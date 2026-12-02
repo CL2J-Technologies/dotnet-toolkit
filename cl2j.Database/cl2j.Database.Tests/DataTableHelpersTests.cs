@@ -40,7 +40,7 @@ namespace cl2j.Database.Tests
 
         private static List<ColumnDescriptor> Columns()
         {
-            cl2j.Database.SqlServer.SqlServer.Register();
+            TestProviders.RegisterSqlServer();
             var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
             return TableDescriptorFactory.Create(typeof(BulkRow), formatter).Columns.ToList();
         }

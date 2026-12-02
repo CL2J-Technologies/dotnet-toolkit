@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
+#pragma warning disable CS0618 // UseDatabase and the static holder are obsolete; this class is what keeps them working.
 namespace cl2j.Database.Tests
 {
     /// <summary>
@@ -115,3 +116,4 @@ namespace cl2j.Database.Tests
         }
     }
 }
+#pragma warning restore CS0618

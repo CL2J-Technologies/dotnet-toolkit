@@ -1,4 +1,5 @@
 ﻿using System.Data.Common;
+using cl2j.Database.Databases;
 using cl2j.Database.Exceptions;
 
 namespace cl2j.Database.CommandBuilders
@@ -51,6 +52,11 @@ namespace cl2j.Database.CommandBuilders
         ///     Builders of different types sit side by side, which is how more than one provider
         ///     works.
         ///     </para>
+        ///
+        ///     <para>
+        ///     This registry is process-wide. A database registered through dependency injection
+        ///     does not use it: its connections carry their command builder.
+        ///     </para>
         /// </summary>
         public static void Register(ICommandBuilder commandBuilder)
         {
@@ -69,8 +75,16 @@ namespace cl2j.Database.CommandBuilders
             }
         }
 
+        /// <summary>
+        ///     The command builder for <paramref name="connection"/>: the one of the database that
+        ///     opened it when that database was registered through dependency injection, else the
+        ///     first registered builder that supports it.
+        /// </summary>
         public static ICommandBuilder GetCommandBuilder(DbConnection connection)
         {
+            if (connection.TryGetDatabaseContext(out var context))
+                return context.CommandBuilder;
+
             //Read once. The array this points at is never modified after it is published, so the
             //walk below is safe however many registrations happen during it.
             var snapshot = Volatile.Read(ref builders);

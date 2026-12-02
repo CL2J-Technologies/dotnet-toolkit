@@ -78,7 +78,7 @@ Install-Package cl2j.Database.SqlServer   # or cl2j.Database.MySql, or cl2j.Data
   The examples below use SQL Server; the provider pages show the same wiring for the other two. To write another provider, see [Implementing a provider](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/implementing-a-provider.md).
 - Target framework: `net10.0`. It replaces `cl2j.DataStore.Database-deprecated` (see [Migrating](#migrating-from-cl2jdatastoredatabase-deprecated)).
 
-Wiring is four steps, one of them outside dependency injection: see [Wiring it up](#wiring-it-up) below, or the [Getting started](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/getting-started.md) page.
+Wiring is one call per provider, `services.AddSqlServerDatabase(...)` or its MySQL and PostgreSQL siblings: see [Wiring it up](#wiring-it-up) below, or the [Getting started](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/getting-started.md) page.
 
 # Features
 
@@ -105,50 +105,83 @@ Every page lists what the repository's tests prove and says plainly what the lib
 
 # Wiring it up
 
-Four steps, and the last one is **outside dependency injection**. This is the SQL Server version; MySQL and PostgreSQL use the same steps with `MySqlDatabase` and `MySql.Register()`, or `PostgreSqlDatabase` and `PostgreSql.Register()` (see their provider pages):
+Since 6.7.0 the provider is registered **in the container**, in one call. This is the SQL Server version; MySQL and PostgreSQL use `AddMySqlDatabase` and `AddPostgreSqlDatabase` with the same shape (see their provider pages):
 
 ```cs
-using cl2j.Database;
 using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-// 1. Options (DatabaseOptions).
-builder.Services.AddDatabase();
-
-// 2. The provider.
-builder.Services.AddSingleton<IDatabase>(sp => new cl2j.Database.SqlServer.SqlServerDatabase(
-    connectionString,
-    new DatabaseOptions(),
-    sp.GetRequiredService<ILogger<cl2j.Database.SqlServer.SqlServerDatabase>>()));
+builder.Services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);
 
 var host = builder.Build();
-
-// 3. Logger and options, once the host is built.
-host.UseDatabase();
-
-// 4. The SQL Server command builder (static, process-wide registry).
-cl2j.Database.SqlServer.SqlServer.Register();
-
 host.Run();
 ```
 
-**Without step 4, everything compiles, the application starts, and only the first database call fails:**
+`IDatabase` is then injected like any service, and `await database.CreateConnection()` hands out an open connection for the `DbConnection` extensions:
 
+```cs
+public class OrderService(IDatabase database)
+{
+    public async Task<List<Order>> Recent()
+    {
+        await using var connection = await database.CreateConnection();
+        return await connection.Query<Order>("SELECT * FROM [Order] ORDER BY [Id] DESC");
+    }
+}
 ```
-cl2j.Database.Exceptions.DatabaseException: No CommandBuilder registered for connection 'SqlConnection'
+
+What the registration does:
+
+- Registers the provider's `ICommandBuilder`, the `DatabaseOptions` (with the options system) and `IDatabase`, all as singletons, and calls `AddLogging()`. The logger comes from `ILoggerFactory.CreateLogger("cl2j.Database")`, so the category `cl2j.Database` can be filtered in `Logging:LogLevel`.
+- **Validates the configuration when the host starts**, not at the first query. A missing connection string, an undefined `TraceLevel` or `ExceptionLevel`, or a negative `BulkInsertTimeout` stop the host with an `OptionsValidationException` whose message names the setting:
+
+  ```
+  Microsoft.Extensions.Options.OptionsValidationException: DatabaseOptions: ConnectionString is required.
+  ```
+
+- Takes the identifier generator as an optional parameter: `AddSqlServerDatabase(o => ..., new PrefixedV7Generator())` (see [Replacing the identifier generator](#replacing-the-identifier-generator)).
+- Returns an `IDatabaseBuilder` (`Services` and `Name`), the hook for per-database extensions such as custom type handlers.
+
+## Which options and logger apply
+
+A connection opened by `IDatabase.CreateConnection()` **carries the command builder, the options and the logger of the database that opened it**. The `DbConnection` extensions called on it (`Insert`, `BulkInsert`, `CreateTable`, ...) use those, so `IDatabase` and the extensions read the same `DatabaseOptions`: the one you configured in the registration. Statement tracing goes to that database's logger at its `TraceLevel`, and `BulkInsert` uses its `BulkInsertTimeout`.
+
+A connection you create yourself (`new SqlConnection(...)`) carries nothing, so the extensions fall back to the **static** configuration of the legacy path (see below). Prefer `CreateConnection()`.
+
+## Several configurations in one process
+
+Give each registration a name and resolve it by key. Each keeps its own options, logger, command builder and identifier generator, and they can target different providers:
+
+```cs
+builder.Services.AddSqlServerDatabase("orders", o => o.ConnectionString = ordersConnectionString);
+builder.Services.AddPostgreSqlDatabase("reporting", o =>
+{
+    o.ConnectionString = reportingConnectionString;
+    o.BulkInsertTimeout = TimeSpan.FromMinutes(10);
+});
+
+public class ReportService([FromKeyedServices("reporting")] IDatabase reporting) { /* ... */ }
 ```
 
-`CommandBuilderFactory` is a static registry, so the registration does not go through DI. Calling `Register` again replaces the previous registration of the same provider, which is how you change the identifier generator (see below).
+A name can be used once (a second registration with the same name throws), and a named registration does not provide the unnamed `IDatabase`. Its options are read with `IOptionsMonitor<DatabaseOptions>.Get("reporting")`.
 
-Notes on the other steps:
+## Migrating from `Register()` / `UseDatabase()`
 
-- `UseDatabase` is defined on `IHost` and on `ServiceProvider`. It sets **static** state (`ConnectionExtensions.Logger` and `ConnectionExtensions.DatabaseOptions`), so call it once, at startup. The logger comes from `ILoggerFactory.CreateLogger("cl2j.Database")`, so the logging of a standard host works with nothing extra and the category `cl2j.Database` can be filtered in `Logging:LogLevel`. Without an `ILoggerFactory` it falls back to a registered non-generic `ILogger`; if there is none either, the static logger stays `null` and the statement tracing done by the `DbConnection` extensions is off.
-- The optional `register` parameter of `AddDatabase(databaseOptions, register)` is only a callback that receives the `IServiceCollection`. It does not register the provider.
-- `DatabaseOptions` has `TraceLevel` (default `Trace`), `ExceptionLevel` (default `Debug`) and `BulkInsertTimeout`. `AddDatabase(o => ...)` configures the options read by `UseDatabase`; the instance given to `SqlServerDatabase` is the one used by `IDatabase` calls. Pass the same settings to both.
+The static entry points still work, unchanged, and are marked `[Obsolete]`. They are removed in the next major version.
+
+| Before | After |
+|---|---|
+| `cl2j.Database.SqlServer.SqlServer.Register(generator)` (and the MySQL and PostgreSQL ones) | `services.AddSqlServerDatabase(o => ..., generator)` |
+| `services.AddDatabase(...)` + `host.UseDatabase()` | the registration above; nothing to call after the host is built |
+| `services.AddSingleton<IDatabase>(sp => new SqlServerDatabase(connectionString, options, logger))` | resolve the registered `IDatabase`; the connection string is `DatabaseOptions.ConnectionString` |
+| `new SqlConnection(connectionString)` then the extensions | `await database.CreateConnection()` then the extensions |
+| `ConnectionExtensions.Logger` / `ConnectionExtensions.DatabaseOptions` | the logger and options of the registration |
+
+The two paths can coexist during a migration. On the legacy path, `UseDatabase` sets **static** state that the `DbConnection` extensions read, and the options given to the `SqlServerDatabase` constructor are the ones `IDatabase` reads, so the two can disagree: pass the same settings to both. On the DI path they cannot, because there is one set of options per database.
 
 > `cl2j.Database` compiles the row-to-object mapper with Roslyn (through `cl2j.Scripting`) on the **first read** of each type. `Microsoft.CodeAnalysis.CSharp` must therefore be deployed with your application. See [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42).
 
@@ -285,7 +318,7 @@ Notes:
 
 - A query by example with a `null` property matches nothing (it becomes `= NULL`); write `IS NULL` in SQL for that.
 - `connection.Insert<TIn, TOut>(item)` returns the value of the `IDENTITY` column for `int`/`long` keys. `Insert` (on a connection and through `IDatabase`) also writes that value onto the entity's key property since 6.6.1; `BulkInsert` does not read identities back.
-- `BulkInsert` leaves out the same key columns as `Insert`: `int`, `long` and `Guid` `KeyType.Key` columns, which the server fills in, unless the key is composite (then every key column is sent). A `string` key is sent. A lazy sequence is enumerated once, so it is fine. It uses `DatabaseOptions.BulkInsertTimeout` (from the static options), or the connection timeout when it is unset. It is not on `IDatabase`.
+- `BulkInsert` leaves out the same key columns as `Insert`: `int`, `long` and `Guid` `KeyType.Key` columns, which the server fills in, unless the key is composite (then every key column is sent). A `string` key is sent. A lazy sequence is enumerated once, so it is fine. It uses `DatabaseOptions.BulkInsertTimeout` (of the database that opened the connection, or the static options on the legacy path), or the connection timeout when it is unset. It is not on `IDatabase`.
 - `CreateTable` generates a `CREATE TABLE` from the attributes; it does not migrate an existing table, and it does not create the schema.
 - `BuildSelectStatement<T>(sql)` (on both `IDatabase` and a connection) returns the `SELECT` the library would build for `T`, optionally followed by your own `WHERE`/`ORDER BY` text.
 
@@ -293,7 +326,7 @@ More: [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl
 
 # Replacing the identifier generator
 
-`IIdentifierGenerator` decides how `AutoGeneratedKey` values (and `NewKey<T>()`) are produced. The default is `GuidIdentifierGenerator`. Pass your own to `SqlServer.Register`:
+`IIdentifierGenerator` decides how `AutoGeneratedKey` values (and `NewKey<T>()`) are produced. The default is `GuidIdentifierGenerator`. Pass your own to the registration (`AddSqlServerDatabase`, `AddMySqlDatabase` or `AddPostgreSqlDatabase`):
 
 ```cs
 using cl2j.Database.CommandBuilders;
@@ -305,10 +338,10 @@ public class PrefixedV7Generator : IIdentifierGenerator
         => (columnDescriptor.ColumnAtribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
 }
 
-cl2j.Database.SqlServer.SqlServer.Register(new PrefixedV7Generator());
+builder.Services.AddSqlServerDatabase(o => o.ConnectionString = connectionString, new PrefixedV7Generator());
 ```
 
-Keep the generated length within the column `Length`. Registering again replaces the previous SQL Server registration (see [#29](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/29)).
+Keep the generated length within the column `Length`. Each registration has its own generator. On the legacy path, calling `SqlServer.Register(generator)` again replaces the previous SQL Server registration (see [#29](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/29)).
 
 # Migrating from cl2j.DataStore.Database-deprecated
 

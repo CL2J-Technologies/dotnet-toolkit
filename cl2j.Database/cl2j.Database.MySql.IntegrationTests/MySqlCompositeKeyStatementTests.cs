@@ -44,7 +44,9 @@ namespace cl2j.Database.MySql.IntegrationTests
 
         private static ICommandBuilder Builder()
         {
+#pragma warning disable CS0618 // The static registry is what resolves a bare connection here.
             cl2j.Database.MySql.MySql.Register();
+#pragma warning restore CS0618
             return CommandBuilderFactory.GetCommandBuilder(new MySqlConnection());
         }
 

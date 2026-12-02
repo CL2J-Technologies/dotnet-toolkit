@@ -14,14 +14,14 @@ namespace cl2j.Database.PostgreSql.Tests
     {
         private static ICommandBuilder Builder()
         {
-            cl2j.Database.PostgreSql.PostgreSql.Register();
+            TestProviders.RegisterPostgreSql();
             return CommandBuilderFactory.GetCommandBuilder(new NpgsqlConnection());
         }
 
         [Fact]
         public void The_builder_is_resolved_for_an_Npgsql_connection_and_for_nothing_else()
         {
-            cl2j.Database.PostgreSql.PostgreSql.Register();
+            TestProviders.RegisterPostgreSql();
 
             Assert.NotNull(CommandBuilderFactory.GetCommandBuilder(new NpgsqlConnection()));
             Assert.ThrowsAny<Exception>(() => CommandBuilderFactory.GetCommandBuilder(new UnsupportedConnection()));

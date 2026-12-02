@@ -10,26 +10,19 @@ from 13 (earlier versions need the `pgcrypto` extension).
 
 ## Setup
 
-The same four steps as the SQL Server setup in the [README](../../README.md), with the PostgreSQL types:
-
 ```csharp
-builder.Services.AddDatabase();
-
-builder.Services.AddSingleton<IDatabase>(sp => new cl2j.Database.PostgreSql.PostgreSqlDatabase(
-    connectionString,   // "Host=...;Database=...;Username=...;Password=..."
-    new DatabaseOptions(),
-    sp.GetRequiredService<ILogger<cl2j.Database.PostgreSql.PostgreSqlDatabase>>()));
-
-var host = builder.Build();
-host.UseDatabase();
-
-// The command builder lives in a static, process-wide registry.
-cl2j.Database.PostgreSql.PostgreSql.Register();
+builder.Services.AddPostgreSqlDatabase(o =>
+    o.ConnectionString = "Host=...;Database=...;Username=...;Password=...");
 ```
 
-Or use the `DbConnection` extensions directly on an `NpgsqlConnection`, after `Register()`. `Register` takes
-the same optional `IIdentifierGenerator` as the SQL Server provider, and registering again replaces the
-previous registration.
+`AddPostgreSqlDatabase(configure, IIdentifierGenerator? = null)` mirrors `AddSqlServerDatabase` (see the
+[README](../../README.md#wiring-it-up)): it registers the command builder, the `DatabaseOptions` and `IDatabase` (a
+`PostgreSqlDatabase`), validates the options when the host starts, and has a named overload so that several
+configurations can coexist. Connections from `IDatabase.CreateConnection()` carry the database's own options and
+logger, so the `DbConnection` extensions work on them with nothing else to register.
+
+`PostgreSql.Register()` and the hand-built `PostgreSqlDatabase` still work and are obsolete in favour of the
+registration above.
 
 ## Type mapping
 
