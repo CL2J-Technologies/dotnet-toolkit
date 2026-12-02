@@ -32,9 +32,9 @@ await connection.BulkInsert(manySales);                                    // Sq
 # Why cl2j.Database
 
 - **The same speed as Dapper and hand-written ADO.NET.** Reads are within noise of both, at one row and at 10,000.
-- **Far lighter than EF Core.** A one-row read allocates 6.5 KB, against 73.8 KB for EF Core 10; EF Core allocates 6 to 14 times what hand-written code does on small reads, cl2j.Database about 1.1 to 1.2 times. EF Core is also about 13 to 31 percent slower on those reads.
+- **Far lighter than EF Core.** A one-row read allocates 6.5 KB, against 73.8 KB for EF Core 10; EF Core allocates 6 to 14 times what hand-written code does on small reads, cl2j.Database about 1.1 to 1.3 times. EF Core is also about 13 to 31 percent slower on those reads.
 - **Bulk insert is built in, and fast.** 1,000,000 rows in 1.70 s, against 1.61 s for hand-written `SqlBulkCopy` and 39.2 s for EF Core `AddRange` + `SaveChanges`.
-- **No start-up penalty.** The row readers are generated at build time: the first read in a process takes about 16 ms, query included, where 6.6.2 compiled the reader with Roslyn and took about 0.9 s.
+- **Fast start-up.** The row readers are generated at build time: the first read in a process takes about 16 ms, query included, where 6.6.2 compiled the reader with Roslyn and took about 0.9 s.
 - **The SQL is written for you.** `CreateTable`, `Insert`, `Update`, `Delete`, `QueryKey`, `QueryKeys` (batched) and queries by example come from the class.
 - **JSON columns with one attribute:** `Json = true`.
 - **Generated, prefixed keys.** `KeyPrefix = "sal_"` gives identifiers you can attribute to a table in a log, with a pluggable generator.
