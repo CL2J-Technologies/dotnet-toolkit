@@ -36,12 +36,15 @@ namespace cl2j.Database.Descriptors
             foreach (var property in properties)
             {
                 var columnName = property.GetColumnName();
+                var attribute = property.GetAttribute<ColumnAttribute>() ?? DefaultColumnAttribute;
                 columnsDescriptors.Add(new ColumnDescriptor
                 {
                     Name = property.GetColumnName(),
                     NameFormatted = formatter.FormatColumnName(columnName),
                     Property = property,
-                    ColumnAtribute = property.GetAttribute<ColumnAttribute>() ?? DefaultColumnAttribute
+                    ColumnAtribute = attribute,
+                    //A Json column is stored as its serialized text, whatever its type.
+                    TypeHandler = attribute.Json ? null : formatter.TypeHandlers?.Find(property.PropertyType)
                 });
             }
 

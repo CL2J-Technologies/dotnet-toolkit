@@ -23,7 +23,7 @@ namespace cl2j.Database.CommandBuilders
             //own message names neither. An explicit TypeName is the caller's own choice.
             foreach (var key in tableDescriptor.Keys)
             {
-                var keyType = Nullable.GetUnderlyingType(key.Property.PropertyType) ?? key.Property.PropertyType;
+                var keyType = Nullable.GetUnderlyingType(key.StoredType) ?? key.StoredType;
                 if (keyType == Types.TypeString && key.ColumnAtribute.Length <= 0 && string.IsNullOrEmpty(key.ColumnAtribute.TypeName))
                     throw new DatabaseException($"{tableDescriptor.Name}.{key.Property.Name}: A string key needs a Length: [Column(Length = 50)]");
             }
@@ -39,7 +39,7 @@ namespace cl2j.Database.CommandBuilders
                 sbLine.Append(" " + dataType);
 
                 var isKey = tableDescriptor.IsKey(column);
-                var required = column.ColumnAtribute.Required || column.Property.PropertyType.IsEnum;
+                var required = column.ColumnAtribute.Required || column.StoredType.IsEnum;
 
                 //Primary Key
                 if (isKey && !compositeKey)
@@ -63,7 +63,7 @@ namespace cl2j.Database.CommandBuilders
                     //PostgreSQL refuses the second, and neither is needed. On SQL Server a primary key
                     //on a new table is clustered by default, and ascending is the default order, so
                     //the table comes out the same.
-                    if (column.Property.PropertyType == Types.TypeString)
+                    if (column.StoredType == Types.TypeString)
                         lines.Add($"CONSTRAINT {formatter.FormatColumnName($"PK_{tableDescriptor.Name}")} PRIMARY KEY ({column.NameFormatted})");
                 }
 
@@ -229,7 +229,7 @@ namespace cl2j.Database.CommandBuilders
             if (column.IsPartOfCompositeKey)
                 return false;
 
-            var type = column.Property.PropertyType;
+            var type = column.StoredType;
 
             return type == Types.TypeInt
                 || type == Types.TypeLong
@@ -255,7 +255,7 @@ namespace cl2j.Database.CommandBuilders
             if (column.IsPartOfCompositeKey)
                 return false;
 
-            var type = column.Property.PropertyType;
+            var type = column.StoredType;
 
             return type == Types.TypeInt || type == Types.TypeLong;
         }

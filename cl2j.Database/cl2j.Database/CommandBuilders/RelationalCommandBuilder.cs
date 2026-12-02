@@ -354,14 +354,14 @@ namespace cl2j.Database.CommandBuilders
                 //Nullable<T> is not the type it wraps, so every nullable value type used to miss
                 //every branch of the type map and land on the varchar(MAX) default: an ordinary
                 //"int?" column was created as text. Unwrap first, once. See issue #27.
-                var type = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
+                var type = Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
 
                 //No silent fallback. A varchar(MAX) default is how a Guid came to be stored as
                 //text without anyone noticing, and how every nullable column did the same. A type
                 //nobody mapped is a failure at schema creation, which is the cheapest moment to
                 //find it; TypeName remains the way to say what the column should be.
                 propertyTypeDesc = MapClrType(type, column)
-                    ?? throw new DatabaseException($"No column type for '{type.Name}' on '{column.Name}'. Declare one with [Column(TypeName = \"...\")].");
+                    ?? throw new DatabaseException($"No column type for '{type.Name}' on '{column.Name}'. Declare one with [Column(TypeName = \"...\")], or register a handler for the type with AddTypeHandler.");
             }
 
             if (!string.IsNullOrEmpty(columnAttr.Default))
@@ -429,7 +429,7 @@ namespace cl2j.Database.CommandBuilders
             //Appended after the data type GetColumnDataType already wrote, so it must not repeat it:
             //the Guid branch used to add a second UNIQUEIDENTIFIER. A long key was refused outright,
             //although INSERT and IsSuppliedByTheServer already treat it as an identity.
-            var type = column.Property.PropertyType;
+            var type = column.StoredType;
 
             if (type == Types.TypeInt || type == Types.TypeLong)
                 return IdentityKeyDeclaration;

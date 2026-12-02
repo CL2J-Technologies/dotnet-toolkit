@@ -1,0 +1,84 @@
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Domain;
+
+namespace cl2j.Database.Tests
+{
+    [Table("Contacts")]
+    internal sealed class Contact
+    {
+        [Column(Key = KeyType.Key)]
+        public OrderId Id { get; set; }
+
+        [Column(Length = 100)]
+        public Email Email { get; set; } = null!;
+
+        public Email? Backup { get; set; }
+
+        [Column(Length = 18, Decimals = 2)]
+        public Money Total { get; set; }
+
+        [Column(Length = 18, Decimals = 2)]
+        public Money? Discount { get; set; }
+
+        [Column(Length = 10)]
+        public Priority Priority { get; set; }
+
+        [Column(Length = 10)]
+        public Priority? Previous { get; set; }
+
+        public OrderId? Parent { get; set; }
+    }
+
+    internal sealed class BigKeyed
+    {
+        [Column(Key = KeyType.Key)]
+        public BigOrderId Id { get; set; }
+    }
+
+    internal sealed class CustomerKeyed
+    {
+        [Column(Key = KeyType.Key)]
+        public CustomerId Id { get; set; }
+    }
+
+    internal sealed class DocumentKeyed
+    {
+        [Column(Key = KeyType.Key, Length = 40)]
+        public DocumentId Id { get; set; }
+
+        [Column(Length = 40)]
+        public string? Title { get; set; }
+    }
+
+    internal sealed class UnboundedDocumentKeyed
+    {
+        [Column(Key = KeyType.Key)]
+        public DocumentId Id { get; set; }
+    }
+
+    internal sealed class OrderLine
+    {
+        [Column(Key = KeyType.Key)]
+        public OrderId Order { get; set; }
+
+        [Column(Key = KeyType.Key)]
+        public int Line { get; set; }
+    }
+
+    internal sealed class DeclaredContact
+    {
+        [Column(TypeName = "citext")]
+        public Email Typed { get; set; } = null!;
+
+        [Column(Json = true)]
+        public Email Document { get; set; } = null!;
+
+        [Column(Required = true, Length = 50)]
+        public Email Needed { get; set; } = null!;
+    }
+
+    internal sealed class MoneyWithoutPrecision
+    {
+        public Money Total { get; set; }
+    }
+}
