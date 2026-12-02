@@ -7,7 +7,7 @@ An attribute-driven micro-ORM for .NET, on SQL Server, MySQL and PostgreSQL. Sta
 | [Getting started](getting-started.md) | Install, the four registration steps, a first CRUD, running without a host. |
 | [Entities and attributes](entities-and-attributes.md) | `[Table]`, `[Column]`, `[ForeignKey]`, `[Ignore]` and the rules a class must follow. |
 | [Keys](keys.md) | Identity, `NEWID()`, string keys, generated keys, identifier generators. |
-| [Queries](queries.md) | By example, by key, raw SQL, `Exists`, `BuildSelectStatement`. |
+| [Queries](queries.md) | By example, by key, raw SQL, `Exists`, `BuildSelectStatement`, streaming. |
 | [Insert, update and delete](insert-update-delete.md) | Writes, `UpdateColumn`, what `Update` sends. |
 | [Bulk insert](bulk-insert.md) | `SqlBulkCopy`, key handling, timeout, numbers. |
 | [JSON columns](json-columns.md) | `Json = true` and its pitfalls. |

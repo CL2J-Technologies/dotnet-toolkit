@@ -31,8 +31,17 @@ namespace cl2j.Database.Tests
         public override ConnectionState State => ConnectionState.Open;
 
         public override void ChangeDatabase(string databaseName) => throw new NotSupportedException();
+        /// <summary>True once the connection has been disposed.</summary>
+        public bool WasDisposed { get; private set; }
+
         public override void Close() { }
         public override void Open() { }
+
+        protected override void Dispose(bool disposing)
+        {
+            WasDisposed = true;
+            base.Dispose(disposing);
+        }
 
         protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel) => throw new NotSupportedException();
 
@@ -60,7 +69,19 @@ namespace cl2j.Database.Tests
         protected override DbParameterCollection DbParameterCollection => parameters;
         protected override DbTransaction? DbTransaction { get; set; }
 
-        public override void Cancel() { }
+        /// <summary>How many times <see cref="Cancel"/> was called.</summary>
+        public int CancelCount { get; private set; }
+
+        /// <summary>Thrown by <see cref="Cancel"/> when set, as a provider that cannot cancel would.</summary>
+        public Exception? CancelFailure { get; set; }
+
+        public override void Cancel()
+        {
+            ++CancelCount;
+            if (CancelFailure is not null)
+                throw CancelFailure;
+        }
+
         public override int ExecuteNonQuery() => 1;
         public override object? ExecuteScalar() => connection.ScalarResult;
         public override void Prepare() { }

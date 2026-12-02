@@ -66,7 +66,8 @@ setting to tune: the two readers behave the same.
 ## Reading a `DbDataReader` yourself
 
 `DbReaderExtensions.GetRowReader<T>(tableDescriptor)` returns the cached reader, for code that walks a
-reader on its own (several result sets, streaming):
+reader on its own (several result sets, a stream of your own; for the common case see
+`QueryStream<T>` in [Queries](queries.md#streaming)):
 
 ```cs
 var descriptor = TableDescriptorFactory.Create(typeof(Product), commandBuilder.DatabaseFormatter);

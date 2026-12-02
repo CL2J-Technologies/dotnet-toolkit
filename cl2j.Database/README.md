@@ -89,7 +89,7 @@ Every page lists what the repository's tests prove and says plainly what the lib
 | Install, wiring, a first CRUD, running without a host | [Getting started](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/getting-started.md) |
 | Tables as classes: `[Table]`, `[Column]`, `[ForeignKey]`, `[Ignore]` | [Entities and attributes](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/entities-and-attributes.md) |
 | Identity, `NEWID()`, string and generated keys, custom generators | [Keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/keys.md) |
-| Queries by example, by key and by batch of keys, raw SQL, `Exists` | [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md) |
+| Queries by example, by key and by batch of keys, raw SQL, `Exists`, streaming with `IAsyncEnumerable<T>` | [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md) |
 | Insert, update (whole row or one column), delete | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
 | `SqlBulkCopy` from a list | [Bulk insert](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/bulk-insert.md) |
 | Properties stored as JSON | [JSON columns](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/json-columns.md) |

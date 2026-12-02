@@ -1,6 +1,6 @@
 # Queries
 
-All queries return `List<T>`, `T?` or `bool`, and map rows with the generated reader (see
+All queries return `List<T>`, `T?`, `bool` or, for the streaming ones, `IAsyncEnumerable<T>`, and map rows with the generated reader (see
 [Entities and attributes](entities-and-attributes.md)). `IDatabase` opens a connection per call; the same
 methods exist on a `DbConnection`.
 
@@ -61,6 +61,51 @@ var recent = await database.Query<Customer>(sql, new { since = DateTimeOffset.Ut
 
 On a connection it is synchronous: `connection.BuildSelectStatement<Customer>("WHERE ...")`.
 
+## Streaming
+
+`Query` reads every row into a list before it returns. For a large result (an export, a report, a batch job)
+`QueryStream<T>` hands the rows over **one at a time, while the reader is still reading**: memory stays flat
+whatever the size of the result, and the first rows arrive before the query is done. Since 6.7.0.
+
+```cs
+await foreach (var order in database.QueryStream<Order>("SELECT * FROM [Order] ORDER BY [Id]"))
+    await Export(order);
+
+await foreach (var customer in database.QueryStream<Customer>(new { Name = "Ada" }))   // by example
+    Console.WriteLine(customer.Id);
+
+await foreach (var customer in database.QueryStream<Customer>(cancellationToken))     // every row
+    ...
+```
+
+The overloads mirror `Query`: no argument, an example object, or SQL with parameters. On `IDatabase` they take
+a trailing `CancellationToken`; on a `DbConnection` they also take an optional `DbTransaction`
+(`connection.QueryStream<Order>(sql, param, cancellationToken, transaction)`). Cancel either by passing the
+token or with `.WithCancellation(token)`; the enumeration then throws `OperationCanceledException`.
+
+**The connection and the reader stay open for the whole enumeration.** They are released when it ends, in
+every way it can end: the last row, a `break` or `return` out of the loop, an exception, or a cancellation.
+`await foreach` does this for you; if you drive the enumerator by hand, dispose it. An enumerator that is
+abandoned keeps its connection, and the pool eventually runs dry.
+
+- **`IDatabase.QueryStream`** opens a connection when the enumeration starts and disposes it when it ends. Do not
+  keep the stream around between requests.
+- **`DbConnection.QueryStream`** uses the connection you give it, opens it if it was closed (like every
+  `DbConnection` extension) and never closes it. While the loop runs, a reader is open on it: the
+  connection cannot run another command from inside the loop (unless the provider supports multiple active
+  result sets and the connection string turns them on). Collect what you need, or use a second connection.
+- **Nothing runs until the first row is requested**, so a stream that is never enumerated costs nothing, and
+  one enumerated twice runs the query twice.
+- **Leaving early is cheap.** The command is cancelled before the reader is disposed, so the provider does not
+  read the rest of a large result just to throw it away.
+- **Failures** are logged and rethrown like any other `IDatabase` call, at the level of
+  `DatabaseOptions.ExceptionLevel`; a cancellation you asked for is not a failure and is not logged.
+  A column the type needs and the `SELECT` leaves out fails on the first row, naming the column; on an
+  empty result nothing is read, so nothing fails, as with `Query`.
+- Rows are read with the same row reader as `Query` (the generated one, or the run-time one), and the same
+  mapping rules. `CommandBehavior.SequentialAccess` is not used: the readers look columns up by name, in the
+  order of the type, which a sequential reader forbids.
+
 ## `Execute`
 
 `Execute(sql, param)` runs any statement and returns the number of rows affected:
@@ -71,8 +116,7 @@ int deleted = await database.Execute("DELETE FROM [Customer] WHERE [CreatedAt] <
 
 ## What is not here
 
-No joins or LINQ (write the SQL), no paging helper, no streaming (a query reads all rows into a list),
-no multi-result sets, no change tracking. A column is always read with the **exact** type of the property:
+No joins or LINQ (write the SQL), no paging helper, no multi-result sets, no change tracking. A column is always read with the **exact** type of the property:
 see [Type mapping](type-mapping.md#reading-tables-the-library-did-not-create).
 
 ## Cancellation and transactions
