@@ -1,6 +1,8 @@
 ﻿using System.Collections.Concurrent;
+using System.Reflection;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Helpers;
+using cl2j.Database.TypeHandlers;
 
 namespace cl2j.Database.Descriptors
 {
@@ -28,6 +30,11 @@ namespace cl2j.Database.Descriptors
             return TableDescriptors.GetOrAdd((type, formatter), key => InternalCreate(key.Type, key.Formatter));
         }
 
+        //The one place the handler of a column is chosen, and with it the type the column stores. A
+        //Json column is stored as its serialized text, whatever its type.
+        private static TypeHandler? ResolveTypeHandler(PropertyInfo property, ColumnAttribute attribute, IDatabaseFormatter formatter)
+            => attribute.Json ? null : formatter.TypeHandlers?.Find(property.PropertyType);
+
         private static TableDescriptor InternalCreate(Type type, IDatabaseFormatter formatter)
         {
             var properties = type.GetTableProperties();
@@ -43,8 +50,7 @@ namespace cl2j.Database.Descriptors
                     NameFormatted = formatter.FormatColumnName(columnName),
                     Property = property,
                     ColumnAtribute = attribute,
-                    //A Json column is stored as its serialized text, whatever its type.
-                    TypeHandler = attribute.Json ? null : formatter.TypeHandlers?.Find(property.PropertyType)
+                    TypeHandler = ResolveTypeHandler(property, attribute, formatter)
                 });
             }
 

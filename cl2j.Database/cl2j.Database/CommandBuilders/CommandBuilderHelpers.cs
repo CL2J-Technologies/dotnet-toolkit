@@ -24,7 +24,7 @@ namespace cl2j.Database.CommandBuilders
             foreach (var key in tableDescriptor.Keys)
             {
                 var keyType = Nullable.GetUnderlyingType(key.StoredType) ?? key.StoredType;
-                if (keyType == Types.TypeString && key.ColumnAtribute.Length <= 0 && string.IsNullOrEmpty(key.ColumnAtribute.TypeName))
+                if (keyType == Types.TypeString && key.ColumnAtribute.Length <= 0 && string.IsNullOrEmpty(key.DeclaredTypeName))
                     throw new DatabaseException($"{tableDescriptor.Name}.{key.Property.Name}: A string key needs a Length: [Column(Length = 50)]");
             }
 

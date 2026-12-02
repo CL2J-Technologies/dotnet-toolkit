@@ -8,6 +8,6 @@ namespace cl2j.Database.TypeHandlers
     /// </summary>
     internal interface IStoredValueReader<T>
     {
-        T ReadStored(DbDataReader reader, int ordinal);
+        T Read(DbDataReader reader, int ordinal);
     }
 }

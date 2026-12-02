@@ -624,6 +624,8 @@ namespace cl2j.Database
 
             var parameter = ParameterDeclaration.Bind(command, name, column, value, dbType);
             commandBuilder.PrepareParameter(parameter, column);
+            //After the provider's own, so that a handler has the last word on its columns.
+            column?.TypeHandler?.Prepare(parameter, column);
         }
 
         private static void CreateParameters<T>(this DbCommand command, T t, TableDescriptor tableDescriptor, ICommandBuilder commandBuilder)

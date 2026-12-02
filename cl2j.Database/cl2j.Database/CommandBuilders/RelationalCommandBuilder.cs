@@ -332,8 +332,9 @@ namespace cl2j.Database.CommandBuilders
         ///     The column type for a property, then <c>DEFAULT x</c> when the column declares one.
         ///
         ///     <para>
-        ///     In order: an explicit <c>TypeName</c> wins; a <c>Json</c> column takes
-        ///     <see cref="GetJsonColumnType"/>; otherwise <c>Nullable&lt;T&gt;</c> is unwrapped and
+        ///     In order: an explicit <c>TypeName</c> wins, then what the column's type handler returns
+        ///     from <c>GetColumnType</c>; a <c>Json</c> column takes <see cref="GetJsonColumnType"/>;
+        ///     otherwise <c>Nullable&lt;T&gt;</c> is unwrapped from the stored type and
         ///     <see cref="MapClrType"/> decides, and a <c>null</c> from it is a
         ///     <see cref="DatabaseException"/> asking for a <c>TypeName</c>. There is deliberately no
         ///     silent fallback type.
@@ -345,8 +346,8 @@ namespace cl2j.Database.CommandBuilders
 
             string propertyTypeDesc;
 
-            if (!string.IsNullOrEmpty(columnAttr.TypeName))
-                propertyTypeDesc = columnAttr.TypeName;
+            if (column.DeclaredTypeName is { Length: > 0 } declared)
+                propertyTypeDesc = declared;
             else if (columnAttr.Json)
                 propertyTypeDesc = GetJsonColumnType(columnAttr);
             else
@@ -361,7 +362,7 @@ namespace cl2j.Database.CommandBuilders
                 //nobody mapped is a failure at schema creation, which is the cheapest moment to
                 //find it; TypeName remains the way to say what the column should be.
                 propertyTypeDesc = MapClrType(type, column)
-                    ?? throw new DatabaseException($"No column type for '{type.Name}' on '{column.Name}'. Declare one with [Column(TypeName = \"...\")], or register a handler for the type with AddTypeHandler.");
+                    ?? throw new DatabaseException($"No column type for '{type.Name}' on '{column.Name}'. Declare one with [Column(TypeName = \"...\")], or {(column.TypeHandler is null ? "register a handler for the type with AddTypeHandler" : "return one from GetColumnType on its type handler")}.");
             }
 
             if (!string.IsNullOrEmpty(columnAttr.Default))

@@ -51,10 +51,10 @@ namespace cl2j.Database.Helpers
             //A DateTime infers as datetime: 1753 onwards, rounded to 1/300 of a second. The column
             //this library creates for it is datetime2, which holds year 1 and 100 ns, so the
             //parameter has to be as wide as the column or DateTime.MinValue throws and a value with
-            //a tick in it is rounded on the way in. A column declared another type by TypeName is
-            //left alone.
+            //a tick in it is rounded on the way in. A column declared another type, by TypeName or
+            //by its handler, is left alone.
             if (value is DateTime)
-                return DeclaredOtherThanDateTime2(column?.ColumnAtribute.TypeName) ? null : DbType.DateTime2;
+                return DeclaredOtherThanDateTime2(column?.DeclaredTypeName) ? null : DbType.DateTime2;
 
             if (value is not string)
                 return null;
@@ -64,9 +64,9 @@ namespace cl2j.Database.Helpers
                 return null;
 
             //The same binding runs on INSERT and UPDATE, not only on reads, so a key column that
-            //is genuinely Unicode would lose its non-ASCII characters on write. TypeName is where
-            //a schema says so, and it wins over the default.
-            if (DeclaredUnicode(column.ColumnAtribute.TypeName))
+            //is genuinely Unicode would lose its non-ASCII characters on write. The declared
+            //column type is where a schema says so, and it wins over the default.
+            if (DeclaredUnicode(column.DeclaredTypeName))
                 return null;
 
             return DbType.AnsiString;

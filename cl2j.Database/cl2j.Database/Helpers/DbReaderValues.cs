@@ -95,7 +95,7 @@ namespace cl2j.Database.Helpers
             ArgumentNullException.ThrowIfNull(reader);
 
             if (handler is IStoredValueReader<T> stored)
-                return !strict && reader.IsDBNull(ordinal) ? default! : stored.ReadStored(reader, ordinal);
+                return !strict && reader.IsDBNull(ordinal) ? default! : stored.Read(reader, ordinal);
 
             var value = reader.GetValue(ordinal);
             return !strict && value is DBNull ? default! : (T)value;
@@ -109,7 +109,7 @@ namespace cl2j.Database.Helpers
             ArgumentNullException.ThrowIfNull(reader);
 
             if (handler is IStoredValueReader<T> stored)
-                return !strict && reader.IsDBNull(ordinal) ? null : stored.ReadStored(reader, ordinal);
+                return !strict && reader.IsDBNull(ordinal) ? null : stored.Read(reader, ordinal);
 
             var value = reader.GetValue(ordinal);
             return !strict && value is DBNull ? null : (T?)value;

@@ -36,6 +36,10 @@ namespace cl2j.Database.Descriptors
         /// </summary>
         public Type StoredType => TypeHandler is null ? Property.PropertyType : handledStoredType ??= GetHandledStoredType(TypeHandler);
 
+        //The column type somebody named: TypeName on the property, else the one its handler gives.
+        //It is what CREATE TABLE declares, and what a parameter's declaration is chosen against.
+        internal string? DeclaredTypeName => string.IsNullOrEmpty(ColumnAtribute.TypeName) ? TypeHandler?.ColumnTypeOf(this) : ColumnAtribute.TypeName;
+
         private Type GetHandledStoredType(TypeHandler handler)
             => handler.StoredType.IsValueType && Nullable.GetUnderlyingType(Property.PropertyType) is not null
                 ? typeof(Nullable<>).MakeGenericType(handler.StoredType)

@@ -111,8 +111,17 @@ namespace cl2j.Database.Helpers
             //table of our own: the declaration a value gets is exactly the provider's inference, and
             //a table could only ever drift from it.
             var probe = command.CreateParameter();
-            probe.Value = Activator.CreateInstance(declaredType)!;
-            return probe.DbType;
+            try
+            {
+                probe.Value = Activator.CreateInstance(declaredType)!;
+                return probe.DbType;
+            }
+            catch (ArgumentException) when (column?.TypeHandler is not null)
+            {
+                //A stored type the provider infers nothing from, as SqlClient says by throwing. The
+                //parameter keeps the provider's default, and the handler may still declare it.
+                return null;
+            }
         }
 
         private static void Declare(DbParameter parameter, object? value, Type? declaredType)
