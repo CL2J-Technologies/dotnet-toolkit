@@ -77,6 +77,27 @@ namespace cl2j.Database.Tests
         public Email Needed { get; set; } = null!;
     }
 
+    //Handled columns and no handled enum: the generated reader serves it.
+    [Table("Mailboxes")]
+    internal sealed class Mailbox
+    {
+        public OrderId Id { get; set; }
+
+        [Column(Required = true)]
+        public Email Email { get; set; } = null!;
+
+        public Email? Backup { get; set; }
+
+        public Money Total { get; set; }
+
+        public Money? Discount { get; set; }
+
+        public OrderId? Parent { get; set; }
+
+        //No handler: only a provider knows it, and it is read by cast.
+        public string[]? Tags { get; set; }
+    }
+
     internal sealed class MoneyWithoutPrecision
     {
         public Money Total { get; set; }

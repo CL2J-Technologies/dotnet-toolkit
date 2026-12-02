@@ -101,10 +101,20 @@ namespace cl2j.Database.Helpers
             {
                 var generated = GeneratedDbReaders.Find<T>();
                 if (generated is not null && generated.Shape == RuntimeRowReader.Shape(tableDescriptor))
-                    return new DbRowReader<T>(generated.ColumnNames, generated.Read, isGenerated: true);
+                    return new DbRowReader<T>(generated.ColumnNames, generated.Read, Handlers(tableDescriptor, generated.ColumnNames), isGenerated: true);
             }
 
             return RuntimeRowReader.Create<T>(tableDescriptor);
+        }
+
+        //The handlers a generated reader is given, in the order of its own columns, which need not be
+        //the descriptor's. Null when no column has one.
+        private static object?[]? Handlers(TableDescriptor tableDescriptor, string[] columnNames)
+        {
+            if (!tableDescriptor.Columns.Exists(c => c.TypeHandler is not null))
+                return null;
+
+            return Array.ConvertAll(columnNames, object? (name) => tableDescriptor.Columns.Find(c => c.Name == name)?.TypeHandler);
         }
 
         /// <summary>

@@ -94,6 +94,8 @@ namespace cl2j.Database.Helpers
             var columns = tableDescriptor.Columns;
             var reader = Expression.Parameter(typeof(DbDataReader), "reader");
             var ordinals = Expression.Parameter(typeof(int[]), "ordinals");
+            //Unused here: this reader has its handlers compiled in.
+            var handlers = Expression.Parameter(typeof(object[]), "handlers");
 
             var variables = new List<ParameterExpression>(columns.Count);
             var body = new List<Expression>(columns.Count + 1);
@@ -114,9 +116,9 @@ namespace cl2j.Database.Helpers
 
             body.Add(Expression.MemberInit(New(typeof(T)), bindings));
 
-            var lambda = Expression.Lambda<Func<DbDataReader, int[], T>>(Expression.Block(typeof(T), variables, body), reader, ordinals);
+            var lambda = Expression.Lambda<Func<DbDataReader, int[], object?[]?, T>>(Expression.Block(typeof(T), variables, body), reader, ordinals, handlers);
             var names = columns.Select(c => c.Name).ToArray();
-            return new DbRowReader<T>(names, lambda.Compile(), isGenerated: false);
+            return new DbRowReader<T>(names, lambda.Compile(), handlers: null, isGenerated: false);
         }
 
         private static NewExpression New(Type type)

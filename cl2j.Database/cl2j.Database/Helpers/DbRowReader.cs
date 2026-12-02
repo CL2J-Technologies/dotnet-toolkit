@@ -17,12 +17,14 @@ namespace cl2j.Database.Helpers
     public sealed class DbRowReader<T>
     {
         private readonly string[] columnNames;
-        private readonly Func<DbDataReader, int[], T> read;
+        private readonly Func<DbDataReader, int[], object?[]?, T> read;
+        private readonly object?[]? handlers;
 
-        internal DbRowReader(string[] columnNames, Func<DbDataReader, int[], T> read, bool isGenerated)
+        internal DbRowReader(string[] columnNames, Func<DbDataReader, int[], object?[]?, T> read, object?[]? handlers, bool isGenerated)
         {
             this.columnNames = columnNames;
             this.read = read;
+            this.handlers = handlers;
             IsGenerated = isGenerated;
         }
 
@@ -49,6 +51,6 @@ namespace cl2j.Database.Helpers
         /// <summary>Reads the row the reader is positioned on.</summary>
         /// <param name="reader">A reader positioned on a row.</param>
         /// <param name="ordinals">What <see cref="GetOrdinals"/> returned for this result set.</param>
-        public T Read(DbDataReader reader, int[] ordinals) => read(reader, ordinals);
+        public T Read(DbDataReader reader, int[] ordinals) => read(reader, ordinals, handlers);
     }
 }

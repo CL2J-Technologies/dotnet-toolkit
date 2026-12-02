@@ -196,6 +196,18 @@ namespace cl2j.Database.Generators
             if (json)
                 return $"var {v} = {Values}.Json<{t}>(reader, {o});";
 
+            //A type the library does not map may have a handler on the database being read; the
+            //helper casts when it has none. An enum is read as one: a handler on it changes the
+            //shape, so this reader is not used then.
+            var underlying = NullableOf(type);
+            if (!IsBuiltIn(underlying ?? type) && (underlying ?? type).TypeKind != TypeKind.Enum)
+            {
+                var helper = underlying is null
+                    ? $"Handled<{t}>"
+                    : $"HandledNullable<{underlying.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}>";
+                return $"var {v} = {Values}.{helper}(reader, {o}, handlers?[{index}], strict: {(strict ? "true" : "false")});";
+            }
+
             if (strict)
             {
                 if (TypedGetter(type) is { } getter)
@@ -217,6 +229,13 @@ namespace cl2j.Database.Generators
             var x = $"x{index}";
             return $"var {x} = reader.GetValue({o});\n            var {v} = {x} is global::System.DBNull ? default({t}) : {Convert(x, type, t)};";
         }
+
+        //The types cl2j.Database maps by itself (its BuiltInTypes), which never have a handler.
+        private static bool IsBuiltIn(ITypeSymbol type)
+            => TypedGetter(type) is not null
+               || Conversion(type) is not null
+               || IsSystemType(type, "TimeSpan")
+               || type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Byte };
 
         private static string Convert(string boxed, ITypeSymbol type, string typeName)
         {

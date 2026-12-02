@@ -208,7 +208,7 @@ namespace cl2j.Database.Tests
         public void A_generated_reader_built_from_another_mapping_is_not_used()
         {
             //What a reader generated against an older version of the type would register.
-            GeneratedDbReaders.Register("1|Id=Id:S", ["Id"], (_, _) => new StaleShapeRow { Label = "stale" });
+            GeneratedDbReaders.Register("1|Id=Id:S", ["Id"], (_, _, _) => new StaleShapeRow { Label = "stale" });
 
             var reader = DbReaderExtensions.GetRowReader<StaleShapeRow>(Describe(typeof(StaleShapeRow)));
 
@@ -219,7 +219,7 @@ namespace cl2j.Database.Tests
         public void A_registered_reader_with_the_mapping_of_the_type_is_used()
         {
             var descriptor = Describe(typeof(RegisteredRow));
-            GeneratedDbReaders.Register(RuntimeRowReader.Shape(descriptor), ["Id"], (_, _) => new RegisteredRow { Label = "registered" });
+            GeneratedDbReaders.Register(RuntimeRowReader.Shape(descriptor), ["Id"], (_, _, _) => new RegisteredRow { Label = "registered" });
 
             var reader = DbReaderExtensions.GetRowReader<RegisteredRow>(descriptor);
             var table = new DataTable();

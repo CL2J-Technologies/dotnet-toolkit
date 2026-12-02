@@ -142,7 +142,7 @@ namespace cl2j.Database.Generators
             sb.Append("        internal static void Register()\n");
             sb.Append("            => global::cl2j.Database.Helpers.GeneratedDbReaders.Register<").Append(model.TypeName).Append(">(Shape, ColumnNames, Read);\n\n");
 
-            sb.Append("        internal static ").Append(model.TypeName).Append(" Read(global::System.Data.Common.DbDataReader reader, int[] ordinals)\n        {\n");
+            sb.Append("        internal static ").Append(model.TypeName).Append(" Read(global::System.Data.Common.DbDataReader reader, int[] ordinals, object[] handlers)\n        {\n");
             foreach (var column in model.Columns)
                 sb.Append("            ").Append(column.Statements).Append('\n');
             sb.Append("\n            return new ").Append(model.TypeName).Append("\n            {\n");
