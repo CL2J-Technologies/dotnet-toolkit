@@ -14,8 +14,11 @@ whether it was observed against SQL Server 2022 while writing these docs (**obse
   Use `int?` to keep the `NULL`. (**Observed.**)
 - **A get-only property that is not `[Ignore]`d** makes the first read throw a `DatabaseException` naming the type and
   the property (before 6.6.0: a Roslyn `CS0200`); `Insert` still writes it. (`GetOnlyPropertyTests`.)
-- **Nested public classes work; non-public ones are refused.** (`TypeKeyAndForeignTableTests`,
-  `DbReaderExtensionsTests`.)
+- **Nested and `internal` classes read** (before 6.7.0, a non-public one was refused).
+  (`TypeKeyAndForeignTableTests`, `DbReaderExtensionsTests`.)
+- **The generated reader and the run-time one read the same values or throw the same exception**, for every
+  mapped type and every driver shape. (`RowReaderParityTests`, `ReaderParityTests` on each provider.) See
+  [How rows are read](row-reader.md).
 
 ## Querying
 
@@ -83,6 +86,5 @@ whether it was observed against SQL Server 2022 while writing these docs (**obse
 
 ## Known defects (open)
 
-| | |
-|---|---|
-| [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42) | Roslyn is a runtime dependency for the first read, and nothing checks for it at startup. |
+None listed. [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42), Roslyn as a run-time
+dependency of the first read, ends with 6.7.0: see [How rows are read](row-reader.md).

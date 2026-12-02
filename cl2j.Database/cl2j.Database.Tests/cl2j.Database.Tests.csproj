@@ -28,4 +28,10 @@
     <ProjectReference Include="..\cl2j.Database.SqlServer\cl2j.Database.SqlServer.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The source generator the cl2j.Database package brings to its consumers. A project reference
+         does not bring analyzers, so it is added the way the package would. -->
+    <ProjectReference Include="..\cl2j.Database.Generators\cl2j.Database.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
 </Project>

@@ -57,7 +57,7 @@ Numbers come from the [benchmarks](https://github.com/CL2J-Technologies/dotnet-t
 | Migrations | No: `CreateTable` only | No | Yes |
 | Databases | SQL Server, MySQL, PostgreSQL | Any ADO.NET provider | Many |
 
-**Lightweight by design, which means no LINQ, no migrations and no change tracking.** `cl2j.Database` also needs Roslyn at runtime (the row mapper is compiled on the first read of each type, see [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42)) and handles one table per call: for joins, you write the SQL.
+**Lightweight by design, which means no LINQ, no migrations and no change tracking.** It handles one table per call: for joins, you write the SQL. The row readers are generated at build time, so nothing is compiled at run time ([How rows are read](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/row-reader.md)).
 
 # Getting started
 
@@ -97,6 +97,7 @@ Every page lists what the repository's tests prove and says plainly what the lib
 | Create, drop and check tables, foreign keys, defaults | [Schema](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/schema.md) |
 | 18 tested types, what each keeps and loses | [Type mapping](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-mapping.md) |
 | Parameter declarations and plan-cache behaviour | [Parameters and the plan cache](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/parameters-and-plan-cache.md) |
+| Row readers generated at build time, the run-time fallback, Native AOT notes | [How rows are read](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/row-reader.md) |
 | Exceptions and logging | [Errors and diagnostics](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/errors-and-diagnostics.md) |
 | The non-obvious behaviour, in one list | [Edge cases](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/edge-cases.md) |
 | Per-database specifics | [SQL Server](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/sqlserver.md), [MySQL](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/mysql.md), [PostgreSQL](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/postgresql.md) |
@@ -183,13 +184,13 @@ The static entry points still work, unchanged, and are marked `[Obsolete]`. They
 
 The two paths can coexist during a migration. On the legacy path, `UseDatabase` sets **static** state that the `DbConnection` extensions read, and the options given to the `SqlServerDatabase` constructor are the ones `IDatabase` reads, so the two can disagree: pass the same settings to both. On the DI path they cannot, because there is one set of options per database.
 
-> `cl2j.Database` compiles the row-to-object mapper with Roslyn (through `cl2j.Scripting`) on the **first read** of each type. `Microsoft.CodeAnalysis.CSharp` must therefore be deployed with your application. See [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42).
+> **No compiler at run time.** Since 6.7.0 the row-to-object readers are written at build time by a source generator that ships inside the `cl2j.Database` package, so there is nothing extra to deploy and no compile on the first read. A type the generator cannot see is read by a reader the runtime builds from an expression tree, which needs no compiler either. Up to 6.6.x, the reader was compiled with Roslyn on the first read of each type and `Microsoft.CodeAnalysis.CSharp` had to be deployed with the application ([#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42)). `cl2j.Database` no longer references `cl2j.Scripting`: if your code uses it, reference the package directly. See [How rows are read](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/row-reader.md), including what this means for Native AOT and trimming.
 
 More: [Getting started](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/getting-started.md), including how to run without a host.
 
 # Defining an entity
 
-A table is a class with attributes from `cl2j.Database.DataAnnotations`. Every public readable property is a column unless it carries `[Ignore]`. The class must be `public`, and every mapped property needs a public setter.
+A table is a class with attributes from `cl2j.Database.DataAnnotations`. Every public readable property is a column unless it carries `[Ignore]`. The class needs a public parameterless constructor, and every mapped property needs a public setter.
 
 ```cs
 using cl2j.Database.DataAnnotations;
@@ -371,5 +372,5 @@ Add `TrustServerCertificate=True` in development (a server with a valid certific
 # Known limitations
 
 - **The `varchar` key binding does not apply to anonymous parameters.** It covers `QueryKey`, `QueryKeys`, `DeleteKey` and the entity-based `Insert`/`Update`/`Delete`, but not `QuerySingle<T>(sql, new { Id = id })`, which sends `nvarchar` and can turn an index seek on a `varchar` key into a scan. Cast in the SQL: `WHERE Id = CAST(@id AS varchar(36))`. See [Anonymous parameters and varchar keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/parameters-and-plan-cache.md#anonymous-parameters-and-varchar-keys).
-- **Roslyn is a runtime dependency**, needed on the first read, and nothing checks for it at startup. See [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42).
+- **Not annotated for Native AOT or trimming.** The readers no longer compile code at run time, but the library still reflects over entity properties. See [Native AOT and trimming](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/row-reader.md#native-aot-and-trimming).
 - **Providers are not interchangeable.** SQL Server, MySQL and PostgreSQL differ in column types and in a few behaviours, and each provider page lists them. The schema is created from the class and never migrated; there are no joins, LINQ or change tracking. The full list of behaviours worth knowing is in [Edge cases](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/edge-cases.md).

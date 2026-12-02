@@ -29,8 +29,8 @@ jobs:
           # The Database family check below diffs against the base branch, so it needs history.
           fetch-depth: 0
 
-      # cl2j.Database references cl2j.Tooling and cl2j.Scripting, and dotnet pack pins them at the
-      # version in force. A change to either must therefore bump the Database family version in
+      # cl2j.Database references cl2j.Tooling, and dotnet pack pins it at the version in force. A
+      # change to it must therefore bump the Database family version in
       # cl2j.Database/Directory.Build.props (CONTRIBUTING.md, Versioning). Only enforced on pull
       # requests into main: a release branch collects several changes, and its own PR is where
       # the family number is settled.

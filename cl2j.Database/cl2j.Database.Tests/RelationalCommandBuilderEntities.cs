@@ -2,8 +2,7 @@ using cl2j.Database.DataAnnotations;
 
 namespace cl2j.Database.Tests
 {
-    //Top-level public classes, because the generated reader refers to them by name. Each name is
-    //unique to this suite: descriptors and compiled readers are cached by type for the process.
+    //Each name is unique to this suite: descriptors and row readers are cached by type for the process.
 
     [Table("TpIdentity")]
     public sealed class TpIdentityRow

@@ -15,6 +15,7 @@ An attribute-driven micro-ORM for .NET, on SQL Server, MySQL and PostgreSQL. Sta
 | [Schema](schema.md) | `CreateTable`, `DropTable`, foreign keys, defaults. |
 | [Type mapping](type-mapping.md) | The 18 tested types and what each keeps or loses. |
 | [Parameters and the plan cache](parameters-and-plan-cache.md) | How parameters are declared and why. |
+| [How rows are read](row-reader.md) | The reader generated at build time, the run-time fallback, Native AOT and trimming. |
 | [Errors and diagnostics](errors-and-diagnostics.md) | Exceptions, logging, what reaches the logs. |
 | [Edge cases](edge-cases.md) | The non-obvious behaviour, with its proof. |
 | [SQL Server provider](providers/sqlserver.md) | SQL Server specifics. |
