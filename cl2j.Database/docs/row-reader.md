@@ -2,7 +2,7 @@
 
 Every query turns rows into objects with a **row reader**, one per entity type, cached for the life of
 the process (an entity with [type handlers](type-handlers.md) gets one per database, since each database
-has its own handlers). Since 6.7.0 that reader is written **at build time** by a C# source generator that ships
+has its own handlers, registered or given by a [type mapper](extending.md#extend-the-type-mapping)). Since 6.7.0 that reader is written **at build time** by a C# source generator that ships
 inside the `cl2j.Database` package. Nothing is compiled at run time, and the application deploys no
 compiler.
 
@@ -33,7 +33,7 @@ A property of a type the library does not map is read through the database's
 [type handler](type-handlers.md) when it has one, and cast from what the provider returns when it has
 none. The generated reader does this too, so such an entity keeps its generated reader. The exception is
 an **enum or a built-in type with a handler**: the generator has already chosen how to read those, so
-that entity uses the run-time reader.
+that entity uses the run-time reader. A type mapper that only names column types changes nothing here.
 
 ## The run-time reader
 

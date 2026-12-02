@@ -79,7 +79,7 @@ namespace cl2j.Database.Helpers
         {
             ArgumentNullException.ThrowIfNull(tableDescriptor);
 
-            if (tableDescriptor.Columns.Exists(c => c.TypeHandler is not null))
+            if (tableDescriptor.HasTypeHandler)
                 return GetOrCreate<(Type, TableDescriptor), T>(HandledRowReaders, (typeof(T), tableDescriptor), tableDescriptor);
 
             return GetOrCreate<Type, T>(RowReaders, typeof(T), tableDescriptor);
@@ -111,7 +111,7 @@ namespace cl2j.Database.Helpers
         //the descriptor's. Null when no column has one.
         private static object?[]? Handlers(TableDescriptor tableDescriptor, string[] columnNames)
         {
-            if (!tableDescriptor.Columns.Exists(c => c.TypeHandler is not null))
+            if (!tableDescriptor.HasTypeHandler)
                 return null;
 
             return Array.ConvertAll(columnNames, object? (name) => tableDescriptor.Columns.Find(c => c.Name == name)?.TypeHandler);

@@ -23,6 +23,7 @@ A minimal provider that runs, and the lighter ways to extend an existing one, ar
 | `DateTime` parameters | bound as `DbType.DateTime2` unless the column declares another type | adjust in `PrepareParameter` if the driver needs it |
 | Identity returned by `Insert<TIn,TOut>` | converted to `TOut` (`Convert.ChangeType`, invariant, overflow throws) | none: return the server's own type |
 | Splitting `QueryKeys` into several statements | `QueryKeyBatches`, by `MaxKeysPerStatement` | override the batch size if the engine allows more parameters |
+| Which handler converts a column, and its type | the provider's type mapper: the handlers of `AddTypeHandler`, then `MapClrType` | override `CreateTypeMapper` if the driver needs handlers of your own (section 4) |
 | Reading rows | the generated reader, cached **per entity type, not per provider** (per database for an entity with [type handlers](../type-handlers.md)) | none (see section 4) |
 | Bulk insert preamble (descriptor, columns, `DataTable` with JSON serialised and null `DateTimeOffset` stamped) | `RelationalCommandBuilder.BulkInsert` | write the `DataTable` to the server |
 
@@ -78,6 +79,9 @@ May override:
 - [ ] **`int MaxKeysPerStatement`** (default 2000, under SQL Server's 2,100-parameter limit). One
   parameter per key; PostgreSQL accepts up to 65,535 parameters per statement.
 - [ ] **`void PrepareParameter(DbParameter parameter, ColumnDescriptor? column)`** — see 2.2.
+- [ ] **`TypeMapper CreateTypeMapper(TypeMapper builtIn)`** — the mapper of the provider; by
+  default `builtIn`, which answers with the registered handlers and `MapClrType`. Override it to give
+  columns handlers of your own (section 4). Called once per command builder; it must not return null.
 - [ ] Any statement method, when the engine needs different SQL. Keep the parameter names the base
   uses: the core binds by name.
 
@@ -223,11 +227,38 @@ per entity type (per database with type handlers), never per provider, so it mus
 | enum | the integer |
 | `float` | `float`, or any other number converted (MySQL keeps a float in a `double` column) |
 
-If a new driver hands back yet another shape, extend `DbReaderValues` (the conversions both readers
-call) and the two places that choose a conversion by property type: `EntityAnalyzer.Conversion` in
-`cl2j.Database.Generators` and `RuntimeRowReader.Conversions` in `cl2j.Database`. Keep it
-provider-neutral; never branch on the provider there. `RowReaderParityTests` and the shared
-`ReaderParityTestsBase` fail if the two readers disagree.
+If a new driver hands back yet another shape, nothing in the library has to change: give the columns
+concerned a type handler from the provider's own [type mapper](../extending.md#extend-the-type-mapping).
+For a driver that hands booleans over as numbers:
+
+```cs
+// In the command builder of the provider
+protected override TypeMapper CreateTypeMapper(TypeMapper builtIn) => new NumericFlags(builtIn);
+
+internal sealed class NumericFlags(TypeMapper inner) : DelegatingTypeMapper(inner)
+{
+    private static readonly NumericFlagHandler Flag = new();
+
+    // The built-in mapper first, so a handler registered for bool wins.
+    public override TypeHandler? GetHandler(ColumnDescriptor column)
+        => base.GetHandler(column)
+            ?? ((Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType) == typeof(bool) ? Flag : null);
+}
+
+internal sealed class NumericFlagHandler : TypeHandler<bool, int>
+{
+    public override int ToStored(bool value) => value ? 1 : 0;
+
+    public override bool FromStored(int value) => value != 0;
+
+    public override string? GetColumnType(ColumnDescriptor column) => "number(1)";
+}
+```
+
+The handler reads the stored type as a required column of that type is read; override `Read` to use an
+accessor of the driver. A consumer's `UseTypeMapper` is given this mapper, so theirs composes with
+yours. An entity with a handler on a built-in type or an enum is read by the run-time reader (slower
+first read); the others keep their generated reader. Cover the shape with a read of a real row.
 
 ## 5. Running the tests
 

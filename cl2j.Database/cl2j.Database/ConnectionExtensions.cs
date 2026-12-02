@@ -200,7 +200,8 @@ namespace cl2j.Database
         //handler of a built-in type says nothing about the raw identity of another property.
         private static TypeHandler? ResultHandler(IDatabaseFormatter formatter, Type entity, Type result)
         {
-            if (formatter.TypeHandlers is not { } handlers)
+            var handlers = formatter.TypeHandlers;
+            if (handlers is null && (formatter as RelationalCommandBuilder)?.CustomTypeMapper is null)
                 return null;
 
             var type = Nullable.GetUnderlyingType(result) ?? result;
@@ -208,7 +209,7 @@ namespace cl2j.Database
             if (identity?.TypeHandler is { } own && own.ClrType == type)
                 return own;
 
-            return BuiltInTypes.Contains(type) ? null : handlers.Find(type);
+            return BuiltInTypes.Contains(type) ? null : handlers?.Find(type);
         }
 
         public static async Task<object?> Insert<TIn>(this DbConnection connection, TIn item, CancellationToken cancellationToken, DbTransaction? transaction = null)
