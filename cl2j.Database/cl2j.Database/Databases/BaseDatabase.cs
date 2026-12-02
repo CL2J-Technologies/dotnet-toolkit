@@ -1,5 +1,6 @@
 ﻿using System.Data.Common;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using cl2j.Database.CommandBuilders;
 using Microsoft.Extensions.Logging;
 
@@ -96,6 +97,69 @@ namespace cl2j.Database.Databases
                     logger.Log(options.ExceptionLevel, ex, $"Database.Get<{typeof(T).Name}> - Exception thrown\n\tparameters={param}\n\tException={ex.Message}");
                 throw;
             }
+        }
+
+        public IAsyncEnumerable<T> QueryStream<T>(CancellationToken cancellationToken = default)
+            => Stream(connection => connection.QueryStream<T>((object?)null, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", string.Empty, cancellationToken);
+
+        public IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
+            => Stream(connection => connection.QueryStream<T>(sql, param, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}", cancellationToken);
+
+        public IAsyncEnumerable<T> QueryStream<T>(object? param, CancellationToken cancellationToken = default)
+            => Stream(connection => connection.QueryStream<T>(param, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tparameters={param}", cancellationToken);
+
+        /// <summary>
+        ///     Opens a connection, streams <paramref name="query"/> over it, and releases the enumerator
+        ///     and the connection when the enumeration ends, whether it ran to the end, was left early,
+        ///     failed or was cancelled. A failure is logged and rethrown, as every other operation
+        ///     does, except a cancellation the caller asked for, which is not a failure.
+        /// </summary>
+        private async IAsyncEnumerable<T> Stream<T>(Func<DbConnection, IAsyncEnumerable<T>> query, string operation, string details, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            DbConnection? connection = null;
+            IAsyncEnumerator<T>? enumerator = null;
+            try
+            {
+                try
+                {
+                    connection = await CreateConnection();
+                    enumerator = query(connection).GetAsyncEnumerator(cancellationToken);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    LogStreamFailure(ex, operation, details);
+                    throw;
+                }
+
+                while (true)
+                {
+                    try
+                    {
+                        if (!await enumerator.MoveNextAsync())
+                            yield break;
+                    }
+                    catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        LogStreamFailure(ex, operation, details);
+                        throw;
+                    }
+
+                    yield return enumerator.Current;
+                }
+            }
+            finally
+            {
+                if (enumerator is not null)
+                    await enumerator.DisposeAsync();
+                if (connection is not null)
+                    await connection.DisposeAsync();
+            }
+        }
+
+        private void LogStreamFailure(Exception ex, string operation, string details)
+        {
+            if (logger.IsEnabled(options.ExceptionLevel))
+                logger.Log(options.ExceptionLevel, ex, $"{operation} - Exception thrown{details}\n\tException={ex.Message}");
         }
 
         public async Task<T?> QuerySingle<T>(string sql, object? param = null)

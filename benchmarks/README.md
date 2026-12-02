@@ -37,8 +37,6 @@ could not.
 
 ### What this does not measure
 
-- **Cold start.** cl2j.Database compiles a reader per type on first use; BenchmarkDotNet measures
-  steady state after warm-up, so that one-off cost is excluded.
 - **Large result sets, wide rows, joins, JSON columns, transactions, concurrency.**
 - **EF Core features** such as change tracking, relationships and migrations. The EF numbers are
   its read-only, no-tracking path, which is the fair comparison with a mapper.
@@ -65,12 +63,36 @@ to select suites, for example `-- --filter "*Mapping*"` or `-- --filter "*ByKey*
 The whole run takes about 6 minutes. The three end-to-end suites use BenchmarkDotNet's
 `ShortRun` job (1 launch, 3 warm-ups, 3 iterations) to stay in that budget; the mapping suite,
 which is quiet, uses 3 warm-ups and 15 iterations. Treat the `Error` column of the end-to-end
-results as real: with three iterations, differences of a few percent are noise.
+results as real: with three iterations, differences of a few percent are noise. Set
+`CL2J_BENCH_JOB=default` to run the end-to-end suites with BenchmarkDotNet's default job instead:
+it takes longer (about 20 minutes for everything, bulk insert included) and gives much tighter
+error bars, which is what the results below use.
+
+### Cold start
+
+`cl2j.Database.ColdStart` measures what BenchmarkDotNet cannot, the first `Query<T>` of a process.
+It is a small console program that starts itself: one discarded process (to warm the operating
+system's file cache), then `--runs` measured ones (7 by default), each timing the first and the
+second `Query<T>` of a six-column, 100-row result on a connection that is already open. It
+prints one table row: the median and the range of the first call, and the median of the second. It
+references cl2j.Database only.
+
+```bash
+dotnet run -c Release --project benchmarks/cl2j.Database.ColdStart -- --runs 11
+dotnet run -c Release --project benchmarks/cl2j.Database.ColdStart -- --runs 11 --fallback
+CL2J_DB_VERSION=6.6.2 dotnet run -c Release --project benchmarks/cl2j.Database.ColdStart -- --runs 11
+```
+
+It needs `CL2J_BENCH_SQL` like the benchmarks. `--fallback` sets
+`DbReaderExtensions.DisableGeneratedReadersSwitch`, so the run-time reader is used instead of the
+generated one (the switch means nothing to a version before 6.7.0). `CL2J_DB_VERSION` measures a
+published package, as for the benchmarks.
 
 ## Results
 
-BenchmarkDotNet 0.15.8, .NET 10.0.15, Microsoft.Data.SqlClient 6.1.8, EF Core 10.0.15, Dapper 2.1.100,
-SQL Server 2022 (`mcr.microsoft.com/mssql/server:2022-latest`) in Docker, Release build.
+cl2j.Database 6.7.0, BenchmarkDotNet 0.15.8 (default job for the end-to-end suites), .NET 10.0.15,
+Microsoft.Data.SqlClient 6.1.8, EF Core 10.0.15, Dapper 2.1.100, SQL Server 2022
+(`mcr.microsoft.com/mssql/server:2022-latest`) in Docker, Release build.
 
 **Caveat.** One run, on a single AMD Ryzen 9 9950X workstation (32 logical cores), inside WSL 2
 (Ubuntu), with SQL Server in a Docker container on the same machine, and other work running on it. Loopback
@@ -80,70 +102,96 @@ your own setup before drawing a conclusion.
 
 ### List: select all rows
 
-| Method | Rows | Mean | Ratio | Allocated | Alloc ratio |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| ADO.NET (hand-written) | 1 | 697 us | 1.00 | 5.75 KB | 1.00 |
-| cl2j.Database | 1 | 688 us | 0.99 | 6.88 KB | 1.20 |
-| Dapper | 1 | 681 us | 0.98 | 6.81 KB | 1.18 |
-| EF Core 10 (LINQ) | 1 | 839 us | 1.20 | 73.84 KB | 12.84 |
-| EF Core 10 (raw SQL) | 1 | 874 us | 1.25 | 80.31 KB | 13.97 |
-| ADO.NET (hand-written) | 100 | 734 us | 1.00 | 17.95 KB | 1.00 |
-| cl2j.Database | 100 | 790 us | 1.08 | 22.08 KB | 1.23 |
-| Dapper | 100 | 747 us | 1.02 | 27.43 KB | 1.53 |
-| EF Core 10 (LINQ) | 100 | 907 us | 1.24 | 104.61 KB | 5.83 |
-| EF Core 10 (raw SQL) | 100 | 861 us | 1.17 | 111.08 KB | 6.19 |
-| ADO.NET (hand-written) | 10,000 | 5.40 ms | 1.00 | 1,733 KB | 1.00 |
-| cl2j.Database | 10,000 | 5.03 ms | 0.93 | 1,664 KB | 0.96 |
-| Dapper | 10,000 | 5.65 ms | 1.05 | 2,228 KB | 1.29 |
-| EF Core 10 (LINQ) | 10,000 | 6.69 ms | 1.24 | 3,693 KB | 2.13 |
-| EF Core 10 (raw SQL) | 10,000 | 7.06 ms | 1.31 | 3,700 KB | 2.14 |
+**1 row**
+
+| Method | Mean | Ratio | Allocated | Alloc ratio |
+| --- | ---: | ---: | ---: | ---: |
+| ADO.NET (hand-written) | 716 us | 1.00 | 5.73 KB | 1.00 |
+| cl2j.Database (`Query`) | 758 us | 1.06 | 6.54 KB | 1.14 |
+| cl2j.Database (`QueryStream`) | 712 us | 0.99 | 6.80 KB | 1.19 |
+| Dapper | 721 us | 1.01 | 6.76 KB | 1.18 |
+| EF Core 10 (LINQ) | 845 us | 1.18 | 73.84 KB | 12.88 |
+| EF Core 10 (raw SQL) | 882 us | 1.23 | 80.31 KB | 14.00 |
+
+**100 rows**
+
+| Method | Mean | Ratio | Allocated | Alloc ratio |
+| --- | ---: | ---: | ---: | ---: |
+| ADO.NET (hand-written) | 784 us | 1.00 | 17.94 KB | 1.00 |
+| cl2j.Database (`Query`) | 710 us | 0.90 | 21.74 KB | 1.21 |
+| cl2j.Database (`QueryStream`) | 785 us | 1.00 | 20.05 KB | 1.12 |
+| Dapper | 746 us | 0.95 | 27.38 KB | 1.53 |
+| EF Core 10 (LINQ) | 888 us | 1.13 | 104.61 KB | 5.83 |
+| EF Core 10 (raw SQL) | 914 us | 1.17 | 111.08 KB | 6.19 |
+
+**10,000 rows**
+
+| Method | Mean | Ratio | Allocated | Alloc ratio |
+| --- | ---: | ---: | ---: | ---: |
+| ADO.NET (hand-written) | 4.97 ms | 1.00 | 1,732 KB | 1.00 |
+| cl2j.Database (`Query`) | 4.87 ms | 0.98 | 1,664 KB | 0.96 |
+| cl2j.Database (`QueryStream`) | 4.49 ms | 0.90 | 1,789 KB | 1.03 |
+| Dapper | 5.92 ms | 1.19 | 2,228 KB | 1.29 |
+| EF Core 10 (LINQ) | 6.18 ms | 1.24 | 3,693 KB | 2.13 |
+| EF Core 10 (raw SQL) | 6.51 ms | 1.31 | 3,700 KB | 2.14 |
+
+`QueryStream` reads the same rows and hands them over one at a time instead of building a list. Its
+total allocation is close to `Query`'s, higher in two cases and lower in one: 6.80 against 6.54 KB at
+1 row, 20.05 against 21.74 KB at 100 rows, and 1,789 against 1,664 KB at 10,000 rows (about 7 percent
+more). The cause of the
+differences was not profiled. What the code does differently is that no list of 10,000 rows is ever
+held, and this run's counters agree: at 10,000 rows `QueryStream` shows no generation 1 or
+generation 2 collection, where `Query` shows 125 and 39 per 1,000 operations. Peak memory was not
+measured.
 
 ### By key: one row, parameterized
 
 | Method | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: |
-| ADO.NET (hand-written) | 671 us | 1.00 | 6.57 KB | 1.00 |
-| cl2j.Database (QuerySingle, SQL) | 759 us | 1.13 | 7.86 KB | 1.20 |
-| cl2j.Database (QueryKey) | 711 us | 1.06 | 8.67 KB | 1.32 |
-| Dapper | 680 us | 1.01 | 7.85 KB | 1.20 |
-| EF Core 10 (LINQ) | 860 us | 1.28 | 76.21 KB | 11.60 |
-| EF Core 10 (raw SQL) | 839 us | 1.25 | 81.96 KB | 12.47 |
+| ADO.NET (hand-written) | 716 us | 1.00 | 6.55 KB | 1.00 |
+| cl2j.Database (QuerySingle, SQL) | 767 us | 1.07 | 7.52 KB | 1.15 |
+| cl2j.Database (QueryKey) | 744 us | 1.04 | 8.34 KB | 1.27 |
+| Dapper | 714 us | 1.00 | 7.80 KB | 1.19 |
+| EF Core 10 (LINQ) | 880 us | 1.23 | 76.21 KB | 11.63 |
+| EF Core 10 (raw SQL) | 862 us | 1.20 | 81.96 KB | 12.50 |
 
 ### Insert: one row
 
 | Method | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: |
-| ADO.NET (hand-written) | 1.85 ms | 1.00 | 7.42 KB | 1.00 |
-| cl2j.Database | 1.96 ms | 1.06 | 9.55 KB | 1.29 |
-| Dapper | 1.82 ms | 0.98 | 8.21 KB | 1.11 |
-| EF Core 10 (Add + SaveChanges) | 2.04 ms | 1.11 | 83.73 KB | 11.28 |
+| ADO.NET (hand-written) | 1.94 ms | 1.00 | 7.41 KB | 1.00 |
+| cl2j.Database | 1.80 ms | 0.93 | 9.63 KB | 1.30 |
+| Dapper | 1.87 ms | 0.96 | 8.16 KB | 1.10 |
+| EF Core 10 (Add + SaveChanges) | 2.03 ms | 1.04 | 83.53 KB | 11.27 |
 
 ### Mapping only (no database)
 
 | Method | Rows | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Hand-written mapping | 1 | 234 ns | 1.00 | 1.05 KB | 1.00 |
-| cl2j.Database `Read<T>` | 1 | 512 ns | 2.19 | 1.58 KB | 1.51 |
-| Dapper `Parse<T>` | 1 | 380 ns | 1.62 | 1.12 KB | 1.07 |
-| Hand-written mapping | 100 | 7.48 us | 1.00 | 19.34 KB | 1.00 |
-| cl2j.Database `Read<T>` | 100 | 7.57 us | 1.01 | 19.88 KB | 1.03 |
-| Dapper `Parse<T>` | 100 | 7.23 us | 0.97 | 19.41 KB | 1.00 |
-| Hand-written mapping | 10,000 | 2.02 ms | 1.00 | 1,898 KB | 1.00 |
-| cl2j.Database `Read<T>` | 10,000 | 1.93 ms | 0.96 | 1,898 KB | 1.00 |
-| Dapper `Parse<T>` | 10,000 | 1.91 ms | 0.95 | 1,898 KB | 1.00 |
+| Hand-written mapping | 1 | 232 ns | 1.00 | 1.05 KB | 1.00 |
+| cl2j.Database `Read<T>` | 1 | 304 ns | 1.31 | 1.26 KB | 1.20 |
+| Dapper `Parse<T>` | 1 | 368 ns | 1.58 | 1.12 KB | 1.07 |
+| Hand-written mapping | 100 | 7.66 us | 1.00 | 19.34 KB | 1.00 |
+| cl2j.Database `Read<T>` | 100 | 7.67 us | 1.00 | 19.55 KB | 1.01 |
+| Dapper `Parse<T>` | 100 | 7.11 us | 0.93 | 19.41 KB | 1.00 |
+| Hand-written mapping | 10,000 | 1.97 ms | 1.00 | 1,898 KB | 1.00 |
+| cl2j.Database `Read<T>` | 10,000 | 1.91 ms | 0.97 | 1,898 KB | 1.00 |
+| Dapper `Parse<T>` | 10,000 | 1.85 ms | 0.94 | 1,898 KB | 1.00 |
 
 ### Reading the results
 
 - Against a real server, cl2j.Database and Dapper are within noise of each other and of the
   hand-written loop for lists; the round trip dominates. The by-key and insert rows show a fixed
-  cost of roughly 1.2 to 1.3 times the hand-written allocations for both mappers.
+  cost of roughly 1.1 to 1.3 times the hand-written allocations for both mappers.
 - EF Core allocates 6 to 14 times as much on small reads, because a context, a query pipeline and
-  result materialisation are built per call. Its time overhead is about 20 to 30 percent here.
+  result materialisation are built per call. Its time overhead is about 13 to 31 percent here.
 - Without the network, the mapper itself is at parity with Dapper and hand-written code from about
-  100 rows. Only at a single row does cl2j.Database's fixed per-call cost show (about 280 ns more than
+  100 rows. Only at a single row does cl2j.Database's fixed per-call cost show (about 70 ns more than
   hand-written code), which a real round trip of hundreds of microseconds makes invisible.
-- The ShortRun `Error` values are wide (tens of percent in places). Differences of a few percent
-  between cl2j.Database, Dapper and ADO.NET in the end-to-end tables are not significant.
+- The default job's `Error` values are a few percent, but the suites are measured one after the
+  other and the hand-written baseline itself moves by 5 percent or more between them (716 to 749 us
+  for the same one-row read). Differences of that size between cl2j.Database, Dapper and ADO.NET in
+  the end-to-end tables are not significant.
 
 ## Comparing cl2j.Database versions
 
@@ -235,6 +283,68 @@ Each cell gives the mean time, then the allocations.
   and at 10,000 rows it is faster and allocates less than Dapper. EF Core is 15 to 30 percent slower
   and allocates 6 to 14 times as much on small reads.
 
+### 6.6.2 against 6.7.0 (default job, one session)
+
+6.7.0 generates the row reader at build time instead of compiling it with Roslyn on the first read.
+Both versions were measured in the same session, against the same SQL Server container: 6.7.0 is
+this repository's source, and 6.6.2 is the published package (`CL2J_DB_VERSION=6.6.2`, the cl2j
+cases and the hand-written baseline). Each cell gives the mean time, then the allocations.
+
+| Case | cl2j 6.6.2 | cl2j 6.7.0 |
+| --- | ---: | ---: |
+| List, 1 row | 735 us, 6.49 KB | 758 us, 6.54 KB |
+| List, 100 rows | 762 us, 21.70 KB | 710 us, 21.74 KB |
+| List, 10,000 rows | 5.16 ms, 1,664 KB | 4.87 ms, 1,664 KB |
+| By key (`QuerySingle`) | 694 us, 7.48 KB | 767 us, 7.52 KB |
+| By key (`QueryKey`) | 731 us, 8.29 KB | 744 us, 8.34 KB |
+| Insert, one row | 1.88 ms, 9.63 KB | 1.80 ms, 9.63 KB |
+| Mapping, 1 row | 326 ns, 1.21 KB | 304 ns, 1.26 KB |
+| Mapping, 100 rows | 7.69 us, 19.51 KB | 7.67 us, 19.55 KB |
+| Mapping, 10,000 rows | 2.11 ms, 1,898 KB | 1.91 ms, 1,898 KB |
+
+- **No steady-state time difference is established.** The differences run from 10 percent faster to
+  10 percent slower, in both directions, and the hand-written ADO.NET baseline, which is the same
+  code in both passes, moves by up to 9 percent between them. `QuerySingle` reads 694 us on 6.6.2
+  and 767 us on 6.7.0 (+10.5 percent, outside its error) while the baseline moved the other way;
+  the re-run below shows that gap does not reproduce. Insert is a second check: it does not go
+  through the reader (9.63 KB in both versions) and it still differs by 4 percent. These runs cannot
+  resolve a difference under about 10 percent.
+- **Allocations are deterministic, and 6.7.0 allocates 0.04 to 0.05 KB more per call** (under 1
+  percent of an end-to-end read, 4 percent of the one-row mapping case). Nothing changes per row:
+  the 10,000-row figures are identical.
+- **The measured gain is at start-up.** The first read of a type in a process no longer compiles
+  anything:
+
+| Cold start (first `Query<T>`, 11 processes) | Median | Range | Second call, median |
+| --- | ---: | ---: | ---: |
+| 6.6.2, reader compiled with Roslyn | 917 ms | 839 to 1,096 ms | 2.4 ms |
+| 6.7.0, generated reader | 15.9 ms | 15.6 to 18.0 ms | 1.9 ms |
+| 6.7.0, run-time reader (`DisableGeneratedReadersSwitch`) | 23.2 ms | 21.7 to 25.5 ms | 2.1 ms |
+
+The first call is timed on an open connection, after a `SELECT 1`. It includes running the query (a
+computed 100-row, six-column result) and everything else the process does for the first time on that
+path; how the 16 ms splits between those and cl2j.Database was not measured. A first pass of the
+6.7.0 lines gave 17.2 ms and 23.3 ms. The run-time reader, which is the fallback for a type the
+generator cannot handle, builds an expression tree on the first read and costs about 7 ms more
+than the generated one.
+
+### Re-run of the steady-state comparison
+
+Because of the `QuerySingle` gap above, the List and By key suites were run again (default job, a
+new container, the same two builds, cl2j cases and the hand-written baseline), in the order 6.7.0,
+6.6.2, 6.6.2, 6.7.0. Each cell gives the mean and the ratio to the hand-written baseline of that pass.
+
+| Case | 6.7.0, pass 1 | 6.6.2, pass 1 | 6.6.2, pass 2 | 6.7.0, pass 2 |
+| --- | ---: | ---: | ---: | ---: |
+| By key (`QuerySingle`) | 768 us, 0.98 | 730 us, 1.05 | 725 us, 0.99 | 684 us, 0.98 |
+| By key (`QueryKey`) | 776 us, 0.99 | 754 us, 1.08 | 728 us, 0.99 | 709 us, 1.02 |
+| List, 1 row | 732 us, 0.98 | 736 us, 0.98 | 746 us, 1.09 | 729 us, 1.02 |
+| List, 100 rows | 785 us, 1.02 | 770 us, 0.98 | 787 us, 1.03 | 738 us, 1.01 |
+| List, 10,000 rows | 4.98 ms, 0.98 | 5.14 ms, 0.95 | 5.06 ms, 0.97 | 5.13 ms, 1.05 |
+
+The `QuerySingle` gap does not reproduce, and the same 6.7.0 build differs by 12 percent between its
+two passes (768 and 684 us). Neither version is faster than the other in these runs.
+
 ## Bulk insert
 
 `BulkInsertBenchmarks` and `DapperBulkInsertBenchmarks` insert many rows into an empty `Client` table.
@@ -251,30 +361,31 @@ Run them with a connection timeout long enough for a million rows (`SqlBulkCopy`
 CL2J_BENCH_SQL="...;Connection Timeout=300" dotnet run -c Release --project benchmarks/cl2j.Database.Benchmarks -- --filter "*BulkInsert*"
 ```
 
-### Results (same machine, 6.5.3)
+### Results (same machine, 6.7.0)
 
 | Method | Rows | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| ADO.NET `SqlBulkCopy` (hand-written) | 10,000 | 25.0 ms | 1.00 | 7.07 MB | 1.00 |
-| cl2j.Database `BulkInsert` | 10,000 | 25.6 ms | 1.02 | 8.06 MB | 1.14 |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 10,000 | 448 ms | 17.9 | 74.0 MB | 10.5 |
-| Dapper (`ExecuteAsync` over the list, one transaction) | 10,000 | 6.21 s | 270 | 32.5 MB | 4.6 |
-| ADO.NET `SqlBulkCopy` (hand-written) | 100,000 | 183 ms | 1.00 | 67.4 MB | 1.00 |
-| cl2j.Database `BulkInsert` | 100,000 | 207 ms | 1.13 | 77.3 MB | 1.15 |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 100,000 | 3.39 s | 18.5 | 734 MB | 10.9 |
-| ADO.NET `SqlBulkCopy` (hand-written) | 1,000,000 | 1.48 s | 1.00 | 649 MB | 1.00 |
-| cl2j.Database `BulkInsert` | 1,000,000 | **1.53 s** | 1.04 | 748 MB | 1.15 |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 1,000,000 | 34.4 s | 23.2 | 7,285 MB | 11.2 |
+| ADO.NET `SqlBulkCopy` (hand-written) | 10,000 | 27.3 ms | 1.00 | 7.07 MB | 1.00 |
+| cl2j.Database `BulkInsert` | 10,000 | 26.6 ms | 0.98 | 7.45 MB | 1.05 |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 10,000 | 478 ms | 17.5 | 74.0 MB | 10.5 |
+| Dapper (`ExecuteAsync` over the list, one transaction) | 10,000 | 7.16 s | 290 | 32.5 MB | 4.6 |
+| ADO.NET `SqlBulkCopy` (hand-written) | 100,000 | 201 ms | 1.04 | 67.4 MB | 1.00 |
+| cl2j.Database `BulkInsert` | 100,000 | 231 ms | 1.20 | 71.2 MB | 1.06 |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 100,000 | 3.78 s | 19.6 | 734 MB | 10.9 |
+| ADO.NET `SqlBulkCopy` (hand-written) | 1,000,000 | 1.61 s | 1.00 | 649 MB | 1.00 |
+| cl2j.Database `BulkInsert` | 1,000,000 | **1.70 s** | 1.05 | 687 MB | 1.06 |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 1,000,000 | 39.2 s | 24.3 | 7,285 MB | 11.2 |
 
-The Dapper row comes from its own suite, where the `SqlBulkCopy` baseline measured 23.0 ms; its ratio
-is against that run.
+The Dapper row comes from its own suite, where the `SqlBulkCopy` baseline measured 24.7 ms; its ratio
+is against that run. At 10,000 and 100,000 rows the error is as large as the difference, so
+only the allocation column and the million-row line carry information.
 
-- **A million rows in about 1.5 seconds**, within 4 percent of hand-written `SqlBulkCopy`, from one
-  call on a plain list. The 15 percent extra allocation is the `DataTable` `BulkInsert` builds from
+- **A million rows in about 1.7 seconds**, about 5 percent slower than hand-written `SqlBulkCopy`, from one
+  call on a plain list. The 6 percent extra allocation is the `DataTable` `BulkInsert` builds from
   the attributes; the hand-written baseline builds the same table by hand.
-- **EF Core** batches multi-row `INSERT` statements and tracks every entity: 18 to 23 times slower,
+- **EF Core** batches multi-row `INSERT` statements and tracks every entity: 18 to 24 times slower,
   and 7 GB allocated for a million rows. Its bulk extensions are third-party packages, and some of
   them are commercial.
 - **Dapper** has no bulk API of its own (Dapper Plus is a commercial add-on). Passing a list to
-  `ExecuteAsync` runs one `INSERT` per item: 6 seconds for 10,000 rows even in one transaction, so a
-  million rows would take about 10 minutes. It was not measured at that size.
+  `ExecuteAsync` runs one `INSERT` per item: 7 seconds for 10,000 rows even in one transaction, so a
+  million rows would take about 12 minutes. It was not measured at that size.

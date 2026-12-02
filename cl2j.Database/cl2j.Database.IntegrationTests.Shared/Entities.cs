@@ -227,3 +227,20 @@ namespace cl2j.Database.IntegrationTests
         public string Second { get; set; } = string.Empty;
     }
 }
+
+namespace cl2j.Database.IntegrationTests
+{
+    /// <summary>The rows the streaming tests read: a position to check the order by, and a payload to give every row some weight.</summary>
+    [Table("StreamRow")]
+    public sealed class StreamRow
+    {
+        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        public string Id { get; set; } = string.Empty;
+
+        [Column(Name = "Position")]
+        public int Position { get; set; }
+
+        [Column(Name = "Payload", Length = 200)]
+        public string Payload { get; set; } = string.Empty;
+    }
+}

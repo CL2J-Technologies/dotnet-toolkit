@@ -17,6 +17,9 @@ public class ListBenchmarks : SqlBenchmarkBase
     {
         await PrepareTable(RowCount);
         Check((await Cl2j()).Count == RowCount && (await EfLinq()).Count == RowCount, "row count");
+#if !CL2J_PACKAGE
+        Check(await Cl2jStream() == RowCount, "streamed row count");
+#endif
     }
 
     [GlobalCleanup]
@@ -41,6 +44,19 @@ public class ListBenchmarks : SqlBenchmarkBase
         await using var connection = await OpenAsync();
         return await connection.Query<Client>(SelectClients);
     }
+
+#if !CL2J_PACKAGE
+    // Not in a published package before 6.7.0, so a version comparison (CL2J_DB_VERSION) leaves it out.
+    [Benchmark(Description = "cl2j.Database (QueryStream)")]
+    public async Task<int> Cl2jStream()
+    {
+        await using var connection = await OpenAsync();
+        var count = 0;
+        await foreach (var _ in connection.QueryStream<Client>(SelectClients))
+            ++count;
+        return count;
+    }
+#endif
 
     [Benchmark(Description = "Dapper")]
     public async Task<List<Client>> Dapper()

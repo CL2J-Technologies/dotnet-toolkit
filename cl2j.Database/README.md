@@ -26,14 +26,14 @@ var byAda = await database.Query<Sale>(new { Customer = "Ada" });          // WH
 
 await using var connection = await database.CreateConnection();
 var same = await connection.QueryKey<Sale>(sale.Id);                       // by the key column
-await connection.BulkInsert(manySales);                                    // SqlBulkCopy: 1,000,000 rows in about 1.5 s
+await connection.BulkInsert(manySales);                                    // SqlBulkCopy: 1,000,000 rows in about 1.7 s
 ```
 
 # Why cl2j.Database
 
 - **The same speed as Dapper and hand-written ADO.NET.** Reads are within noise of both, at one row and at 10,000.
-- **Far lighter than EF Core.** A one-row read allocates 6.9 KB, against 73.8 KB for EF Core 10; EF Core allocates 6 to 14 times what hand-written code does on small reads, cl2j.Database about 1.2 times. EF Core is also about 20 to 30 percent slower on those reads.
-- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.53 s, against 1.48 s for hand-written `SqlBulkCopy` and 34.4 s for EF Core `AddRange` + `SaveChanges`.
+- **Far lighter than EF Core.** A one-row read allocates 6.5 KB, against 73.8 KB for EF Core 10; EF Core allocates 6 to 14 times what hand-written code does on small reads, cl2j.Database about 1.1 to 1.3 times. EF Core is also about 13 to 31 percent slower on those reads.
+- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.70 s, against 1.61 s for hand-written `SqlBulkCopy` and 39.2 s for EF Core `AddRange` + `SaveChanges`.
 - **The SQL is written for you.** `CreateTable`, `Insert`, `Update`, `Delete`, `QueryKey`, `QueryKeys` (batched) and queries by example come from the class.
 - **JSON columns with one attribute:** `Json = true`.
 - **Generated, prefixed keys.** `KeyPrefix = "sal_"` gives identifiers you can attribute to a table in a log, with a pluggable generator.
@@ -41,16 +41,16 @@ await connection.BulkInsert(manySales);                                    // Sq
 - **Three database engines behind one API:** SQL Server, MySQL and PostgreSQL, each tested against a real server.
 - **18 types round-tripped against a real SQL Server**, with what each keeps and loses written down ([Type mapping](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-mapping.md)); the MySQL and PostgreSQL pages list their own mapping.
 
-Numbers come from the [benchmarks](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/benchmarks/README.md): one run, one workstation, SQL Server only, in a local container, steady state (the one-off cost of the first read of each type is excluded). Read them as ratios, not as absolute times.
+Numbers come from the [benchmarks](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/benchmarks/README.md): one run, one workstation, SQL Server only, in a local container, steady state. Read them as ratios, not as absolute times.
 
 ## How it compares
 
 | | cl2j.Database | Dapper | EF Core 10 |
 |---|---|---|---|
 | SQL written for you | CRUD, queries by example and key, `CREATE TABLE` | No: you write every statement | Yes, from LINQ |
-| Read speed (benchmark) | Parity with ADO.NET | Parity with ADO.NET | About 1.2 to 1.3 times the time |
-| One-row read, allocated | 6.9 KB | 6.8 KB | 73.8 KB |
-| Bulk insert, 1M rows | 1.53 s, built in | No bulk API of its own | 34.4 s with `AddRange` + `SaveChanges` |
+| Read speed (benchmark) | Parity with ADO.NET | Parity with ADO.NET | About 1.1 to 1.3 times the time |
+| One-row read, allocated | 6.5 KB | 6.8 KB | 73.8 KB |
+| Bulk insert, 1M rows | 1.70 s, built in | No bulk API of its own | 39.2 s with `AddRange` + `SaveChanges` |
 | JSON column | `Json = true` | You serialize | Supported through owned-type mapping |
 | `DbContext` / change tracking | None, by design | None | Yes |
 | LINQ, joins, navigation properties | No: write SQL | No: write SQL | Yes |
@@ -89,7 +89,7 @@ Every page lists what the repository's tests prove and says plainly what the lib
 | Install, wiring, a first CRUD, running without a host | [Getting started](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/getting-started.md) |
 | Tables as classes: `[Table]`, `[Column]`, `[ForeignKey]`, `[Ignore]` | [Entities and attributes](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/entities-and-attributes.md) |
 | Identity, `NEWID()`, string and generated keys, custom generators | [Keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/keys.md) |
-| Queries by example, by key and by batch of keys, raw SQL, `Exists` | [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md) |
+| Queries by example, by key and by batch of keys, raw SQL, `Exists`, streaming with `IAsyncEnumerable<T>` | [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md) |
 | Insert, update (whole row or one column), delete | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
 | `SqlBulkCopy` from a list | [Bulk insert](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/bulk-insert.md) |
 | Properties stored as JSON | [JSON columns](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/json-columns.md) |

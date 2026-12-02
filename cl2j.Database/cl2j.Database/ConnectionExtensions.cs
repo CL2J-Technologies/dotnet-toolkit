@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using cl2j.Database.CommandBuilders;
@@ -378,6 +379,103 @@ namespace cl2j.Database
             return results;
         }
 
+        /// <summary>
+        ///     <see cref="Query{T}(DbConnection, object?)"/>, but the rows are handed over one at a
+        ///     time while the reader is still reading, instead of being collected into a list first.
+        ///     Memory stays flat whatever the size of the result, and the first rows arrive before
+        ///     the query is done.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     The command and the data reader stay open for as long as the enumeration does, and are
+        ///     disposed with it: when it reaches the end, when the caller leaves the loop early
+        ///     (<c>break</c>, <c>return</c>, an exception), or when it is cancelled. Always enumerate
+        ///     to the end or dispose the enumerator; an abandoned enumerator keeps the reader open.
+        ///     </para>
+        ///     <para>
+        ///     A reader is open on <paramref name="connection"/> meanwhile. A connection runs one
+        ///     reader at a time (unless the provider offers multiple active result sets and the
+        ///     connection string turns them on), so do not run another command on it from inside the
+        ///     loop. The connection itself is the caller's: it is opened if it was closed, as every
+        ///     <c>DbConnection</c> extension does, and never closed here.
+        ///     </para>
+        ///     <para>
+        ///     Nothing runs until the first row is requested. A column the type maps and the result
+        ///     lacks fails on that first request, as with <see cref="Query{T}(DbConnection, object?)"/>,
+        ///     except on an empty result, which never looks at the columns.
+        ///     </para>
+        /// </remarks>
+        public static IAsyncEnumerable<T> QueryStream<T>(this DbConnection connection, object? param = null)
+            => QueryStream<T>(connection, param, CancellationToken.None);
+
+        /// <inheritdoc cref="QueryStream{T}(DbConnection, object?)"/>
+        public static IAsyncEnumerable<T> QueryStream<T>(this DbConnection connection, object? param, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        {
+            var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
+            var statement = param is null ? commandBuilder.GetQueryStatement(typeof(T)) : commandBuilder.GetQueryStatement(typeof(T), param.GetType());
+            return QueryStream<T>(connection, statement.Text, param, cancellationToken, transaction);
+        }
+
+        /// <inheritdoc cref="QueryStream{T}(DbConnection, object?)"/>
+        public static IAsyncEnumerable<T> QueryStream<T>(this DbConnection connection, string sql, object? param = null)
+            => QueryStream<T>(connection, sql, param, CancellationToken.None);
+
+        /// <inheritdoc cref="QueryStream{T}(DbConnection, object?)"/>
+        public static async IAsyncEnumerable<T> QueryStream<T>(this DbConnection connection, string sql, object? param, [EnumeratorCancellation] CancellationToken cancellationToken, DbTransaction? transaction = null)
+        {
+            await EnsureConnectionOpen(connection, cancellationToken);
+
+            var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
+            var tableDescriptor = TableDescriptorFactory.Create(typeof(T), commandBuilder.DatabaseFormatter);
+
+            //Disposed in reverse order when the enumeration ends, however it ends.
+            await using var cmd = CreateExecuteCommand(connection, sql, transaction);
+            if (param is not null)
+                cmd.CreateObjectParameters(param, commandBuilder);
+
+            //Default access, not SequentialAccess: a row reader resolves each column's ordinal by name,
+            //reads the columns in the order of the type (not of the result set), and checks IsDBNull
+            //before reading a value, so a column is touched twice. A sequential reader allows none of
+            //that: it only moves forward through the columns, once each.
+            await using var reader = await cmd.ExecuteReaderAsync(ReadBehavior, cancellationToken);
+
+            if (!reader.HasRows)
+            {
+                Trace(connection, $"{sql} --> 0 rows streamed");
+                yield break;
+            }
+
+            var rowReader = DbReaderExtensions.GetRowReader<T>(tableDescriptor);
+            var ordinals = rowReader.GetOrdinals(reader);
+
+            var count = 0;
+            var completed = false;
+            try
+            {
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!await reader.ReadAsync(cancellationToken))
+                        break;
+
+                    ++count;
+                    yield return rowReader.Read(reader, ordinals);
+                }
+
+                completed = true;
+            }
+            finally
+            {
+                //Disposing a reader reads what is left of the result to move past it, which for an
+                //enumeration left early on a big result is the very cost streaming is meant to
+                //avoid. Cancelling the command first makes the server stop sending.
+                if (!completed)
+                    CancelQuietly(cmd);
+
+                Trace(connection, $"{sql} --> {count} rows streamed{(completed ? string.Empty : ", stopped early")}");
+            }
+        }
+
         public static async Task<T?> QuerySingle<T>(this DbConnection connection, string sql, object? param = null)
             => await QuerySingle<T>(connection, sql, param, CancellationToken.None);
 
@@ -460,6 +558,23 @@ namespace cl2j.Database
         {
             if (connection.State != ConnectionState.Open)
                 await connection.OpenAsync(cancellationToken);
+        }
+
+        /// <summary>
+        ///     Asks the provider to stop a running command. Best effort: the enumeration is already
+        ///     ending, and a provider that cannot cancel (or has nothing left to cancel) must not
+        ///     replace the caller's own outcome with an exception of its own.
+        /// </summary>
+        private static void CancelQuietly(DbCommand command)
+        {
+            try
+            {
+                command.Cancel();
+            }
+            catch (Exception)
+            {
+                //Nothing to do: the reader is disposed right after, which is what releases it.
+            }
         }
 
         private static DbCommand CreateExecuteCommand(DbConnection connection, string sql, DbTransaction? transaction)
