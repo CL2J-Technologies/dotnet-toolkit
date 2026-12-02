@@ -45,17 +45,8 @@ namespace cl2j.FileStorage.Provider.AzureBlobStorage
 
         public string Name { get; set; } = null!;
 
-        public async Task<bool> ExistsAsync(string name)
-        {
-            try
-            {
-                return await GetBlob(name).ExistsAsync();
-            }
-            catch (RequestFailedException ex) when (ex.ErrorCode == BlobErrorCode.BlobNotFound)
-            {
-                return false;
-            }
-        }
+        //No catch for a missing blob or container: the client answers false for both.
+        public async Task<bool> ExistsAsync(string name) => await GetBlob(name).ExistsAsync();
 
         public async Task<FileStoreFileInfo?> GetInfoAsync(string name)
         {

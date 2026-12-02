@@ -138,7 +138,9 @@ namespace cl2j.FileStorage.Extensions
             await semaphoreSlim.WaitAsync();
             try
             {
-                //Ensure that the buffer was not flushed since the lock was obtained
+                //Ensure that the buffer was not flushed since the lock was obtained. Only a flush
+                //empties it, and `flushLock` lets one run at a time, so this cannot happen today:
+                //it stays so that taking the buffer never depends on that.
                 if (buffer.Length == 0)
                     return;
 
