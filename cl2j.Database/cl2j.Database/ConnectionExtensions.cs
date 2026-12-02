@@ -15,7 +15,18 @@ namespace cl2j.Database
 {
     public static class ConnectionExtensions
     {
+        /// <summary>
+        ///     The logger the <c>DbConnection</c> extensions fall back to for a connection that was
+        ///     not opened by a database registered through dependency injection.
+        /// </summary>
+        [Obsolete("Static configuration is replaced by dependency injection: register the provider with services.AddSqlServerDatabase(...), AddMySqlDatabase(...) or AddPostgreSqlDatabase(...) and open connections with IDatabase.CreateConnection(), which carry their own logger. This member is kept until the next major version.")]
         public static ILogger? Logger { get; set; }
+
+        /// <summary>
+        ///     The options the <c>DbConnection</c> extensions fall back to for a connection that was
+        ///     not opened by a database registered through dependency injection.
+        /// </summary>
+        [Obsolete("Static configuration is replaced by dependency injection: register the provider with services.AddSqlServerDatabase(...), AddMySqlDatabase(...) or AddPostgreSqlDatabase(...) and open connections with IDatabase.CreateConnection(), which carry their own options. This member is kept until the next major version.")]
         public static DatabaseOptions DatabaseOptions { get; set; } = new();
 
         //No DefaultIgnoreCondition: every property is written. WhenWritingDefault used to skip a
@@ -67,7 +78,7 @@ namespace cl2j.Database
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
             var statement = commandBuilder.GetTableExistsStatement(type);
-            Trace(statement.Text);
+            Trace(connection, statement.Text);
 
             //No catch. This asks the catalog a question and reports the answer; a dropped
             //connection, a timeout or a permission problem is not an answer and must not be
@@ -90,7 +101,7 @@ namespace cl2j.Database
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
             var statement = commandBuilder.GetCreateTableStatement(type);
-            Trace(statement.Text);
+            Trace(connection, statement.Text);
 
             await using var cmd = CreateExecuteCommand(connection, statement.Text, transaction);
             await cmd.ExecuteNonQueryAsync(cancellationToken);
@@ -111,7 +122,7 @@ namespace cl2j.Database
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
             var statement = commandBuilder.GetDropTableStatement(type);
-            Trace(statement.Text);
+            Trace(connection, statement.Text);
 
             //No catch either. An empty one made a failed drop indistinguishable from a successful
             //one, so a table that could not be dropped — held by another session, or not there at
@@ -192,7 +203,7 @@ namespace cl2j.Database
             cmd.CreateParameters(item, statement.TableDescriptor, commandBuilder);
             var result = await cmd.ExecuteScalarAsync(cancellationToken);
 
-            Trace($"{statement.Text} --> '{result}'");
+            Trace(connection, $"{statement.Text} --> '{result}'");
 
             //Write the identity the server picked back onto the entity (it was left at 0), so a
             //caller that holds the entity, IDatabase.Insert included, sees its key. The raw result
@@ -248,7 +259,7 @@ namespace cl2j.Database
             cmd.CreateParameters(item, statement.TableDescriptor, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
 
-            Trace($"{statement.Text} --> '{result}'");
+            Trace(connection, $"{statement.Text} --> '{result}'");
 
             return result;
         }
@@ -267,7 +278,7 @@ namespace cl2j.Database
             cmd.CreateParameters(item, statement.TableDescriptor, columnName, value, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
 
-            Trace($"{statement.Text} --> '{result}'");
+            Trace(connection, $"{statement.Text} --> '{result}'");
         }
 
         public static async Task Delete<TIn>(this DbConnection connection, TIn item)
@@ -284,7 +295,7 @@ namespace cl2j.Database
             cmd.CreateKeyParameters(item, statement.TableDescriptor, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
 
-            Trace($"{statement.Text} --> '{result}'");
+            Trace(connection, $"{statement.Text} --> '{result}'");
 
             return result;
         }
@@ -303,7 +314,7 @@ namespace cl2j.Database
             cmd.CreateKeyParameter<TIn>(key, statement.TableDescriptor, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
 
-            Trace($"{statement.Text} --> '{result}'");
+            Trace(connection, $"{statement.Text} --> '{result}'");
 
             return result;
         }
@@ -551,7 +562,20 @@ namespace cl2j.Database
             }
         }
 
-        private static void Trace(string text) => Logger?.Log(DatabaseOptions.TraceLevel, text);
+        private static void Trace(DbConnection connection, string text)
+        {
+            //A connection opened by a database from the container carries its own logger and
+            //options. Any other falls back to the static ones, which is what it always did.
+            if (connection.TryGetDatabaseContext(out var context))
+            {
+                context.Logger.Log(context.Options.TraceLevel, text);
+                return;
+            }
+
+#pragma warning disable CS0618 // The fallback for a connection with no context is the obsolete static state.
+            Logger?.Log(DatabaseOptions.TraceLevel, text);
+#pragma warning restore CS0618
+        }
 
         #endregion
     }

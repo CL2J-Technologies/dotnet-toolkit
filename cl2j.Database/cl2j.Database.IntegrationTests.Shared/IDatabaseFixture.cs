@@ -1,5 +1,7 @@
 using System.Data.Common;
+using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace cl2j.Database.IntegrationTests
@@ -54,6 +56,20 @@ namespace cl2j.Database.IntegrationTests
         /// <param name="options">Passed through unchanged. Tests set <c>ExceptionLevel</c>.</param>
         /// <param name="logger">Passed through unchanged. Tests read what it captures.</param>
         IDatabase CreateDatabase(DatabaseOptions options, ILogger logger);
+
+        /// <summary>
+        ///     Registers the provider's database in a container through its own dependency
+        ///     injection extension (<c>AddSqlServerDatabase</c> and its siblings). This is the path
+        ///     the README leads with; the shared dependency injection tests build their containers
+        ///     with it. The fixture does not set the connection string: the caller's
+        ///     <paramref name="configure"/> does, so a test can leave it out and watch validation
+        ///     fail.
+        /// </summary>
+        /// <param name="services">The container being built.</param>
+        /// <param name="name">Registers a named database when not null, the default one otherwise.</param>
+        /// <param name="configure">Passed through unchanged.</param>
+        /// <param name="identifierGenerator">Passed through unchanged.</param>
+        IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null);
 
         /// <summary>
         ///     The exact type of the connection <see cref="OpenAsync"/> returns and of the one the

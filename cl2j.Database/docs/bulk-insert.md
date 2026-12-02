@@ -49,8 +49,10 @@ harmless. The sequence is still read fully into memory before the bulk copy star
 
 ## Timeout
 
-The timeout is read from the **static** `ConnectionExtensions.DatabaseOptions` (set by
-`host.UseDatabase()`), not from the `DatabaseOptions` instance given to `SqlServerDatabase`:
+The timeout is read from the `DatabaseOptions` of the database that opened the connection (the registration's
+`BulkInsertTimeout`), so `IDatabase` and the extensions agree. A connection that was not opened by a database
+falls back to the **static** `ConnectionExtensions.DatabaseOptions` of the legacy path (set by the obsolete
+`host.UseDatabase()`), not to the `DatabaseOptions` instance given to the `SqlServerDatabase` constructor:
 
 | `BulkInsertTimeout` | Timeout used |
 |---|---|

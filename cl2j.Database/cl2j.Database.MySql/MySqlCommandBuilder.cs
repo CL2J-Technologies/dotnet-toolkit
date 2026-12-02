@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Text;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -180,7 +181,7 @@ namespace cl2j.Database.MySql
             var bulkCopy = new MySqlBulkCopy(connection, transaction)
             {
                 DestinationTableName = table.NameFormatted,
-                BulkCopyTimeout = ConnectionExtensions.DatabaseOptions.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout),
+                BulkCopyTimeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout),
             };
 
             //By name: without mappings MySqlBulkCopy maps by ordinal against the table, which is off
@@ -205,7 +206,7 @@ namespace cl2j.Database.MySql
         {
             var head = $"INSERT INTO {table.NameFormatted} ({string.Join(',', columns.Select(c => c.NameFormatted))}) VALUES ";
             var ordinals = columns.Select(c => rows.Columns[c.Name]!.Ordinal).ToArray();
-            var timeout = ConnectionExtensions.DatabaseOptions.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
+            var timeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
 
             for (var start = 0; start < rows.Rows.Count; start += InsertBatchRows)
             {

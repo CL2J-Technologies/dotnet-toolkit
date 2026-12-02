@@ -60,11 +60,12 @@ public class PrefixedV7Generator : IIdentifierGenerator
         => (columnDescriptor.ColumnAtribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
 }
 
-cl2j.Database.SqlServer.SqlServer.Register(new PrefixedV7Generator());
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString, new PrefixedV7Generator());
 ```
 
-Keep the generated length within the column `Length`. Registering again replaces the previous SQL Server
-registration (see [#29](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/29)).
+Keep the generated length within the column `Length`. Each registration has its own generator, so two
+databases can generate different keys. On the legacy path, `SqlServer.Register(generator)` (obsolete) replaces the
+previous SQL Server registration (see [#29](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/29)).
 
 ## Getting an identity back
 

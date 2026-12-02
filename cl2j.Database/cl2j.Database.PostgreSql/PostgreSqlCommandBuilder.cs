@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -214,7 +215,7 @@ namespace cl2j.Database.PostgreSql
             var copy = $"COPY {table.NameFormatted} ({string.Join(',', columns.Select(c => c.NameFormatted))}) FROM STDIN (FORMAT BINARY)";
 
             await using var writer = await npgsqlConnection.BeginBinaryImportAsync(copy, cancellationToken);
-            writer.Timeout = TimeSpan.FromSeconds(ConnectionExtensions.DatabaseOptions.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout));
+            writer.Timeout = TimeSpan.FromSeconds(connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout));
 
             foreach (DataRow row in rows.Rows)
             {

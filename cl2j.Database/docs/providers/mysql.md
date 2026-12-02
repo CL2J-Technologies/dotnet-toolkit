@@ -10,15 +10,21 @@ default arrived in 8.0.13. The tests run against `mysql:8.4`.
 ## Registering
 
 ```csharp
-cl2j.Database.MySql.MySql.Register();                 // once, at start-up
-using var connection = new MySqlConnection("Server=...;Database=app;User ID=...;Password=...");
-await connection.OpenAsync();
+services.AddMySqlDatabase(o => o.ConnectionString = "Server=...;Database=app;User ID=...;Password=...");
+
+// then, from the container
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
 await connection.CreateTable<Customer>();
 ```
 
-`MySql.Register(IIdentifierGenerator? = null)` mirrors `SqlServer.Register`. `MySqlDatabase`
-(`new MySqlDatabase(connectionString, options, logger)`) is the `IDatabase` that opens a
-`MySqlConnection` for you.
+`AddMySqlDatabase(configure, IIdentifierGenerator? = null)` mirrors `AddSqlServerDatabase`: it registers the
+command builder, the `DatabaseOptions` and `IDatabase` (a `MySqlDatabase`, which opens a `MySqlConnection` for you),
+validates the options when the host starts, and has a named overload for several configurations. See
+[Getting started](../getting-started.md#3-wire-it-up).
+
+`MySql.Register()` and `new MySqlDatabase(connectionString, options, logger)` still work and are obsolete in favour of
+the registration above.
 
 A type with no schema lives in the database of the connection (`DATABASE()`): MySQL calls a database
 what SQL Server calls a schema. Names are quoted with backticks.

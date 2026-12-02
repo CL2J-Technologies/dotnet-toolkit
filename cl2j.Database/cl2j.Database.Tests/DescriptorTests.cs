@@ -15,7 +15,7 @@ namespace cl2j.Database.Tests
     {
         private static IDatabaseFormatter Formatter()
         {
-            cl2j.Database.SqlServer.SqlServer.Register();
+            TestProviders.RegisterSqlServer();
             return CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
         }
 

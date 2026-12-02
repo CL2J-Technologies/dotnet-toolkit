@@ -471,7 +471,7 @@ namespace cl2j.Database.Tests
         public void A_provider_that_says_nothing_keeps_the_library_default_batch_size()
         {
             //SQL Server does not override it.
-            cl2j.Database.SqlServer.SqlServer.Register();
+            TestProviders.RegisterSqlServer();
             var builder = CommandBuilderFactory.GetCommandBuilder(new Microsoft.Data.SqlClient.SqlConnection());
 
             Assert.Equal(2000, builder.MaxKeysPerStatement);

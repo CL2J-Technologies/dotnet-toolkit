@@ -33,8 +33,11 @@ There are two loggers, and they are configured in different places.
 
 | What | Where it is logged | Configured by |
 |---|---|---|
-| **`IDatabase` calls**: an exception is logged and rethrown; `Query(sql)` logs the number of rows | the `ILogger` you passed to `SqlServerDatabase` | `DatabaseOptions.ExceptionLevel` (default `Debug`), `TraceLevel` (default `Trace`) of the instance you passed to `SqlServerDatabase` |
-| **`DbConnection` extensions**: the text of every DDL, `Insert`, `Update` and `Delete` statement | the **static** `ConnectionExtensions.Logger` | `host.UseDatabase()`, or set it yourself |
+| **`IDatabase` calls**: an exception is logged and rethrown; `Query(sql)` logs the number of rows | the database's logger (the container's `ILoggerFactory`, category `cl2j.Database`) | `DatabaseOptions.ExceptionLevel` (default `Debug`), `TraceLevel` (default `Trace`) of the registration |
+| **`DbConnection` extensions**: the text of every DDL, `Insert`, `Update` and `Delete` statement | on a connection from `IDatabase.CreateConnection()`, **the same logger and `TraceLevel`**. On any other connection, the static `ConnectionExtensions.Logger` | nothing more to do on the DI path; on the legacy path `host.UseDatabase()`, or set it yourself |
+
+Since 6.7.0, with `AddSqlServerDatabase` (or its siblings) the two loggers are one. The split below is the
+legacy path's.
 
 - The exception entry of `Query`, `QuerySingle`, `Exists` and `Execute` includes the SQL and
   `parameters={param}`, so **parameter values can reach the logs** (the entry for `Insert`/`Update`/`DeleteKey`
@@ -42,16 +45,17 @@ There are two loggers, and they are configured in different places.
 - Exceptions are logged at `ExceptionLevel`, which defaults to `Debug`: with a typical `Information` minimum
   nothing is written. Set `ExceptionLevel = LogLevel.Error` to see failures. The exception is always rethrown.
 - Only `Query<T>(sql, param)` traces the row count and duration, at `TraceLevel` (default `Trace`).
-- `UseDatabase` takes its logger from `ILoggerFactory.CreateLogger("cl2j.Database")`, so the logging of a standard
+- `UseDatabase` (obsolete) takes its logger from `ILoggerFactory.CreateLogger("cl2j.Database")`, so the logging of a standard
   host works with nothing extra. The category is `cl2j.Database`; filter it in `Logging:LogLevel`. Without an
   `ILoggerFactory` it falls back to a registered non-generic `ILogger`; if there is none either, the static logger
   stays `null` and statement tracing is off. You can also assign `ConnectionExtensions.Logger` yourself.
-- Static state is shared by the whole process, so two databases in one process share the logger and the
-  `BulkInsertTimeout`.
+- On the legacy path, static state is shared by the whole process, so two databases share the logger and the
+  `BulkInsertTimeout`. Registered with `AddXxxDatabase`, they do not.
 - When a read fails, the generated mapper source is written to `Debug.WriteLine`, which helps when the cause
   is a property the compiler rejects.
 
 ```cs
+// Legacy path only (obsolete).
 ConnectionExtensions.Logger = loggerFactory.CreateLogger("cl2j.Database");
 ConnectionExtensions.DatabaseOptions = new DatabaseOptions { TraceLevel = LogLevel.Debug };
 ```

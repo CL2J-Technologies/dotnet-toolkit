@@ -14,7 +14,7 @@ namespace cl2j.Database.Tests
         {
             //Register appends to a static list. GetCommandBuilder returns the first builder that
             //supports the connection, so re-registering between tests has no side effect.
-            cl2j.Database.SqlServer.SqlServer.Register();
+            TestProviders.RegisterSqlServer();
             return CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
         }
 

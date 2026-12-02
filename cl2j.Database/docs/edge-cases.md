@@ -70,8 +70,12 @@ whether it was observed against SQL Server 2022 while writing these docs (**obse
 
 ## Process-wide state
 
-- `SqlServer.Register()`, `ConnectionExtensions.Logger` and `ConnectionExtensions.DatabaseOptions` are static.
-  Registering again replaces the earlier registration (`CommandBuilderFactoryConcurrencyTests`,
+- On the dependency injection path (`AddSqlServerDatabase` and its siblings) nothing is process-wide: each
+  database has its own command builder, options and logger, and the connections it opens carry them
+  (`DatabaseContextTests`, `DatabaseRegistrationTests`).
+- `SqlServer.Register()`, `UseDatabase()`, `ConnectionExtensions.Logger` and `ConnectionExtensions.DatabaseOptions` are the
+  legacy static path. They are obsolete, still work, and are the fallback for a connection that carries no
+  configuration. Registering again replaces the earlier registration (`CommandBuilderFactoryConcurrencyTests`,
   `RegistrationTests`).
 - Entity descriptions are cached per type and formatter (`DescriptorCacheTests`).
 - `UseDatabase()` sets the static logger from `ILoggerFactory` (category `cl2j.Database`). Without an
