@@ -51,8 +51,10 @@ The generator leaves a type to the run-time reader when:
 In the last group, the run-time reader reports the problem the same way it always did (see
 [Errors and diagnostics](errors-and-diagnostics.md)), or reads the type if the rules allow it.
 
-The first read of a type served by the run-time reader costs a few milliseconds to build it; a
-generated one costs almost nothing. Afterwards both are equally fast.
+The first read of a type served by the run-time reader costs a few milliseconds to build it (about 7 ms
+more than the generated one in the [cold start measure](../../benchmarks/README.md#cold-start): 23 ms
+against 16 ms for the whole first call); a generated one costs almost nothing. Afterwards both are
+equally fast.
 
 ## Turning the generated readers off
 
