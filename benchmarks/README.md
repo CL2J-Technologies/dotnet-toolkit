@@ -37,9 +37,6 @@ could not.
 
 ### What this does not measure
 
-- **Cold start.** BenchmarkDotNet measures steady state after warm-up, so the one-off cost of a
-  process's first read is excluded from every table below. `cl2j.Database.ColdStart` measures it
-  separately: see [Cold start](#cold-start).
 - **Large result sets, wide rows, joins, JSON columns, transactions, concurrency.**
 - **EF Core features** such as change tracking, relationships and migrations. The EF numbers are
   its read-only, no-tracking path, which is the fair comparison with a mapper.
@@ -105,30 +102,43 @@ your own setup before drawing a conclusion.
 
 ### List: select all rows
 
-| Method | Rows | Mean | Ratio | Allocated | Alloc ratio |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| ADO.NET (hand-written) | 1 | 716 us | 1.00 | 5.73 KB | 1.00 |
-| cl2j.Database | 1 | 758 us | 1.06 | 6.54 KB | 1.14 |
-| cl2j.Database (`QueryStream`) | 1 | 712 us | 0.99 | 6.80 KB | 1.19 |
-| Dapper | 1 | 721 us | 1.01 | 6.76 KB | 1.18 |
-| EF Core 10 (LINQ) | 1 | 845 us | 1.18 | 73.84 KB | 12.88 |
-| EF Core 10 (raw SQL) | 1 | 882 us | 1.23 | 80.31 KB | 14.00 |
-| ADO.NET (hand-written) | 100 | 784 us | 1.00 | 17.94 KB | 1.00 |
-| cl2j.Database | 100 | 710 us | 0.90 | 21.74 KB | 1.21 |
-| cl2j.Database (`QueryStream`) | 100 | 785 us | 1.00 | 20.05 KB | 1.12 |
-| Dapper | 100 | 746 us | 0.95 | 27.38 KB | 1.53 |
-| EF Core 10 (LINQ) | 100 | 888 us | 1.13 | 104.61 KB | 5.83 |
-| EF Core 10 (raw SQL) | 100 | 914 us | 1.17 | 111.08 KB | 6.19 |
-| ADO.NET (hand-written) | 10,000 | 4.97 ms | 1.00 | 1,732 KB | 1.00 |
-| cl2j.Database | 10,000 | 4.87 ms | 0.98 | 1,664 KB | 0.96 |
-| cl2j.Database (`QueryStream`) | 10,000 | 4.49 ms | 0.90 | 1,789 KB | 1.03 |
-| Dapper | 10,000 | 5.92 ms | 1.19 | 2,228 KB | 1.29 |
-| EF Core 10 (LINQ) | 10,000 | 6.18 ms | 1.24 | 3,693 KB | 2.13 |
-| EF Core 10 (raw SQL) | 10,000 | 6.51 ms | 1.31 | 3,700 KB | 2.14 |
+**1 row**
+
+| Method | Mean | Ratio | Allocated | Alloc ratio |
+| --- | ---: | ---: | ---: | ---: |
+| ADO.NET (hand-written) | 716 us | 1.00 | 5.73 KB | 1.00 |
+| cl2j.Database (`Query`) | 758 us | 1.06 | 6.54 KB | 1.14 |
+| cl2j.Database (`QueryStream`) | 712 us | 0.99 | 6.80 KB | 1.19 |
+| Dapper | 721 us | 1.01 | 6.76 KB | 1.18 |
+| EF Core 10 (LINQ) | 845 us | 1.18 | 73.84 KB | 12.88 |
+| EF Core 10 (raw SQL) | 882 us | 1.23 | 80.31 KB | 14.00 |
+
+**100 rows**
+
+| Method | Mean | Ratio | Allocated | Alloc ratio |
+| --- | ---: | ---: | ---: | ---: |
+| ADO.NET (hand-written) | 784 us | 1.00 | 17.94 KB | 1.00 |
+| cl2j.Database (`Query`) | 710 us | 0.90 | 21.74 KB | 1.21 |
+| cl2j.Database (`QueryStream`) | 785 us | 1.00 | 20.05 KB | 1.12 |
+| Dapper | 746 us | 0.95 | 27.38 KB | 1.53 |
+| EF Core 10 (LINQ) | 888 us | 1.13 | 104.61 KB | 5.83 |
+| EF Core 10 (raw SQL) | 914 us | 1.17 | 111.08 KB | 6.19 |
+
+**10,000 rows**
+
+| Method | Mean | Ratio | Allocated | Alloc ratio |
+| --- | ---: | ---: | ---: | ---: |
+| ADO.NET (hand-written) | 4.97 ms | 1.00 | 1,732 KB | 1.00 |
+| cl2j.Database (`Query`) | 4.87 ms | 0.98 | 1,664 KB | 0.96 |
+| cl2j.Database (`QueryStream`) | 4.49 ms | 0.90 | 1,789 KB | 1.03 |
+| Dapper | 5.92 ms | 1.19 | 2,228 KB | 1.29 |
+| EF Core 10 (LINQ) | 6.18 ms | 1.24 | 3,693 KB | 2.13 |
+| EF Core 10 (raw SQL) | 6.51 ms | 1.31 | 3,700 KB | 2.14 |
 
 `QueryStream` reads the same rows and hands them over one at a time instead of building a list. Its
-total allocation is close to `Query`'s, higher in two cases and lower in one: 6.80 against 6.54 KB at 1 row, 20.05 against 21.74 KB
-at 100 rows, and 1,789 against 1,664 KB at 10,000 rows (about 7 percent more). The cause of the
+total allocation is close to `Query`'s, higher in two cases and lower in one: 6.80 against 6.54 KB at
+1 row, 20.05 against 21.74 KB at 100 rows, and 1,789 against 1,664 KB at 10,000 rows (about 7 percent
+more). The cause of the
 differences was not profiled. What the code does differently is that no list of 10,000 rows is ever
 held, and this run's counters agree: at 10,000 rows `QueryStream` shows no generation 1 or
 generation 2 collection, where `Query` shows 125 and 39 per 1,000 operations. Peak memory was not
