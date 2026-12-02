@@ -3,6 +3,7 @@ using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
+using cl2j.Database.TypeHandlers;
 
 namespace cl2j.Database.CommandBuilders
 {
@@ -60,6 +61,12 @@ namespace cl2j.Database.CommandBuilders
         ///     The generator passed to the constructor, or <see cref="GuidIdentifierGenerator.Default"/>.
         /// </summary>
         public IIdentifierGenerator IdentifierGenerator => identifierGenerator;
+
+        /// <summary>
+        ///     The type handlers registered on the database this builder serves, set when it is created
+        ///     through dependency injection; <c>null</c> when it has none.
+        /// </summary>
+        public TypeHandlerCollection? TypeHandlers { get; internal set; }
 
         /// <summary>
         ///     The most keys a single query-by-keys statement carries. Defaults to

@@ -1,7 +1,11 @@
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
+using cl2j.Database.Domain;
+using cl2j.Database.Exceptions;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -67,6 +71,39 @@ namespace cl2j.Database.Tests
 
             Assert.Equal("@p", parameter.ParameterName);
             Assert.Equal("x", parameter.Value);
+        }
+
+        [Fact]
+        public void A_command_builder_that_is_not_relational_cannot_take_handlers()
+        {
+            var services = new ServiceCollection();
+            services.AddDatabaseProvider(
+                    null,
+                    o => o.ConnectionString = "Server=localhost",
+                    () => new BareCommandBuilder(),
+                    (_, _, _) => throw new NotSupportedException())
+                .AddTypeHandler(new EmailHandler());
+
+            using var provider = services.BuildServiceProvider();
+
+            var exception = Assert.Throws<DatabaseException>(() => provider.GetRequiredService<IDatabase>());
+
+            Assert.Contains(nameof(RelationalCommandBuilder), exception.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_command_builder_that_is_not_relational_still_resolves_without_handlers()
+        {
+            var services = new ServiceCollection();
+            services.AddDatabaseProvider(
+                null,
+                o => o.ConnectionString = "Server=localhost",
+                () => new BareCommandBuilder(),
+                (_, _, _) => throw new NotSupportedException());
+
+            using var provider = services.BuildServiceProvider();
+
+            Assert.IsType<BareCommandBuilder>(provider.GetRequiredService<ICommandBuilder>());
         }
 
         private sealed class TestDbParameter : DbParameter
