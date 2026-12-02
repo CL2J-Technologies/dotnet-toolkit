@@ -77,11 +77,18 @@ namespace cl2j.Database.Helpers
         {
             if (column.ColumnAtribute.Json)
                 return 'J';
-            //The generator reads an enum as an enum and never asks for a handler, so a reader it
-            //wrote must not match one that has a handler.
-            if (column.TypeHandler is not null && (Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType).IsEnum)
+            //The generator reads an enum or a built-in type itself and never asks for a handler, so a
+            //reader it wrote must not match one that has a handler. Checked here, once per column, so
+            //that those without a handler are read with no extra test per row.
+            if (column.TypeHandler is not null && IsReadByTheGenerator(column.Property.PropertyType))
                 return 'H';
             return IsStrict(column) ? 'S' : 'O';
+        }
+
+        private static bool IsReadByTheGenerator(Type type)
+        {
+            var underlying = Nullable.GetUnderlyingType(type) ?? type;
+            return underlying.IsEnum || BuiltInTypes.Contains(underlying);
         }
 
         //A key or required column is read through its typed getter, without a DBNull check: a NULL there

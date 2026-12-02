@@ -107,9 +107,11 @@ namespace cl2j.Database
         /// </summary>
         /// <param name="builder">The builder of the database, as <c>AddSqlServerDatabase</c> and its siblings return it.</param>
         /// <param name="handler">
-        ///     Its <see cref="TypeHandler.ClrType"/> must be a type the library does not already map,
-        ///     and its <see cref="TypeHandler.StoredType"/> one it does map, or an enum. Neither may be a
-        ///     <see cref="Nullable{T}"/>: nullable properties are served by the handler of the type they wrap.
+        ///     Any <see cref="TypeHandler.ClrType"/>, a type the library maps and an enum included:
+        ///     every property of that type then goes through the handler. Any
+        ///     <see cref="TypeHandler.StoredType"/>, a type only the provider knows included. Neither may
+        ///     be a <see cref="Nullable{T}"/>: nullable properties are served by the handler of the type
+        ///     they wrap.
         /// </param>
         /// <returns>The builder, to register the next one.</returns>
         /// <remarks>
@@ -117,7 +119,7 @@ namespace cl2j.Database
         ///     as those of the provider packages do: resolving it fails with a
         ///     <see cref="DatabaseException"/> otherwise.
         /// </remarks>
-        /// <exception cref="ArgumentException">One of the two types is not allowed.</exception>
+        /// <exception cref="ArgumentException">One of the two types is a <see cref="Nullable{T}"/>.</exception>
         /// <exception cref="InvalidOperationException">This database already has a handler for the type.</exception>
         public static IDatabaseBuilder AddTypeHandler(this IDatabaseBuilder builder, TypeHandler handler)
         {
@@ -129,12 +131,6 @@ namespace cl2j.Database
 
             if (Nullable.GetUnderlyingType(type) is not null || Nullable.GetUnderlyingType(storedType) is not null)
                 throw new ArgumentException($"A type handler cannot be declared on a Nullable<>: '{type}' stored as '{storedType}'. Declare it on the type itself; nullable properties use it too.", nameof(handler));
-
-            if (BuiltInTypes.Contains(type))
-                throw new ArgumentException($"'{type}' is already mapped and cannot be given a type handler.", nameof(handler));
-
-            if (!BuiltInTypes.Contains(storedType) && !storedType.IsEnum)
-                throw new ArgumentException($"'{type}' cannot be stored as '{storedType}': the stored type must be one the library maps, or an enum.", nameof(handler));
 
             if (builder.Services.Any(d => d.ServiceType == typeof(TypeHandlerRegistration)
                     && d.ImplementationInstance is TypeHandlerRegistration registered

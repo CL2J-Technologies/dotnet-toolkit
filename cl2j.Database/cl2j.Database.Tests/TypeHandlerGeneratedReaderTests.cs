@@ -68,6 +68,28 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
+        public void A_handled_built_in_column_is_never_read_by_the_generated_reader()
+        {
+            var plain = TypeHandlerHarness.SqlServer(_ => { });
+            var handling = TypeHandlerHarness.SqlServer(b => b.AddTypeHandler<bool, string>(v => v ? "Y" : "N", s => s == "Y"));
+            var table = new DataTable();
+            table.Columns.Add("Id", typeof(int));
+            table.Columns.Add("Active", typeof(string));
+            table.Columns.Add("Archived", typeof(string));
+            table.Columns.Add("Label", typeof(string));
+            table.Rows.Add(1, "Y", DBNull.Value, "x");
+
+            Assert.True(DbReaderExtensions.GetRowReader<Toggle>(Describe<Toggle>(plain)).IsGenerated);
+            var descriptor = Describe<Toggle>(handling);
+            Assert.Equal("1|Active=Active:H|Archived=Archived:H|Id=Id:S|Label=Label:O", RuntimeRowReader.Shape(descriptor));
+            var reader = DbReaderExtensions.GetRowReader<Toggle>(descriptor);
+            Assert.False(reader.IsGenerated);
+            var (row, error) = Read(reader, table, 0);
+            Assert.Null(error);
+            Assert.Equal((1, true, (bool?)null, "x"), (row!.Id, row.Active, row.Archived, row.Label));
+        }
+
+        [Fact]
         public void Both_readers_read_a_handled_entity_alike()
         {
             var table = Mailboxes(typeof(int), typeof(string), typeof(decimal));

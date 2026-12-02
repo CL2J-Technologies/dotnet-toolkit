@@ -98,6 +98,19 @@ namespace cl2j.Database.Tests
         public string[]? Tags { get; set; }
     }
 
+    //Built-in columns only: the generated reader serves it on a database that handles none of them.
+    [Table("Toggles")]
+    internal sealed class Toggle
+    {
+        public int Id { get; set; }
+
+        public bool Active { get; set; }
+
+        public bool? Archived { get; set; }
+
+        public string? Label { get; set; }
+    }
+
     internal sealed class MoneyWithoutPrecision
     {
         public Money Total { get; set; }

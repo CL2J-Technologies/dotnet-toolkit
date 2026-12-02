@@ -92,14 +92,18 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public void A_built_in_type_cannot_be_given_a_handler()
+        public void A_built_in_type_can_be_given_a_handler()
         {
-            var builder = AddDatabase(new ServiceCollection());
+            var services = new ServiceCollection();
+            AddDatabase(services)
+                .AddTypeHandler<string, string>(s => s, s => s)
+                .AddTypeHandler<bool, string>(b => b ? "Y" : "N", s => s == "Y");
 
-            var exception = Assert.Throws<ArgumentException>(() => builder.AddTypeHandler<string, int>(_ => 0, _ => ""));
+            using var provider = services.BuildServiceProvider();
+            var handlers = Handlers(provider.GetRequiredService<ICommandBuilder>())!;
 
-            Assert.Contains("System.String", exception.Message, StringComparison.Ordinal);
-            Assert.Throws<ArgumentException>(() => builder.AddTypeHandler<int, string>(_ => "", _ => 0));
+            Assert.Equal(typeof(string), handlers.Find(typeof(string))!.StoredType);
+            Assert.Equal(typeof(string), handlers.Find(typeof(bool?))!.StoredType);
         }
 
         [Fact]
@@ -115,14 +119,18 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public void The_stored_type_must_be_one_the_library_maps()
+        public void Any_type_can_be_a_stored_type()
         {
-            var builder = AddDatabase(new ServiceCollection());
+            var services = new ServiceCollection();
+            AddDatabase(services)
+                .AddTypeHandler<OrderId, uint>(_ => 0, _ => default)
+                .AddTypeHandler<Money, string[]>(_ => [], _ => default);
 
-            var exception = Assert.Throws<ArgumentException>(() => builder.AddTypeHandler<OrderId, Email>(_ => null!, _ => default));
+            using var provider = services.BuildServiceProvider();
+            var handlers = Handlers(provider.GetRequiredService<ICommandBuilder>())!;
 
-            Assert.Contains(nameof(Email), exception.Message, StringComparison.Ordinal);
-            Assert.Throws<ArgumentException>(() => builder.AddTypeHandler<OrderId, uint>(_ => 0, _ => default));
+            Assert.Equal(typeof(uint), handlers.Find(typeof(OrderId))!.StoredType);
+            Assert.Equal(typeof(string[]), handlers.Find(typeof(Money))!.StoredType);
         }
 
         [Fact]
@@ -177,7 +185,8 @@ namespace cl2j.Database.Tests
 
         private static IDatabaseBuilder TypeHandlerExtensionsCall(IDatabaseBuilder builder) => builder.AddTypeHandler(new EmailHandler());
 
-        //The list a handler's stored type is checked against, against what each provider maps.
+        //The list of built-in types, which decides how a handled column is read, against what each
+        //provider maps.
         public static TheoryData<Type> CandidateTypes =>
         [
             typeof(bool), typeof(byte), typeof(sbyte), typeof(short), typeof(ushort), typeof(int), typeof(uint),

@@ -3,8 +3,9 @@ using System.Collections.Frozen;
 namespace cl2j.Database.Helpers
 {
     /// <summary>
-    ///     The types every provider declares a column for without help, enums apart. A type handler
-    ///     stores its type as one of these, and none of these can be given a handler.
+    ///     The types every provider declares a column for without help, enums apart. The generated
+    ///     reader reads these itself, so a column of one of them with a type handler is read by the
+    ///     run-time reader.
     /// </summary>
     internal static class BuiltInTypes
     {
