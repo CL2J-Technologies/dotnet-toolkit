@@ -132,7 +132,8 @@ assert something new, and a high number is not a reason to skip writing one.
 
 The toolkit line is 6.6.3 and the Database family 6.7.0 for that release. To release: bump the
 number of each line that changed, commit to `main`, and the workflow publishes. `--skip-duplicate`
-makes a family number that did not move a no-op, so a toolkit-only release does not republish the Database packages.
+makes a family number that did not move a no-op, so a toolkit-only release does not republish the
+Database packages.
 
 **No `.csproj` declares its own `<Version>`.** A local override is not a shortcut, it is the bug —
 see below. The family file is not an override: it sets one number for the whole family, so the
