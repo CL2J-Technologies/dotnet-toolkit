@@ -15,6 +15,6 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
   <PropertyGroup>
-    <Version>6.6.2</Version>
+    <Version>6.7.0</Version>
   </PropertyGroup>
 </Project>
