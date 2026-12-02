@@ -59,6 +59,17 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
+        public void A_column_tells_the_type_that_was_declared_for_it()
+        {
+            var columns = TableDescriptorFactory.Create(typeof(Note), Declaring().DatabaseFormatter).Columns
+                .ToDictionary(c => c.Name, c => c.DeclaredType);
+
+            Assert.Equal("nvarchar(40)", columns["Id"]);
+            Assert.Equal("char(10)", columns["Pinned"]);
+            Assert.Null(columns["Parent"]);
+        }
+
+        [Fact]
         public async Task The_declared_column_type_also_declares_the_parameter()
         {
             var connection = Connect(Declaring(), () => new SqlParameter());

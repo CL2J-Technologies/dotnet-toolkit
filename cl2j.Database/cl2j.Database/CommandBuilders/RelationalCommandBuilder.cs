@@ -346,7 +346,7 @@ namespace cl2j.Database.CommandBuilders
 
             string propertyTypeDesc;
 
-            if (column.DeclaredTypeName is { Length: > 0 } declared)
+            if (column.DeclaredType is { Length: > 0 } declared)
                 propertyTypeDesc = declared;
             else if (columnAttr.Json)
                 propertyTypeDesc = GetJsonColumnType(columnAttr);

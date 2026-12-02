@@ -54,7 +54,7 @@ namespace cl2j.Database.Helpers
             //a tick in it is rounded on the way in. A column declared another type, by TypeName or
             //by its handler, is left alone.
             if (value is DateTime)
-                return DeclaredOtherThanDateTime2(column?.DeclaredTypeName) ? null : DbType.DateTime2;
+                return DeclaredOtherThanDateTime2(column?.DeclaredType) ? null : DbType.DateTime2;
 
             if (value is not string)
                 return null;
@@ -66,7 +66,7 @@ namespace cl2j.Database.Helpers
             //The same binding runs on INSERT and UPDATE, not only on reads, so a key column that
             //is genuinely Unicode would lose its non-ASCII characters on write. The declared
             //column type is where a schema says so, and it wins over the default.
-            if (DeclaredUnicode(column.DeclaredTypeName))
+            if (DeclaredUnicode(column.DeclaredType))
                 return null;
 
             return DbType.AnsiString;

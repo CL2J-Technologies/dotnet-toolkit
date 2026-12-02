@@ -5,6 +5,7 @@ using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.TypeHandlers;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using NpgsqlTypes;
 using Xunit;
 
@@ -27,13 +28,23 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             var services = new ServiceCollection();
             services.AddPostgreSqlDatabase(o => o.ConnectionString = fixture.ConnectionString)
                 .AddTypeHandler<Position, NpgsqlPoint>(p => new NpgsqlPoint(p.X, p.Y), p => new Position(p.X, p.Y))
-                .AddTypeHandler(new LabelsHandler());
+                .AddTypeHandler(new LabelsHandler())
+                .AddTypeHandler(new DocumentHandler())
+                .AddTypeHandler(new NoteHandler())
+                .AddTypeHandler(new Declared<Birthday, DateOnly>("date", v => v.Date, d => new Birthday(d)))
+                .AddTypeHandler(new Declared<Day, DateTime>("date", v => v.Date, d => new Day(d)))
+                .AddTypeHandler(new Declared<Counter, int>("bigint", v => v.Value, i => new Counter(i)))
+                .AddTypeHandler(new Declared<Points, decimal>("DECIMAL(10, 2)", v => v.Value, d => new Points(d)))
+                .AddTypeHandler(new Declared<Handle, string>("character varying(20)", v => v.Value, t => new Handle(t)))
+                .AddTypeHandler(new Declared<Moment, DateTime>("timestamp(3) without time zone", v => v.At, d => new Moment(d)))
+                .AddTypeHandler(new Declared<Grade, Level>("smallint", v => v.Level, l => new Grade(l)));
             provider = services.BuildServiceProvider();
             database = provider.GetRequiredService<IDatabase>();
 
             await using var connection = await database.CreateConnection();
             await connection.DropTableIfExists(typeof(Landmark), Cancel);
             await connection.DropTableIfExists(typeof(Article), Cancel);
+            await connection.DropTableIfExists(typeof(Profile), Cancel);
         }
 
         public async ValueTask DisposeAsync()
@@ -42,6 +53,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             {
                 await connection.DropTableIfExists(typeof(Landmark), CancellationToken.None);
                 await connection.DropTableIfExists(typeof(Article), CancellationToken.None);
+                await connection.DropTableIfExists(typeof(Profile), CancellationToken.None);
             }
             await provider.DisposeAsync();
             GC.SuppressFinalize(this);
@@ -82,6 +94,51 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             Assert.Equal((new Labels("a|b"), (Labels?)new Labels("z")), (first!.Tags, first.Former));
         }
 
+        //Binary COPY refuses a value written in another type than the column's, so each of these
+        //columns has to be written under the name it was declared with.
+        [Fact]
+        public async Task Bulk_insert_writes_a_handled_column_in_the_type_it_was_declared_with()
+        {
+            await using var connection = await database.CreateConnection();
+            await connection.CreateTable<Profile>();
+
+            await connection.Insert(Sample());
+            await connection.BulkInsert([Sample()]);
+
+            var rows = await connection.Query<Profile>();
+
+            Assert.Equal(2, rows.Count);
+            Assert.All(rows, row =>
+            {
+                var expected = Sample();
+                Assert.Equal("{\"theme\": \"dark\"}", row.Settings.Json);
+                Assert.Equal("{\"a\": 1}", row.Extra.Json);
+                Assert.Equal(expected.Born, row.Born);
+                Assert.Equal(expected.Hired, row.Hired);
+                Assert.Equal(expected.Visits, row.Visits);
+                Assert.Equal(expected.Score, row.Score);
+                Assert.Equal(expected.Nick, row.Nick);
+                Assert.Equal(expected.Seen, row.Seen);
+                Assert.Equal(expected.Rank, row.Rank);
+                Assert.Equal("x|y", row.Aliases.Joined);
+                Assert.Null(row.Left);
+            });
+        }
+
+        private static Profile Sample() => new()
+        {
+            Settings = new Document("{\"theme\": \"dark\"}"),
+            Extra = new Note("{\"a\": 1}"),
+            Born = new Birthday(new DateOnly(1990, 5, 17)),
+            Hired = new Day(new DateTime(2020, 3, 4)),
+            Visits = new Counter(42),
+            Score = new Points(12.5m),
+            Nick = new Handle("neo"),
+            Seen = new Moment(new DateTime(2026, 1, 2, 3, 4, 5)),
+            Rank = new Grade(Level.High),
+            Aliases = new Labels("x|y"),
+        };
+
         private static async Task Run(DbConnection connection, string sql)
         {
             await using var command = connection.CreateCommand();
@@ -113,6 +170,93 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             public Labels Tags { get; set; }
 
             public Labels? Former { get; set; }
+        }
+
+        private readonly record struct Document(string Json);
+
+        private readonly record struct Note(string Json);
+
+        private readonly record struct Birthday(DateOnly Date);
+
+        private readonly record struct Day(DateTime Date);
+
+        private readonly record struct Counter(int Value);
+
+        private readonly record struct Points(decimal Value);
+
+        private readonly record struct Handle(string Value);
+
+        private readonly record struct Moment(DateTime At);
+
+        private enum Level
+        {
+            Low,
+            High
+        }
+
+        private readonly record struct Grade(Level Level);
+
+        [Table("Profiles")]
+        private sealed class Profile
+        {
+            [Column(Key = KeyType.Key)]
+            public int Id { get; set; }
+
+            public Document Settings { get; set; }
+
+            //Declared by the property rather than by the handler.
+            [Column(TypeName = "jsonb")]
+            public Note Extra { get; set; }
+
+            public Birthday Born { get; set; }
+
+            public Day Hired { get; set; }
+
+            public Counter Visits { get; set; }
+
+            public Points Score { get; set; }
+
+            public Handle Nick { get; set; }
+
+            public Moment Seen { get; set; }
+
+            public Grade Rank { get; set; }
+
+            public Labels Aliases { get; set; }
+
+            public Day? Left { get; set; }
+        }
+
+        private sealed class Declared<T, TStored>(string columnType, Func<T, TStored> toStored, Func<TStored, T> fromStored) : TypeHandler<T, TStored>
+        {
+            public override TStored ToStored(T value) => toStored(value);
+
+            public override T FromStored(TStored value) => fromStored(value);
+
+            public override string? GetColumnType(ColumnDescriptor column) => columnType;
+        }
+
+        //The server does not take text where it expects jsonb, so the parameter says what it is.
+        private sealed class DocumentHandler : TypeHandler<Document, string>
+        {
+            public override string ToStored(Document value) => value.Json;
+
+            public override Document FromStored(string value) => new(value);
+
+            public override string? GetColumnType(ColumnDescriptor column) => "jsonb";
+
+            public override void PrepareParameter(DbParameter parameter, ColumnDescriptor column)
+                => ((NpgsqlParameter)parameter).NpgsqlDbType = NpgsqlDbType.Jsonb;
+        }
+
+        private sealed class NoteHandler : TypeHandler<Note, string>
+        {
+            public override string ToStored(Note value) => value.Json;
+
+            public override Note FromStored(string value) => new(value);
+
+            public override void PrepareParameter(DbParameter parameter, ColumnDescriptor column)
+                => ((NpgsqlParameter)parameter).NpgsqlDbType = NpgsqlDbType.Jsonb;
         }
 
         private sealed class LabelsHandler : TypeHandler<Labels, string[]>
