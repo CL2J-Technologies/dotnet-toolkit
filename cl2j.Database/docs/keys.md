@@ -52,7 +52,8 @@ var invoice = new Invoice { Id = await database.NewKey<Invoice>() };   // known 
 ## Identifier generators
 
 `IIdentifierGenerator` decides how generated keys are produced. The default is
-`GuidIdentifierGenerator`. Pass your own to `SqlServer.Register`:
+`GuidIdentifierGenerator`. Pass your own to the registration (a complete program is in
+[Extending cl2j.Database](extending.md#my-own-key-generator)):
 
 ```cs
 using cl2j.Database.CommandBuilders;

@@ -1,0 +1,602 @@
+# Extending cl2j.Database
+
+| I want to ... | Use | Cost |
+|---|---|---|
+| [store a type of my own](#a-type-of-my-own) (`Email`, `OrderId`) | a [type handler](type-handlers.md) | One handler. The entity keeps its generated reader. |
+| [replace how a built-in type is stored](#replace-how-a-built-in-type-is-stored) | a type handler for the built-in type | Applies to every property of that type on the database. Those entities move to the run-time reader. |
+| [use a provider-specific column type](#a-provider-specific-column-type) (`jsonb`, an array, a spatial type) | a type handler with `GetColumnType`, and `PrepareParameter` or `Read` when needed | The handler is tied to one provider. |
+| [store an enum as text](#an-enum-as-text) | a type handler for the enum | Entities with that enum move to the run-time reader. |
+| [set the column type of one property](#a-column-type-for-one-property) | `[Column(TypeName = "...")]` | None. It changes the declaration, not the conversion. |
+| [produce my own keys](#my-own-key-generator) | an `IIdentifierGenerator` | One class. |
+| [support another database engine](#another-database-engine) | a provider, on `RelationalCommandBuilder` | The largest: SQL dialect, type map, bulk insert, tests. |
+
+Everything here belongs to one database: you set it up when you register that database in the
+container, so two databases of one application can be extended differently.
+
+**What it costs.** An entity that uses no extension has no per-row work added beyond a null check
+where a value is bound: it keeps its statements, its parameters and its reader. A handled column
+converts each value it writes and reads.
+An entity with a handler of a **new** type keeps the reader [generated at build time](row-reader.md).
+An entity with a handler of a **built-in type or an enum** is read by the run-time reader instead,
+which is built on the first read of the type, so that first read is slower. The speed of later reads
+has not been measured.
+
+Each example below is a whole program. It takes a connection string as its first argument:
+
+```
+dotnet run -- "<connection string>"
+```
+
+## A type of my own
+
+**When.** A property has a type the library does not map, such as `Email`, `Money` or `OrderId`, and
+you do not want a primitive property behind it.
+
+```cs
+using cl2j.Database;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
+using cl2j.Database.TypeHandlers;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
+    .AddTypeHandler(new EmailHandler())                                        // a class
+    .AddTypeHandler<OrderId, int>(id => id.Value, value => new OrderId(value)); // or two functions
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Order>();
+await connection.CreateTable<Order>();
+
+var order = new Order { Contact = new Email("ada@example.com") };
+await connection.Insert(order);                                  // order.Id is the server's number
+await connection.BulkInsert([new Order { Contact = new Email("bob@example.com"), Backup = new Email("b@example.com") }]);
+
+var found = (await connection.Query<Order>(new { Contact = new Email("ada@example.com") })).Single();
+Console.WriteLine($"{found.Id == order.Id} {found.Contact.Address} {found.Backup is null}");   // True ada@example.com True
+
+public sealed record Email(string Address);
+
+public readonly record struct OrderId(int Value);
+
+public sealed class EmailHandler : TypeHandler<Email, string>
+{
+    public override string ToStored(Email value) => value.Address;
+
+    public override Email FromStored(string value) => new(value);
+}
+
+[Table("Orders")]
+public class Order
+{
+    public OrderId Id { get; set; }                       // int IDENTITY PRIMARY KEY
+
+    [Column(Length = 100, Required = true)]
+    public Email Contact { get; set; } = null!;           // varchar(100) NOT NULL
+
+    [Column(Length = 100)]
+    public Email? Backup { get; set; }                    // varchar(100) NULL
+}
+```
+
+**Behaviour.**
+
+- **DDL.** The column is that of the stored type: `Length`, `Decimals`, `Required`, `Default` and
+  `TypeName` apply as they would to a property of that type. A key follows the stored type too
+  ([Keys](type-handlers.md#keys)).
+- **Insert and update.** The value is converted when it is bound.
+- **Bulk insert.** The values are converted before the rows are written.
+- **Parameters.** A property of the type in an anonymous object is converted as well, and declared as
+  the stored type.
+- **Reads.** The stored value is read and passed to `FromStored`.
+- **Null.** `null` and SQL `NULL` never reach the handler. `ToStored` may return null, which writes
+  `NULL`.
+
+**Cost and limits.** One conversion per value. The match is on the exact type (no base class,
+interface or open generic), one handler per type and database, and the conversions are synchronous
+and called from several threads. See [Type handlers](type-handlers.md).
+
+## Replace how a built-in type is stored
+
+**When.** Every property of a mapped type on a database needs another rule: here, every `DateTime` is
+written in UTC and read back as UTC.
+
+```cs
+using cl2j.Database;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
+using cl2j.Database.TypeHandlers;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
+    .AddTypeHandler(new UtcDateTimeHandler());
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Visit>();
+await connection.CreateTable<Visit>();
+
+var now = DateTime.Now;                                        // local time
+await connection.Insert(new Visit { At = now });
+await connection.BulkInsert([new Visit { At = now, Left = now }]);
+
+foreach (var visit in await connection.Query<Visit>())
+    Console.WriteLine($"{visit.At.Kind} {(visit.At - now.ToUniversalTime()).Duration() < TimeSpan.FromSeconds(1)}");   // Utc True
+
+// A DateTime in a parameter object goes through the handler too.
+var recent = await connection.Query<Visit>("SELECT * FROM [Visits] WHERE [At] > @since", new { since = now.AddMinutes(-1) });
+Console.WriteLine(recent.Count);                               // 2
+
+public sealed class UtcDateTimeHandler : TypeHandler<DateTime, DateTime>
+{
+    // A value of Unspecified kind is taken as local time.
+    public override DateTime ToStored(DateTime value) => value.ToUniversalTime();
+
+    public override DateTime FromStored(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+}
+
+[Table("Visits")]
+public class Visit
+{
+    public int Id { get; set; }
+
+    public DateTime At { get; set; }
+
+    public DateTime? Left { get; set; }
+}
+```
+
+The stored type may differ from the property type: `AddTypeHandler<bool, string>(b => b ? "Y" : "N",
+s => s == "Y")` stores every `bool` as text, and the columns are then declared, bound and read as
+strings (give them a `Length`).
+
+**Behaviour.**
+
+- **DDL.** The column of the stored type; unchanged here.
+- **Insert, update and bulk insert.** Every value of the type is converted.
+- **Parameters.** Every parameter of the type on that database, **anonymous parameter objects
+  included**. When the stored type is the property type, a key passed to `QueryKey` is also treated as
+  a value of the property and converted.
+- **Reads.** Through `FromStored`.
+- **Null.** Never reaches the handler. A `NULL` in an optional column of a non-nullable struct reads as
+  its default value, so a `DateTime` read this way keeps the `Unspecified` kind.
+
+**Cost and limits.** Entities with a property of the type use the run-time reader (slower first
+read). There is no per-property opt-out, except `[Column(Json = true)]`, which uses no handler.
+
+## A provider-specific column type
+
+**When.** The column type exists on one engine only. The handler names it with `GetColumnType`. Two
+more members are there when the defaults do not do:
+
+- `PrepareParameter(parameter, column)` adjusts the parameter, after the provider has. PostgreSQL
+  needs it for `jsonb`, because the server does not take text there.
+- `Read(reader, ordinal)` replaces the read, to ask the provider's reader for what you want.
+
+A property that only has to be serialized needs none of this: `[Column(Json = true)]` already declares
+`jsonb` on PostgreSQL ([JSON columns](json-columns.md)). Use a handler when the conversion is yours.
+
+```cs
+using System.Data.Common;
+using cl2j.Database;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.Descriptors;
+using cl2j.Database.PostgreSql;
+using cl2j.Database.TypeHandlers;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using NpgsqlTypes;
+
+var services = new ServiceCollection();
+services.AddPostgreSqlDatabase(o => o.ConnectionString = args[0])
+    .AddTypeHandler(new PayloadHandler())
+    .AddTypeHandler(new TagsHandler())
+    .AddTypeHandler(new LocationHandler());
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Place>();
+await connection.CreateTable<Place>();
+
+await connection.Insert(new Place { Data = new Payload("{\"stars\": 5}"), Tags = new Tags("food", "open"), At = new Location(45.5, -73.6) });
+await connection.BulkInsert([new Place { Data = new Payload("{}"), Tags = new Tags("closed"), At = new Location(1, 2) }]);
+
+var found = (await connection.Query<Place>(new { Tags = new Tags("food", "open") })).Single();
+Console.WriteLine($"{found.Data.Json} {found.Tags} {found.At.X}");        // {"stars": 5} food,open 45.5
+Console.WriteLine((await connection.Query<Place>()).Count);               // 2
+
+public sealed record Payload(string Json);
+
+public sealed record Tags(params string[] Values)
+{
+    public override string ToString() => string.Join(',', Values);
+}
+
+public readonly record struct Location(double X, double Y);
+
+// jsonb: a column type and a parameter type.
+public sealed class PayloadHandler : TypeHandler<Payload, string>
+{
+    public override string ToStored(Payload value) => value.Json;
+
+    public override Payload FromStored(string value) => new(value);
+
+    public override string? GetColumnType(ColumnDescriptor column) => "jsonb";
+
+    public override void PrepareParameter(DbParameter parameter, ColumnDescriptor column)
+        => ((NpgsqlParameter)parameter).NpgsqlDbType = NpgsqlDbType.Jsonb;
+}
+
+// An array: Npgsql types a string[] by itself, so the column type is enough.
+public sealed class TagsHandler : TypeHandler<Tags, string[]>
+{
+    public override string[] ToStored(Tags value) => value.Values;
+
+    public override Tags FromStored(string[] value) => new(value);
+
+    public override string? GetColumnType(ColumnDescriptor column) => "text[]";
+}
+
+// A spatial type, stored as a type only the driver knows.
+public sealed class LocationHandler : TypeHandler<Location, NpgsqlPoint>
+{
+    public override NpgsqlPoint ToStored(Location value) => new(value.X, value.Y);
+
+    public override Location FromStored(NpgsqlPoint value) => new(value.X, value.Y);
+
+    public override string? GetColumnType(ColumnDescriptor column) => "point";
+
+    public override Location Read(DbDataReader reader, int ordinal) => FromStored(reader.GetFieldValue<NpgsqlPoint>(ordinal));
+}
+
+[Table("Places")]
+public class Place
+{
+    public int Id { get; set; }
+
+    public Payload Data { get; set; } = null!;
+
+    public Tags Tags { get; set; } = null!;
+
+    public Location At { get; set; }
+}
+```
+
+**Behaviour.**
+
+- **DDL.** What `GetColumnType` returns, with the `DEFAULT` of the property appended. A `TypeName` on
+  the property wins. `null` leaves the provider's type of the stored type; if the provider has none,
+  only `CREATE TABLE` fails (`No column type for ...`), and a table made by other means can still be
+  used.
+- **Insert, update and parameters.** The value is converted, the provider prepares the parameter, then
+  `PrepareParameter` runs, for a null value too.
+- **Bulk insert.** `PrepareParameter` is **not** called: no bulk path binds parameters. On PostgreSQL,
+  binary `COPY` writes a handled column that has a declared type (from `GetColumnType` or `TypeName`)
+  under that type name, without its length or precision.
+- **Reads.** `Read` when overridden, else the stored type is read as a property of that type would be,
+  and passed to `FromStored`.
+- **Null.** Never reaches `ToStored` or `FromStored`, and a `NULL` in an optional column never reaches
+  `Read`.
+
+**Cost and limits.** The handler only works on its provider; register it on that database. `Read` is
+not used for the identity an insert returns. What the server can compare is the server's business:
+a query by example needs an equality operator, which `point` does not have. The registration opens its
+connections from the connection string alone, so a type that needs the driver configured in code is
+not covered by this example.
+
+## An enum as text
+
+**When.** The column should hold the name of the value, not its number.
+
+```cs
+using cl2j.Database;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
+    .AddTypeHandler<Priority, string>(p => p.ToString(), s => Enum.Parse<Priority>(s));
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Ticket>();
+await connection.CreateTable<Ticket>();
+
+await connection.Insert(new Ticket { Priority = Priority.High });
+await connection.BulkInsert([new Ticket { Priority = Priority.Low, Previous = Priority.Normal }]);
+
+var high = (await connection.Query<Ticket>(new { Priority = Priority.High })).Single();
+Console.WriteLine($"{high.Priority} {high.Previous is null}");                                     // High True
+Console.WriteLine((await connection.Query<Ticket>("SELECT * FROM [Tickets] WHERE [Priority] = 'Low'")).Count);   // 1
+
+public enum Priority
+{
+    Low,
+    Normal,
+    High
+}
+
+[Table("Tickets")]
+public class Ticket
+{
+    public int Id { get; set; }
+
+    [Column(Length = 10)]
+    public Priority Priority { get; set; }               // varchar(10), nullable unless Required
+
+    [Column(Length = 10)]
+    public Priority? Previous { get; set; }
+}
+```
+
+**Behaviour.**
+
+- **DDL.** A string column. It is not forced `NOT NULL` as a plain enum column is.
+- **Insert, update, bulk insert and parameters.** The text is written.
+- **Reads.** Parsed by `FromStored`; a text that names no value throws what `Enum.Parse` throws.
+- **Null.** As for any handler: a nullable property writes and reads `NULL`.
+
+**Cost and limits.** The handler applies to the enum on every entity of the database, and those
+entities use the run-time reader (slower first read). Renaming a member changes what is stored.
+
+## A column type for one property
+
+**When.** One column needs another SQL type than the mapping gives, and the value converts by itself:
+Unicode text, `money`, a longer date.
+
+```cs
+using cl2j.Database;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = args[0]);
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Product>();
+await connection.CreateTable<Product>();
+
+await connection.Insert(new Product { Name = "Crème 焼き", Price = 4.5m });
+await connection.BulkInsert([new Product { Name = "Thé", Price = 3m }]);
+
+var found = (await connection.Query<Product>(new { Name = "Crème 焼き" })).Single();
+Console.WriteLine($"{found.Name == "Crème 焼き"} {found.Price == 4.5m}");     // True True
+
+[Table("Products")]
+public class Product
+{
+    public int Id { get; set; }
+
+    [Column(TypeName = "nvarchar(100)", Required = true)]
+    public string Name { get; set; } = null!;
+
+    [Column(TypeName = "money")]
+    public decimal Price { get; set; }
+}
+```
+
+**Behaviour.**
+
+- **DDL.** The text is used as written.
+- **Insert, update and parameters.** The value is not converted. A string or date parameter is
+  declared to match the column ([Parameters and the plan cache](parameters-and-plan-cache.md)).
+- **Bulk insert.** The driver converts. On PostgreSQL, binary `COPY` picks the wire type from the value
+  for a property with a `TypeName` and no handler, and the server refuses a mismatch.
+- **Reads.** The column has to come back as something the property type is read from
+  ([Reading tables the library did not create](type-mapping.md#reading-tables-the-library-did-not-create)).
+- **Null.** Unchanged.
+
+**Cost and limits.** None at run time. It does not make a type the library cannot map readable or
+writable by itself: when the value needs converting, use a handler. On a handled property, `TypeName`
+wins over the handler's `GetColumnType`.
+
+## My own key generator
+
+**When.** `AutoGeneratedKey` values should have another shape than `KeyPrefix` + 32 hexadecimal
+characters, for instance ordered by time.
+
+```cs
+using cl2j.Database;
+using cl2j.Database.CommandBuilders;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.Descriptors;
+using cl2j.Database.SqlServer;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = args[0], new PrefixedV7Generator());
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Invoice>();
+await connection.CreateTable<Invoice>();
+
+var invoice = new Invoice { Total = 10m };
+await connection.Insert(invoice);
+await connection.BulkInsert([new Invoice { Total = 20m }]);
+
+Console.WriteLine($"{invoice.Id.StartsWith("inv_")} {invoice.Id.Length}");                  // True 36
+Console.WriteLine((await connection.Query<Invoice>()).All(i => i.Id.StartsWith("inv_")));   // True
+Console.WriteLine((await database.NewKey<Invoice>()).StartsWith("inv_"));                   // True
+
+public class PrefixedV7Generator : IIdentifierGenerator
+{
+    public string GenerateKey(ColumnDescriptor columnDescriptor)
+        => (columnDescriptor.ColumnAtribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
+}
+
+[Table("Invoices")]
+public class Invoice
+{
+    [Column(Key = KeyType.AutoGeneratedKey, Length = 36, KeyPrefix = "inv_")]
+    public string Id { get; set; } = null!;
+
+    [Column(Length = 18, Decimals = 2)]
+    public decimal Total { get; set; }
+}
+```
+
+**Behaviour.**
+
+- **DDL.** Unchanged: the generator does not declare the column. Keep what it returns within `Length`.
+- **Insert and bulk insert.** Each `AutoGeneratedKey` is generated, written to the property and sent.
+  `NewKey<T>()` uses the same generator.
+- **Parameters and reads.** Unchanged.
+- **Null.** A value set before the insert is replaced, null or not. `SelfGeneratedKey` is never
+  generated.
+
+**Cost and limits.** One call per generated key. One generator per registration. It returns a string:
+`int`, `long` and `Guid` keys are filled by the server. For a key of your own type, the property needs
+a string-stored handler, and the generated string goes through `FromStored`. More:
+[Keys](keys.md#identifier-generators).
+
+## Another database engine
+
+**When.** The engine is not SQL Server, MySQL or PostgreSQL. A provider is a subclass of
+`RelationalCommandBuilder`, a `BaseDatabase` and a registration method. This one is the smallest that
+runs; it is written against the PostgreSQL driver so that it can be tried as it is. Replace the driver
+and the SQL with your engine's.
+
+```cs
+using System.Data;
+using System.Data.Common;
+using cl2j.Database;
+using cl2j.Database.CommandBuilders;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.Descriptors;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+
+var services = new ServiceCollection();
+services.AddAcmeDatabase(o => o.ConnectionString = args[0]);
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Note>();
+await connection.CreateTable<Note>();
+
+var note = new Note { Text = "first" };
+await connection.Insert(note);
+await connection.BulkInsert([new Note { Text = "second" }]);
+
+var notes = await connection.Query<Note>();
+Console.WriteLine($"{note.Id} {notes.Count}");        // 1 2
+
+[Table("AcmeNotes")]
+public class Note
+{
+    public int Id { get; set; }
+
+    public string? Text { get; set; }
+}
+
+public static class AcmeDatabaseExtensions
+{
+    public static IDatabaseBuilder AddAcmeDatabase(this IServiceCollection services, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+        => services.AddDatabaseProvider(null, configure,
+            () => new AcmeCommandBuilder(identifierGenerator),
+            (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
+}
+
+public class AcmeDatabase(string connectionString, DatabaseOptions options, ILogger logger, ICommandBuilder commandBuilder)
+    : BaseDatabase(commandBuilder, options, logger)
+{
+    public override async Task<DbConnection> CreateConnection()
+    {
+        var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        return Attach(connection);
+    }
+}
+
+internal sealed class AcmeCommandBuilder(IIdentifierGenerator? identifierGenerator) : RelationalCommandBuilder(identifierGenerator)
+{
+    public override bool Support(DbConnection connection) => connection is NpgsqlConnection;
+
+    protected override string QuoteIdentifier(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
+
+    protected override string CurrentSchemaExpression => "current_schema()";
+
+    protected override string IdentityKeyDeclaration => " GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY";
+
+    protected override string GuidKeyDeclaration => " DEFAULT gen_random_uuid() PRIMARY KEY";
+
+    protected override string GetIdentityRetrieval(TableDescriptor table, ColumnDescriptor identity) => $" RETURNING {identity.NameFormatted}";
+
+    protected override string GetJsonColumnType(ColumnAttribute attribute) => "text";
+
+    // Only some types here; a type that returns null needs a TypeName.
+    protected override string? MapClrType(Type type, ColumnDescriptor column)
+        => type == typeof(int) ? "integer"
+            : type == typeof(long) ? "bigint"
+            : type == typeof(bool) ? "boolean"
+            : type == typeof(string) ? "text"
+            : type == typeof(Guid) ? "uuid"
+            : null;
+
+    // The simplest bulk path, one INSERT per row, atomic only inside a transaction. Use the engine's
+    // bulk API when it has one.
+    protected override async Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"INSERT INTO {table.NameFormatted} ({string.Join(',', columns.Select(c => c.NameFormatted))}) "
+            + $"VALUES ({string.Join(',', columns.Select((_, i) => $"@p{i}"))})";
+
+        foreach (DataRow row in rows.Rows)
+        {
+            command.Parameters.Clear();
+            for (var i = 0; i < columns.Count; i++)
+            {
+                var parameter = command.CreateParameter();
+                parameter.ParameterName = $"p{i}";
+                parameter.Value = row[columns[i].Name];
+                command.Parameters.Add(parameter);
+            }
+
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
+}
+```
+
+**Behaviour.**
+
+- **DDL.** From `MapClrType`, `GetJsonColumnType` and the two key declarations.
+- **Insert, update and parameters.** The shared statements, with your quoting. Override
+  `PrepareParameter` for what the driver needs.
+- **Bulk insert.** Yours, in `WriteBulkAsync`. The rows hold stored values: type handlers have already
+  converted them. `ColumnDescriptor.DeclaredType` is the column type a property or a handler named.
+- **Reads.** The shared readers.
+- **Null.** `DBNull` in the rows and parameters.
+
+**Cost and limits.** This sample omits most types, the temporal adjustments and a real bulk load.
+Type handlers work with it because the command builder derives from `RelationalCommandBuilder`. The
+checklist and the shared tests are in [Implementing a provider](providers/implementing-a-provider.md).

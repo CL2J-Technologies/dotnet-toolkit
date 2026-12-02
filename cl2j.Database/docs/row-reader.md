@@ -32,8 +32,8 @@ mapping rules; if they do, the generated reader is ignored and the run-time one 
 A property of a type the library does not map is read through the database's
 [type handler](type-handlers.md) when it has one, and cast from what the provider returns when it has
 none. The generated reader does this too, so such an entity keeps its generated reader. The exception is
-an **enum with a handler**: the generator reads an enum as an enum, so that entity uses the run-time
-reader.
+an **enum or a built-in type with a handler**: the generator has already chosen how to read those, so
+that entity uses the run-time reader.
 
 ## The run-time reader
 

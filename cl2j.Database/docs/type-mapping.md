@@ -59,7 +59,9 @@ No column type for 'X' on 'Y'. Declare one with [Column(TypeName = "...")], or r
 
 A property of a type that is not in the table above, such as `Email` or `OrderId`, can be stored through
 a [type handler](type-handlers.md): the column, its parameters and its reads are those of the handler's
-stored type.
+stored type. A handler can also be registered for a type of the table above, to
+[replace how it is stored](extending.md#replace-how-a-built-in-type-is-stored) on one database, and
+[Extending cl2j.Database](extending.md) lists the other ways to change the mapping.
 
 ## Reading tables the library did not create
 
