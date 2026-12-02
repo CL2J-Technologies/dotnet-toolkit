@@ -1,3 +1,5 @@
+using cl2j.Database.Helpers;
+
 namespace cl2j.Database.TypeHandlers
 {
     /// <summary>
@@ -17,6 +19,13 @@ namespace cl2j.Database.TypeHandlers
 
         /// <summary>The type the database sees: a built-in mapped type, or an enum.</summary>
         public abstract Type StoredType { get; }
+
+        //ToStored, for a value known only as an object. It must be an instance of ClrType.
+        internal abstract object? ToStoredValue(object value);
+
+        //FromStored, for what a server or an identifier generator hands over: converted to the stored
+        //type first, since an identity comes back in the server's own type.
+        internal abstract object? FromStoredValue(object value);
     }
 
     /// <summary>
@@ -42,5 +51,9 @@ namespace cl2j.Database.TypeHandlers
 
         /// <summary>The property value for what the column holds.</summary>
         public abstract T FromStored(TStored value);
+
+        internal sealed override object? ToStoredValue(object value) => ToStored((T)value);
+
+        internal sealed override object? FromStoredValue(object value) => FromStored(IdentityConversion.To<TStored>(value)!);
     }
 }

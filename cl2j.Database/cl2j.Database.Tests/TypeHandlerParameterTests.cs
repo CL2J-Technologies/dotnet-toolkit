@@ -1,0 +1,318 @@
+using System.Data;
+using System.Data.Common;
+using cl2j.Database.CommandBuilders;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.Domain;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace cl2j.Database.Tests
+{
+    /// <summary>
+    ///     What each public path binds for a handled column. The parameters are real
+    ///     <see cref="SqlParameter"/> objects, and each is compared with the one the same operation
+    ///     binds on a twin entity declared with the stored types: value, type, size, precision.
+    /// </summary>
+    public class TypeHandlerParameterTests
+    {
+        private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+        private static RecordingDbConnection Connect(ICommandBuilder builder, object? scalar = null)
+        {
+            var connection = new RecordingDbConnection { ParameterFactory = () => new SqlParameter(), ScalarResult = scalar };
+            DatabaseConnectionContext.Attach(connection, new DatabaseContext(builder, new DatabaseOptions(), NullLogger.Instance));
+            return connection;
+        }
+
+        private static string[] Parameters(DbCommand command)
+            => [.. command.Parameters.Cast<DbParameter>().Select(p => $"{p.ParameterName} {p.Value?.GetType().Name}:{p.Value} {p.DbType} size={p.Size} precision={p.Precision},{p.Scale}")];
+
+        //Runs the same operation on both and returns what each bound.
+        private static async Task<(string[] Handled, string[] Plain)> Both(Func<DbConnection, Task> handled, Func<DbConnection, Task> plain)
+        {
+            var builder = TypeHandlerHarness.SqlServer();
+            var first = Connect(builder);
+            var second = Connect(builder);
+
+            await handled(first);
+            await plain(second);
+
+            return (Parameters(first.Commands.Single()), Parameters(second.Commands.Single()));
+        }
+
+        private static Contact Filled() => new()
+        {
+            Id = new OrderId(3),
+            Email = new Email("a@b.c"),
+            Backup = new Email("d@e.f"),
+            Total = new Money(45.5m),
+            Discount = new Money(0.25m),
+            Priority = Priority.High,
+            Previous = Priority.Low,
+            Parent = new OrderId(2),
+        };
+
+        private static PlainContact FilledPlain() => new()
+        {
+            Id = 3,
+            Email = "a@b.c",
+            Backup = "d@e.f",
+            Total = 45.5m,
+            Discount = 0.25m,
+            Priority = "High",
+            Previous = "Low",
+            Parent = 2,
+        };
+
+        private static Contact Empty() => new() { Id = new OrderId(3), Email = null! };
+
+        //Total is a value type on both sides, Priority is not nullable on either: only what can be
+        //null is.
+        private static PlainContact EmptyPlain() => new() { Id = 3, Email = null!, Priority = "Low" };
+
+        [Fact]
+        public async Task Insert_binds_the_stored_values()
+        {
+            var (handled, plain) = await Both(c => c.Insert(Filled()), c => c.Insert(FilledPlain()));
+
+            Assert.Equal(plain, handled);
+            Assert.Contains("Email String:a@b.c String size=4000 precision=0,0", handled);
+            Assert.Contains("Total Decimal:45.5 Decimal size=0 precision=38,18", handled);
+        }
+
+        [Fact]
+        public async Task A_null_is_declared_as_a_null_of_the_stored_type()
+        {
+            var (handled, plain) = await Both(c => c.Update(Empty()), c => c.Update(EmptyPlain()));
+
+            Assert.Equal(plain, handled);
+            Assert.Contains("Email DBNull: String size=4000 precision=0,0", handled);
+            Assert.Contains("Discount DBNull: Decimal size=0 precision=38,18", handled);
+            Assert.Contains("Parent DBNull: Int32 size=0 precision=0,0", handled);
+        }
+
+        [Fact]
+        public async Task Update_binds_the_stored_values()
+        {
+            var (handled, plain) = await Both(c => c.Update(Filled()), c => c.Update(FilledPlain()));
+
+            Assert.Equal(plain, handled);
+        }
+
+        [Fact]
+        public async Task Update_of_one_column_binds_the_stored_value_and_key()
+        {
+            var (handled, plain) = await Both(
+                c => c.UpdateColumn(Filled(), "Email", new Email("new@b.c")),
+                c => c.UpdateColumn(FilledPlain(), "Email", "new@b.c"));
+
+            Assert.Equal(plain, handled);
+
+            var (emptied, emptiedPlain) = await Both(
+                c => c.UpdateColumn(Filled(), "Discount", (Money?)null),
+                c => c.UpdateColumn(FilledPlain(), "Discount", (decimal?)null));
+
+            Assert.Equal(emptiedPlain, emptied);
+        }
+
+        [Fact]
+        public async Task Delete_binds_the_stored_key()
+        {
+            var (handled, plain) = await Both(c => c.Delete(Filled()), c => c.Delete(FilledPlain()));
+
+            Assert.Equal(plain, handled);
+            Assert.Equal(["Id Int32:3 Int32 size=0 precision=0,0"], handled);
+        }
+
+        [Fact]
+        public async Task Query_by_an_anonymous_object_binds_the_stored_values()
+        {
+            var (handled, plain) = await Both(
+                c => c.Query<Contact>(new { Email = new Email("a@b.c"), Total = new Money(2m), Priority = Priority.Normal }),
+                c => c.Query<PlainContact>(new { Email = "a@b.c", Total = 2m, Priority = "Normal" }));
+
+            Assert.Equal(plain, handled);
+
+            var (single, singlePlain) = await Both(
+                c => c.QuerySingle<Contact>((object)new { Parent = new OrderId(2) }),
+                c => c.QuerySingle<PlainContact>((object)new { Parent = 2 }));
+
+            Assert.Equal(singlePlain, single);
+        }
+
+        [Fact]
+        public async Task QueryStream_and_Execute_bind_the_stored_values()
+        {
+            static async Task Drain<T>(IAsyncEnumerable<T> rows)
+            {
+                await foreach (var row in rows)
+                    Assert.NotNull(row);
+            }
+
+            var (streamed, streamedPlain) = await Both(
+                c => Drain(c.QueryStream<Contact>(new { Email = new Email("a@b.c") })),
+                c => Drain(c.QueryStream<PlainContact>(new { Email = "a@b.c" })));
+
+            Assert.Equal(streamedPlain, streamed);
+
+            var (executed, executedPlain) = await Both(
+                c => c.Execute("SELECT 1", new { Email = new Email("a@b.c") }),
+                c => c.Execute("SELECT 1", new { Email = "a@b.c" }));
+
+            Assert.Equal(executedPlain, executed);
+        }
+
+        [Fact]
+        public async Task A_key_can_be_given_as_the_domain_value_or_as_the_stored_one()
+        {
+            var expected = new[] { "Id String:d1 AnsiString size=8000 precision=0,0" };
+
+            var (domain, plain) = await Both(
+                c => c.QueryKey<DocumentKeyed>(new DocumentId("d1")),
+                c => c.QueryKey<PlainDocumentKeyed>("d1"));
+            var (raw, _) = await Both(c => c.QueryKey<DocumentKeyed>("d1"), c => c.QueryKey<PlainDocumentKeyed>("d1"));
+            var (deleted, _) = await Both(c => c.DeleteKey<DocumentKeyed>(new DocumentId("d1")), c => c.DeleteKey<PlainDocumentKeyed>("d1"));
+
+            Assert.Equal(expected, plain);
+            Assert.Equal(expected, domain);
+            Assert.Equal(expected, raw);
+            Assert.Equal(expected, deleted);
+        }
+
+        [Fact]
+        public async Task Several_keys_can_mix_domain_and_stored_values()
+        {
+            var (handled, plain) = await Both(
+                c => c.QueryKeys<DocumentKeyed>([new DocumentId("a"), "b"]),
+                c => c.QueryKeys<PlainDocumentKeyed>(["a", "b"]));
+
+            Assert.Equal(plain, handled);
+            Assert.Equal(
+                ["key0 String:a AnsiString size=8000 precision=0,0", "key1 String:b AnsiString size=8000 precision=0,0"],
+                handled);
+        }
+
+        [Theory]
+        [InlineData(5)]
+        [InlineData(5UL)]
+        public async Task Insert_writes_the_identity_back_as_the_domain_value(object identity)
+        {
+            var connection = Connect(TypeHandlerHarness.SqlServer(), identity);
+            var contact = Filled();
+
+            var result = await connection.Insert(contact, Token);
+
+            Assert.Equal(new OrderId(5), contact.Id);
+            Assert.Equal(identity, result);
+        }
+
+        [Fact]
+        public async Task Insert_returns_the_identity_as_the_domain_type_asked_for()
+        {
+            var builder = TypeHandlerHarness.SqlServer();
+
+            Assert.Equal(new OrderId(7), await Connect(builder, 7UL).Insert<Contact, OrderId>(Filled()));
+            Assert.Equal(new OrderId(7), await Connect(builder, 7).Insert<Contact, OrderId?>(Filled()));
+            Assert.Null(await Connect(builder, DBNull.Value).Insert<Contact, OrderId?>(Filled()));
+            Assert.Equal(7, await Connect(builder, 7).Insert<Contact, int>(Filled()));
+        }
+
+        [Fact]
+        public async Task A_generated_key_is_converted_for_a_string_stored_id()
+        {
+            var builder = TypeHandlerHarness.SqlServer(TypeHandlerHarness.AddDomainHandlers, new FixedIdentifierGenerator("g1"));
+            var connection = Connect(builder);
+            var document = new GeneratedDocument();
+
+            await connection.Insert(document, Token);
+
+            Assert.Equal(new DocumentId("g1"), document.Id);
+            Assert.Equal(["Id String:g1 AnsiString size=8000 precision=0,0"], Parameters(connection.Commands.Single()));
+        }
+
+        [Fact]
+        public async Task A_generated_key_does_not_fit_an_id_stored_as_another_type()
+        {
+            var builder = TypeHandlerHarness.SqlServer(TypeHandlerHarness.AddDomainHandlers, new FixedIdentifierGenerator("g1"));
+
+            await Assert.ThrowsAsync<ArgumentException>(() => Connect(builder).Insert(new GeneratedCustomer(), Token));
+        }
+
+        [Fact]
+        public async Task A_handler_returning_null_writes_a_database_null()
+        {
+            var builder = TypeHandlerHarness.SqlServer(b => b.AddTypeHandler<Email, string>(_ => null!, a => new Email(a)));
+            var connection = Connect(builder);
+
+            await connection.Execute("SELECT 1", new { Email = new Email("dropped") });
+
+            Assert.Equal(["Email DBNull: String size=4000 precision=0,0"], Parameters(connection.Commands.Single()));
+        }
+
+        [Fact]
+        public async Task What_a_handler_throws_reaches_the_caller_as_it_is()
+        {
+            var failure = new InvalidTimeZoneException("handler");
+            var builder = TypeHandlerHarness.SqlServer(b => b.AddTypeHandler<Email, string>(_ => throw failure, a => new Email(a)));
+
+            var thrown = await Assert.ThrowsAsync<InvalidTimeZoneException>(() => Connect(builder).Execute("SELECT 1", new { Email = new Email("x") }));
+
+            Assert.Same(failure, thrown);
+        }
+
+        [Table("Contacts")]
+        private sealed class PlainContact
+        {
+            [Column(Key = KeyType.Key)]
+            public int Id { get; set; }
+
+            [Column(Length = 100)]
+            public string Email { get; set; } = null!;
+
+            public string? Backup { get; set; }
+
+            [Column(Length = 18, Decimals = 2)]
+            public decimal Total { get; set; }
+
+            [Column(Length = 18, Decimals = 2)]
+            public decimal? Discount { get; set; }
+
+            [Column(Length = 10)]
+            public string Priority { get; set; } = null!;
+
+            [Column(Length = 10)]
+            public string? Previous { get; set; }
+
+            public int? Parent { get; set; }
+        }
+
+        [Table("DocumentKeyed")]
+        private sealed class PlainDocumentKeyed
+        {
+            [Column(Key = KeyType.Key, Length = 40)]
+            public string Id { get; set; } = null!;
+
+            [Column(Length = 40)]
+            public string? Title { get; set; }
+        }
+
+        private sealed class FixedIdentifierGenerator(string key) : IIdentifierGenerator
+        {
+            public string GenerateKey(Descriptors.ColumnDescriptor columnDescriptor) => key;
+        }
+
+        private sealed class GeneratedDocument
+        {
+            [Column(Key = KeyType.AutoGeneratedKey, Length = 40)]
+            public DocumentId Id { get; set; }
+        }
+
+        private sealed class GeneratedCustomer
+        {
+            [Column(Key = KeyType.AutoGeneratedKey)]
+            public CustomerId Id { get; set; }
+        }
+    }
+}

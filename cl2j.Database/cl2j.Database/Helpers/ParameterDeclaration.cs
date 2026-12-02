@@ -65,7 +65,8 @@ namespace cl2j.Database.Helpers
             var isEnum = value is Enum;
             parameter.Value = isEnum ? Convert.ToInt32(value, CultureInfo.InvariantCulture) : value ?? DBNull.Value;
 
-            var declaredType = column is null ? null : Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
+            //The stored type: a handled property is declared as what its handler turns it into.
+            var declaredType = column is null ? null : Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
 
             var type = dbType ?? (isEnum ? (DbType?)DbType.Int32 : null) ?? ParameterTyping.DbTypeFor(column, value) ?? (value is null ? NullType(command, column, declaredType) : null);
             if (type is not null)

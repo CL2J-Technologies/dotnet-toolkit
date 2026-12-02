@@ -19,6 +19,12 @@ namespace cl2j.Database.Tests
         /// <summary>What a scalar command returns.</summary>
         public object? ScalarResult { get; set; }
 
+        /// <summary>
+        ///     Makes the parameters of the commands, for a test that needs a provider's own inference
+        ///     of type and precision. Without one they are <see cref="RecordingDbParameter"/>.
+        /// </summary>
+        public Func<DbParameter>? ParameterFactory { get; set; }
+
         /// <summary>The commands created from this connection, in order.</summary>
         public List<RecordingDbCommand> Commands { get; } = [];
 
@@ -86,7 +92,7 @@ namespace cl2j.Database.Tests
         public override object? ExecuteScalar() => connection.ScalarResult;
         public override void Prepare() { }
 
-        protected override DbParameter CreateDbParameter() => new RecordingDbParameter();
+        protected override DbParameter CreateDbParameter() => connection.ParameterFactory?.Invoke() ?? new RecordingDbParameter();
 
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
             => new DataTableReader(connection.ReaderShape);
