@@ -93,6 +93,7 @@ Every page lists what the repository's tests prove and says plainly what the lib
 | Insert, update (whole row or one column), delete | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
 | `SqlBulkCopy` from a list | [Bulk insert](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/bulk-insert.md) |
 | Properties stored as JSON | [JSON columns](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/json-columns.md) |
+| Properties of your own types (`Email`, `Money`, `OrderId`) through type handlers | [Type handlers](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md) |
 | Commit and rollback across several writes | [Transactions](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/transactions.md) |
 | Create, drop and check tables, foreign keys, defaults | [Schema](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/schema.md) |
 | 18 tested types, what each keeps and loses | [Type mapping](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-mapping.md) |
@@ -145,7 +146,7 @@ What the registration does:
   ```
 
 - Takes the identifier generator as an optional parameter: `AddSqlServerDatabase(o => ..., new PrefixedV7Generator())` (see [Replacing the identifier generator](#replacing-the-identifier-generator)).
-- Returns an `IDatabaseBuilder` (`Services` and `Name`), the hook for per-database extensions such as custom type handlers.
+- Returns an `IDatabaseBuilder` (`Services` and `Name`), the hook for per-database extensions: [type handlers](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md) are registered on it, with `.AddTypeHandler<Email, string>(e => e.Address, s => new Email(s))`.
 
 ## Which options and logger apply
 
@@ -256,7 +257,7 @@ A short prefix makes an identifier in a log attributable to its table. With no p
 
 ## Type mapping (SQL Server)
 
-`bool` -> `bit`, `byte` -> `tinyint`, `short` -> `smallint`, `int` -> `int`, `long` -> `bigint`, `float` -> `real`, `double` -> `float`, `decimal` -> `decimal(Length,Decimals)` (**`Length` is required**), `Guid` -> `uniqueidentifier`, `string` -> `varchar(Length)` or `varchar(max)`, `byte[]` -> `varbinary`, `DateTime` -> `datetime2`, `DateTimeOffset` -> `datetimeoffset`, `DateOnly` -> `date`, `TimeOnly`/`TimeSpan` -> `time`, `char` -> `char(1)`, enums -> `int` (not null), `Json = true` -> `nvarchar(max)` (`nvarchar(Length)`). Nullable value types are unwrapped. Any other type throws `No column type for '...'. Declare one with [Column(TypeName = "...")].`
+`bool` -> `bit`, `byte` -> `tinyint`, `short` -> `smallint`, `int` -> `int`, `long` -> `bigint`, `float` -> `real`, `double` -> `float`, `decimal` -> `decimal(Length,Decimals)` (**`Length` is required**), `Guid` -> `uniqueidentifier`, `string` -> `varchar(Length)` or `varchar(max)`, `byte[]` -> `varbinary`, `DateTime` -> `datetime2`, `DateTimeOffset` -> `datetimeoffset`, `DateOnly` -> `date`, `TimeOnly`/`TimeSpan` -> `time`, `char` -> `char(1)`, enums -> `int` (not null), `Json = true` -> `nvarchar(max)` (`nvarchar(Length)`). Nullable value types are unwrapped. Any other type needs `[Column(TypeName = "...")]` or a [type handler](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md); without either, `CreateTable` throws `No column type for '...'`.
 
 Three things to know:
 

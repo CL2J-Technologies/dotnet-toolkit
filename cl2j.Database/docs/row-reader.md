@@ -1,7 +1,8 @@
 # How rows are read
 
 Every query turns rows into objects with a **row reader**, one per entity type, cached for the life of
-the process. Since 6.7.0 that reader is written **at build time** by a C# source generator that ships
+the process (an entity with [type handlers](type-handlers.md) gets one per database, since each database
+has its own handlers). Since 6.7.0 that reader is written **at build time** by a C# source generator that ships
 inside the `cl2j.Database` package. Nothing is compiled at run time, and the application deploys no
 compiler.
 
@@ -27,6 +28,12 @@ Before it uses a generated reader, `cl2j.Database` compares the mapping the gene
 column name, and whether the column is a key, required or JSON) with the one it reads from the type at
 run time. They can only differ if the entity assembly was built against another version of the
 mapping rules; if they do, the generated reader is ignored and the run-time one below is used.
+
+A property of a type the library does not map is read through the database's
+[type handler](type-handlers.md) when it has one, and cast from what the provider returns when it has
+none. The generated reader does this too, so such an entity keeps its generated reader. The exception is
+an **enum with a handler**: the generator reads an enum as an enum, so that entity uses the run-time
+reader.
 
 ## The run-time reader
 

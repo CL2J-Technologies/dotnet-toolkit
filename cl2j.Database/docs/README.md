@@ -11,6 +11,7 @@ An attribute-driven micro-ORM for .NET, on SQL Server, MySQL and PostgreSQL. Sta
 | [Insert, update and delete](insert-update-delete.md) | Writes, `UpdateColumn`, what `Update` sends. |
 | [Bulk insert](bulk-insert.md) | `SqlBulkCopy`, key handling, timeout, numbers. |
 | [JSON columns](json-columns.md) | `Json = true` and its pitfalls. |
+| [Type handlers](type-handlers.md) | Properties of your own types (`Email`, `Money`, `OrderId`), converted to and from a mapped stored type. |
 | [Transactions](transactions.md) | `DbTransaction` on a connection. |
 | [Schema](schema.md) | `CreateTable`, `DropTable`, foreign keys, defaults. |
 | [Type mapping](type-mapping.md) | The 18 tested types and what each keeps or loses. |
