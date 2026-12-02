@@ -112,6 +112,32 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
+        public async Task The_statements_of_a_connection_without_a_context_are_traced_to_the_static_logger()
+        {
+            var staticLogger = new RecordingLogger();
+            var previousLogger = StaticLogger;
+            var previousOptions = StaticOptions;
+            try
+            {
+                StaticLogger = staticLogger;
+                StaticOptions = new DatabaseOptions { TraceLevel = LogLevel.Critical };
+                CommandBuilderFactory.Register(new TestProviderCommandBuilder());
+                await using var connection = new RecordingDbConnection();
+
+                await connection.CreateTable<Customer>();
+
+                var entry = Assert.Single(staticLogger.Entries);
+                Assert.Equal(LogLevel.Critical, entry.Level);
+                Assert.Contains("CREATE TABLE", entry.Message, StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                StaticLogger = previousLogger;
+                StaticOptions = previousOptions;
+            }
+        }
+
+        [Fact]
         public async Task Two_databases_side_by_side_each_keep_their_own_configuration()
         {
             var firstLogger = new RecordingLogger();
