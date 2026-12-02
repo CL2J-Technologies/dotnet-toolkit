@@ -157,6 +157,124 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
+        public async Task An_empty_result_is_traced_too()
+        {
+            var logger = new RecordingLogger();
+            var database = CustomersDatabase(logger, count: 0);
+            await using var connection = await database.CreateConnection();
+
+            Assert.Empty(await Drain(connection.QueryStream<Customer>("SELECT 1")));
+
+            Assert.Contains("0 rows streamed", Assert.Single(logger.Entries).Message, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        ///     What a class written against the interface before streaming existed looks like: it
+        ///     implements the members it knew and nothing named <c>QueryStream</c>, so every
+        ///     <c>QueryStream</c> call lands on the interface's default.
+        /// </summary>
+        private sealed class LegacyDatabase(params Customer[] rows) : IDatabase
+        {
+            public List<string> Calls { get; } = [];
+
+            public Task<List<T>> Query<T>() => Record<T>("Query()");
+            public Task<List<T>> Query<T>(string sql, object? param = null) => Record<T>($"Query({sql})");
+            public Task<List<T>> Query<T>(object? param) => Record<T>("Query(param)");
+
+            private Task<List<T>> Record<T>(string call)
+            {
+                Calls.Add(call);
+                return Task.FromResult(rows.Cast<T>().ToList());
+            }
+
+            public Task<DbConnection> CreateConnection() => throw new NotSupportedException();
+            public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
+            public Task<string> NewKey<T>() => throw new NotSupportedException();
+            public Task<T> Insert<T>(T t) where T : class => throw new NotSupportedException();
+            public Task<T> Update<T>(T t) where T : class => throw new NotSupportedException();
+            public Task Update<T, TValue>(T t, string columnName, TValue value) where T : class => throw new NotSupportedException();
+            public Task DeleteKey<T>(object key) where T : class => throw new NotSupportedException();
+            public Task<string> BuildSelectStatement<T>(string? sqlStatement = null) => throw new NotSupportedException();
+            public Task<T?> QuerySingle<T>(string sql, object? param = null) => throw new NotSupportedException();
+            public Task<T?> QuerySingle<T>(object param) => throw new NotSupportedException();
+            public Task<List<T>> QueryKeys<T>(IEnumerable<string> keys) => throw new NotSupportedException();
+            public Task<bool> Exists<T>(object param) => throw new NotSupportedException();
+        }
+
+        [Fact]
+        public async Task An_implementation_without_QueryStream_gets_the_default_that_returns_the_rows_of_each_matching_query()
+        {
+            var legacy = new LegacyDatabase(new Customer { Id = "a" }, new Customer { Id = "b" });
+            IDatabase database = legacy;
+            var token = TestContext.Current.CancellationToken;
+
+            var all = await Drain(database.QueryStream<Customer>(token));
+            var bySql = await Drain(database.QueryStream<Customer>("SELECT 1", new { Id = "a" }, token));
+            var byExample = await Drain(database.QueryStream<Customer>(new { Id = "a" }, token));
+
+            Assert.Equal(["a", "b"], all.Select(c => c.Id));
+            Assert.Equal(2, bySql.Count);
+            Assert.Equal(2, byExample.Count);
+            Assert.Equal(["Query()", "Query(SELECT 1)", "Query(param)"], legacy.Calls);
+        }
+
+        [Fact]
+        public async Task The_default_does_not_run_the_query_until_the_first_row_is_requested()
+        {
+            var legacy = new LegacyDatabase(new Customer { Id = "a" });
+            IDatabase database = legacy;
+
+            var stream = database.QueryStream<Customer>(TestContext.Current.CancellationToken);
+
+            Assert.Empty(legacy.Calls);
+            Assert.Single(await Drain(stream));
+            Assert.Single(legacy.Calls);
+        }
+
+        [Fact]
+        public async Task The_default_checks_the_token_before_the_query_and_between_rows()
+        {
+            var legacy = new LegacyDatabase(new Customer { Id = "a" }, new Customer { Id = "b" }, new Customer { Id = "c" });
+            IDatabase database = legacy;
+
+            using var cancelled = new CancellationTokenSource();
+            await cancelled.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Drain(database.QueryStream<Customer>(cancelled.Token)));
+            Assert.Empty(legacy.Calls);
+
+            using var midway = new CancellationTokenSource();
+            var seen = new List<string>();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            {
+                await foreach (var customer in database.QueryStream<Customer>(midway.Token))
+                {
+                    seen.Add(customer.Id);
+                    await midway.CancelAsync();
+                }
+            });
+            Assert.Equal(["a"], seen);
+        }
+
+        [Fact]
+        public async Task The_default_takes_the_token_given_to_WithCancellation()
+        {
+            IDatabase database = new LegacyDatabase(new Customer { Id = "a" }, new Customer { Id = "b" });
+            using var cts = new CancellationTokenSource();
+            var seen = 0;
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            {
+                await foreach (var _ in database.QueryStream<Customer>(TestContext.Current.CancellationToken).WithCancellation(cts.Token))
+                {
+                    ++seen;
+                    await cts.CancelAsync();
+                }
+            });
+
+            Assert.Equal(1, seen);
+        }
+
+        [Fact]
         public async Task A_missing_column_fails_on_the_first_request()
         {
             var database = new StubDatabase(new DatabaseOptions(), new RecordingLogger(), "Id");

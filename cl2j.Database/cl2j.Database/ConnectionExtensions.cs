@@ -433,12 +433,17 @@ namespace cl2j.Database
             if (param is not null)
                 cmd.CreateObjectParameters(param, commandBuilder);
 
-            //Default access, not SequentialAccess: a row reader looks columns up by name and reads
-            //them in the order of the type, which a sequential reader would reject.
+            //Default access, not SequentialAccess: a row reader resolves each column's ordinal by name,
+            //reads the columns in the order of the type (not of the result set), and checks IsDBNull
+            //before reading a value, so a column is touched twice. A sequential reader allows none of
+            //that: it only moves forward through the columns, once each.
             await using var reader = await cmd.ExecuteReaderAsync(ReadBehavior, cancellationToken);
 
             if (!reader.HasRows)
+            {
+                Trace(connection, $"{sql} --> 0 rows streamed");
                 yield break;
+            }
 
             var rowReader = DbReaderExtensions.GetRowReader<T>(tableDescriptor);
             var ordinals = rowReader.GetOrdinals(reader);

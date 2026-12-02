@@ -89,7 +89,10 @@ every way it can end: the last row, a `break` or `return` out of the loop, an ex
 abandoned keeps its connection, and the pool eventually runs dry.
 
 - **`IDatabase.QueryStream`** opens a connection when the enumeration starts and disposes it when it ends. Do not
-  keep the stream around between requests.
+  keep the stream around between requests. The three `QueryStream` members have default implementations on the
+  interface so that a class that implemented `IDatabase` before streaming existed keeps compiling; the default
+  does not stream, it buffers the result of the matching `Query` overload and yields it. `BaseDatabase`, and so
+  every provider database, streams for real.
 - **`DbConnection.QueryStream`** uses the connection you give it, opens it if it was closed (like every
   `DbConnection` extension) and never closes it. While the loop runs, a reader is open on it: the
   connection cannot run another command from inside the loop (unless the provider supports multiple active
