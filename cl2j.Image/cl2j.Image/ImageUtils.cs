@@ -233,12 +233,9 @@ namespace cl2j.Image
             if (croppedWidth == bmp.Width && croppedHeight == bmp.Height)
                 return bmp;
 
-            //An entirely white image gives crossed bounds: the System.Drawing version then threw a
-            //BadRequestException from Graphics.DrawImage. We keep the same signal, but throw up
-            //front rather than waiting for the library.
-            if (croppedWidth <= 0 || croppedHeight <= 0 || leftmost + croppedWidth > w || topmost + croppedHeight > h)
-                throw new BadRequestException($"Values are topmost={topmost} btm={bottommost} left={leftmost} right={rightmost} croppedWidth={croppedWidth} croppedHeight={croppedHeight}");
-
+            //The rectangle always lies inside the image: with at least one pixel that is not white,
+            //each bound stops at or before it; with none, both sizes came out zero and were reset
+            //to the whole image above.
             return Extract(bmp, leftmost, topmost, croppedWidth, croppedHeight);
         }
 
@@ -476,6 +473,9 @@ namespace cl2j.Image
             }
             catch (Exception)
             {
+                //No test reaches this: the header read reports bad bytes through return values.
+                //It stays because the bytes are untrusted and the read crosses into native code,
+                //and an exception from there must not change what this method promises: `null`.
                 return null;
             }
         }

@@ -31,6 +31,10 @@ namespace cl2j.FileStorage.Provider.Disk
 
         public string Name { get; set; } = null!;
 
+        //Tests replace it to make a replacement or a cleanup fail, which a real file system only
+        //does when another process holds the file.
+        internal DiskFileOperations FileOperations { get; init; } = new();
+
         public async Task<bool> ExistsAsync(string name)
         {
             var exists = File.Exists(GetName(name));
@@ -172,8 +176,8 @@ namespace cl2j.FileStorage.Provider.Disk
         //Attempts and the wait between them. Five tries spaced 50, 100, 150 and 200 ms cover half
         //a second — well beyond how long an antivirus holds a file open, and short enough not to
         //freeze a loop that writes often.
-        private const int TentativesDeRemplacement = 5;
-        private const int AttenteEntreTentativesMs = 50;
+        private const int ReplaceAttempts = 5;
+        private const int ReplaceRetryDelayMs = 50;
 
         /// <summary>
         /// Replaces the target with the temporary, in one gesture.
@@ -198,39 +202,39 @@ namespace cl2j.FileStorage.Provider.Disk
         /// conditions, and what blocks Replace does not necessarily block Move. If both fail, the
         /// exception propagates — losing the write silently would be worse.
         /// </summary>
-        private static void ReplaceAtomically(string temporaryFileName, string fileName)
+        private void ReplaceAtomically(string temporaryFileName, string fileName)
         {
-            for (var tentative = 1; ; ++tentative)
+            for (var attempt = 1; ; ++attempt)
             {
                 try
                 {
-                    File.Replace(temporaryFileName, fileName, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                    FileOperations.Replace(temporaryFileName, fileName);
                     return;
                 }
                 catch (FileNotFoundException)
                 {
                     //Replace requires an existing target, Move does not. This is the first write.
-                    File.Move(temporaryFileName, fileName, overwrite: true);
+                    FileOperations.Move(temporaryFileName, fileName);
                     return;
                 }
-                catch (IOException) when (tentative < TentativesDeRemplacement)
+                catch (IOException) when (attempt < ReplaceAttempts)
                 {
-                    Thread.Sleep(AttenteEntreTentativesMs * tentative);
+                    FileOperations.Wait(ReplaceRetryDelayMs * attempt);
                 }
                 catch (IOException)
                 {
-                    File.Move(temporaryFileName, fileName, overwrite: true);
+                    FileOperations.Move(temporaryFileName, fileName);
                     return;
                 }
             }
         }
 
-        private static void TryDelete(string fileName)
+        private void TryDelete(string fileName)
         {
             try
             {
                 if (File.Exists(fileName))
-                    File.Delete(fileName);
+                    FileOperations.Delete(fileName);
             }
             catch
             {

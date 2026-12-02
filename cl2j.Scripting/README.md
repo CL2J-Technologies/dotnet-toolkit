@@ -113,6 +113,14 @@ The `Create` methods of `ScriptOptions` call `AddDefault()` so you don't have to
 
 `AddDefault()` also writes one summary line to the console.
 
+An assembly that cannot be added is left out without throwing, and reported to `AssemblyLoadFailed`. By default it writes to the console; set your own action to send it to your logger, or `null` to ignore it. The `Create` methods add the defaults before you can set it, so add them yourself:
+
+```cs
+var options = ScriptOptions.Create<int>("return 1;", addDefault: false);
+options.AssemblyLoadFailed = (message, exception) => logger.LogWarning(exception, "{Message}", message);
+options.AddDefault();
+```
+
 ### Change the default namespace and assemblies
 
 Pass `addDefault: false` to `ScriptOptions.Create...` to start from nothing, then add what the code needs:

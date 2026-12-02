@@ -32,6 +32,17 @@ namespace cl2j.Scripting
 
         public bool CompileWithDebug { get; set; }
 
+        /// <summary>
+        /// Called when an assembly, or the assemblies it references, could not be added, with a
+        /// message naming it and the exception. The failure is not thrown: the compilation goes on
+        /// without that reference. By default the message is written to the console; set another
+        /// action to route it elsewhere, or <c>null</c> to ignore it. The action should not throw.
+        ///
+        /// The <c>Create</c> methods add the defaults before you can set this: pass
+        /// <c>addDefault: false</c>, set it, then call <see cref="AddDefault"/>.
+        /// </summary>
+        public Action<string, Exception>? AssemblyLoadFailed { get; set; } = WriteToConsole;
+
         public void AddDefault()
         {
             AddNamespaces(
@@ -81,7 +92,7 @@ namespace cl2j.Scripting
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[EXCEPTION] ScriptOptions.AddAssemblies: Failed to load assembly {assembly.FullName}: {ex.Message}");
+                AssemblyLoadFailed?.Invoke($"Failed to load assembly {assembly.FullName}", ex);
                 return false;
             }
         }
@@ -157,7 +168,12 @@ namespace cl2j.Scripting
             }
         }
 
-        private bool AddAssemblies(IEnumerable<Assembly> assemblies, bool recursive = false)
+        private static void WriteToConsole(string message, Exception exception) =>
+            Console.WriteLine($"[EXCEPTION] ScriptOptions.AddAssemblies: {message}: {exception.Message}");
+
+        // Internal so the tests can hand it an assembly that fails: AddDefault only ever passes the
+        // assemblies of the running process.
+        internal bool AddAssemblies(IEnumerable<Assembly> assemblies, bool recursive = false)
         {
             bool res = true;
             foreach (var assembly in assemblies)
@@ -179,13 +195,13 @@ namespace cl2j.Scripting
                         }
                         catch (Exception ex)
                         {
-                            Console.WriteLine($"[EXCEPTION] ScriptOptions.AddAssemblies: Failed to load referenced assemblies for {assembly.FullName}: {ex.Message}");
+                            AssemblyLoadFailed?.Invoke($"Failed to load referenced assemblies for {assembly.FullName}", ex);
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[EXCEPTION] ScriptOptions.AddAssemblies: Failed to load assembly {assembly.FullName}: {ex.Message}");
+                    AssemblyLoadFailed?.Invoke($"Failed to load assembly {assembly.FullName}", ex);
                 }
             }
             return res;

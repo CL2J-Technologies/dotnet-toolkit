@@ -12,6 +12,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="cl2j.FileStorage.Disk.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\cl2j.Tooling\cl2j.Tooling\cl2j.Tooling.csproj" />
   </ItemGroup>
 </Project>

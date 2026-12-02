@@ -11,6 +11,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="cl2j.Scripting.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\cl2j.Tooling\cl2j.Tooling\cl2j.Tooling.csproj" />
   </ItemGroup>
 </Project>
