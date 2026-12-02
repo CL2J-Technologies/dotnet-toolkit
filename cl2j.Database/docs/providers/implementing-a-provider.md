@@ -164,7 +164,7 @@ The provider-neutral tests live in `cl2j.Database.IntegrationTests.Shared` as ab
     `#pragma warning disable CS0618`).
 - [ ] One `[Collection(...)] public class XxxTests(<Name>Fixture fixture) : XxxTestsBase(fixture)`
   for each base: `BulkAndBatch`, `ConnectionGap`, `DatabaseFacade`, `DependencyInjection`, `Existence`, `GeneratedKey`,
-  `KeyAndJsonFix`, `KnownDefect`, `NullableColumn`, `Reader`, `RoundTrip`, `StringKeyInsert`,
+  `KeyAndJsonFix`, `KnownDefect`, `NullableColumn`, `Reader`, `ReaderParity`, `RoundTrip`, `StringKeyInsert`,
   `Transaction`, `TypeEdgeValue`, `TypeKeyAndForeignTable`, `TypeMatrix`, `WideValue`.
 - [ ] Override the hooks whose default — always SQL Server's value — does not hold:
 
@@ -201,10 +201,11 @@ The provider-neutral tests live in `cl2j.Database.IntegrationTests.Shared` as ab
 - [ ] Not yet proven off SQL Server; expect to adjust: denormal `float`/`double` values, all three
   `DateTimeKind`s on `DateTime`, `decimal(38,28)`, and the supplied-Guid-key test.
 
-## 4. The generated reader
+## 4. The reader
 
-The reader is compiled once per entity type and cached by type only, so the code it emits must
-work for every driver. It already accepts what the known drivers hand back for a property type:
+The row reader is generated at build time for the consumer's entities, or built at run time for a
+type the generator does not see (see [How rows are read](../row-reader.md)). Either way it is cached
+per entity type only, so it must work for every driver. It already accepts what the known drivers hand back for a property type:
 
 | Property | Accepted from the driver |
 |---|---|
@@ -216,8 +217,11 @@ work for every driver. It already accepts what the known drivers hand back for a
 | enum | the integer |
 | `float` | `float`, or any other number converted (MySQL keeps a float in a `double` column) |
 
-If a new driver hands back yet another shape, extend `DbReaderExtensions.ConversionOf`, keeping the
-emitted code provider-neutral; never branch on the provider there.
+If a new driver hands back yet another shape, extend `DbReaderValues` (the conversions both readers
+call) and the two places that choose a conversion by property type: `EntityAnalyzer.Conversion` in
+`cl2j.Database.Generators` and `RuntimeRowReader.Conversions` in `cl2j.Database`. Keep it
+provider-neutral; never branch on the provider there. `RowReaderParityTests` and the shared
+`ReaderParityTestsBase` fail if the two readers disagree.
 
 ## 5. Running the tests
 

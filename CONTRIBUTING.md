@@ -115,8 +115,7 @@ ignored.
 
 **Coverage says which lines ran, not whether the assertions are any good.** A package
 also scores for code that another suite merely runs: the `cl2j.Database` tests execute
-`cl2j.Scripting` to compile their readers, which counts those lines whether or not anything asserts
-how the scripting behaves. A floor stops ground being lost; it does not find defects. Those come from tests that
+`cl2j.Tooling` helpers, which counts those lines whether or not anything asserts how they behave. A floor stops ground being lost; it does not find defects. Those come from tests that
 assert something new, and a high number is not a reason to skip writing one.
 
 ## Versioning
@@ -141,15 +140,16 @@ packages inside it still cannot drift from each other.
 
 ### The dependency rule
 
-`cl2j.Database` references `cl2j.Tooling` and `cl2j.Scripting`, and `dotnet pack` pins them at the
-version they carry when the Database packages are packed. **A change to `cl2j.Tooling` or
-`cl2j.Scripting` therefore also bumps the Database family version, by at least a patch.** Without
-that, the Database packages keep resolving the old dependency — the stale floor described below.
+`cl2j.Database` references `cl2j.Tooling`, and `dotnet pack` pins it at the version it carries when
+the Database packages are packed. **A change to `cl2j.Tooling` therefore also bumps the Database
+family version, by at least a patch.** Without that, the Database packages keep resolving the old
+dependency — the stale floor described below. (`cl2j.Scripting` was the second such dependency
+until 6.7.0, when the row readers stopped compiling at run time.)
 
 `ci.yml` enforces this on pull requests into `main`
-(`.github/scripts/check-database-version.sh`): if a file under `cl2j.Tooling/cl2j.Tooling` or
-`cl2j.Scripting/cl2j.Scripting` changed and the family version did not, the job fails. It does not
-run on pull requests into a release branch, where the family number is settled in the release PR.
+(`.github/scripts/check-database-version.sh`): if a file under `cl2j.Tooling/cl2j.Tooling` changed
+and the family version did not, the job fails. It does not run on pull requests into a release
+branch, where the family number is settled in the release PR.
 It only compares the family number with the base branch's; it cannot know whether the bump is the
 right size, which stays the reviewer's call.
 

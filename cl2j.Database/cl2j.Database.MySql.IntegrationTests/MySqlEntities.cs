@@ -2,8 +2,8 @@ using cl2j.Database.DataAnnotations;
 
 namespace cl2j.Database.MySql.IntegrationTests
 {
-    //Top-level public classes: the generated reader is compiled outside this assembly and cannot
-    //see a nested or non-public type. Every table name starts with "My_", which the shared suite's
+    //This project does not run the source generator, so these entities are read by the reader built
+    //at run time, on a real server. Every table name starts with "My_", which the shared suite's
     //tables never do, so the two can share the server.
 
     /// <summary>A string key, to see which keys the default collation treats as one.</summary>

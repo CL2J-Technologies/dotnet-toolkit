@@ -13,6 +13,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\cl2j.Database\cl2j.Database.SqlServer\cl2j.Database.SqlServer.csproj" />
     <ProjectReference Include="..\..\cl2j.Database\cl2j.Database\cl2j.Database.csproj" />
+    <!-- What the cl2j.Database package brings: its source generator writes the readers at build time. -->
+    <ProjectReference Include="..\..\cl2j.Database\cl2j.Database.Generators\cl2j.Database.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

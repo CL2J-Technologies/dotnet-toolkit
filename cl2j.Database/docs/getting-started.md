@@ -136,13 +136,14 @@ await database.DeleteKey<Customer>(customer.Id);
 
 ## Things to know before you build on it
 
-- **The first read of each type compiles code.** The row-to-object mapper is generated as C# and
-  compiled with Roslyn (through `cl2j.Scripting`) the first time a type is read.
-  `Microsoft.CodeAnalysis.CSharp` therefore has to be deployed with your application, and the first
-  read of each type pays a one-off compile cost. Steady state is measured in
-  [`benchmarks/README.md`](../../benchmarks/README.md). See
-  [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42).
-- **Entity types must be `public`**, with a public parameterless constructor and public setters.
+- **Nothing is compiled at run time.** The row-to-object readers are written at build time by a
+  source generator that comes with the package; a type it cannot see gets a reader built from an
+  expression tree on its first read. Up to 6.6.x the reader was compiled with Roslyn on the first
+  read and `Microsoft.CodeAnalysis.CSharp` had to be deployed
+  ([#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42)). See
+  [How rows are read](row-reader.md).
+- **Entity types need a public parameterless constructor and public setters.** They may be
+  `internal` since 6.7.0.
 - **`IDatabase` is the simple surface.** Transactions, bulk insert and schema operations are on the
   `DbConnection` extension methods, which live in the `cl2j.Database` namespace (`using cl2j.Database;`).
   See [Transactions](transactions.md), [Bulk insert](bulk-insert.md) and [Schema](schema.md).

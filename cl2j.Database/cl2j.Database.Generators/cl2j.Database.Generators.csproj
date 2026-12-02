@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The source generator that writes the row readers of cl2j.Database at build time (#83). It is not
+       a package of its own: cl2j.Database ships it in analyzers/dotnet/cs, so every project that
+       references the cl2j.Database package runs it. -->
+  <PropertyGroup>
+    <!-- A compiler loads analyzers as .NET Standard 2.0 assemblies, whatever the consumer targets. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The version is the oldest compiler the generator runs in, not a dependency to keep current: a
+         generator built against a newer Microsoft.CodeAnalysis than the consumer's compiler is not
+         loaded (CS9057). 4.14 is the compiler of the .NET 9.0.300 SDK; every .NET 10 SDK is newer. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="cl2j.Database.Generators.Tests" />
+  </ItemGroup>
+</Project>

@@ -6,9 +6,9 @@
        toolkit version in the root Directory.Build.props, which this file imports first.
 
        THE RULE. `dotnet pack` pins each ProjectReference at the referenced project's version, and
-       cl2j.Database references cl2j.Tooling and cl2j.Scripting. A change to either of those
-       therefore also bumps the number below by at least a patch. If it does not, the Database
-       packages keep resolving the old dependency, which is the stale-floor problem of #17.
+       cl2j.Database references cl2j.Tooling. A change to it therefore also bumps the number below
+       by at least a patch. If it does not, the Database packages keep resolving the old dependency,
+       which is the stale-floor problem of #17. (cl2j.Scripting was referenced too until 6.7.0, #83.)
        ci.yml checks this on pull requests into main (.github/scripts/check-database-version.sh).
 
        The line continues from the shared 6.6.x; both lines are 6.6.2 for that release. -->

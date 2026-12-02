@@ -57,11 +57,11 @@ public class Sample
 
 ## Rules for an entity
 
-- **A public class**, with a public parameterless constructor. A public nested class works; an
-  `internal` one is refused (`Type X must be public`).
+- **A class with a public parameterless constructor** (or a struct). It may be `public` or `internal`,
+  nested or not; before 6.7.0 it had to be `public` (`Type X must be public`).
 - **Properties, not fields.** Only public instance properties with a getter are columns, inherited ones
   included. A field carrying `[Column]` is not mapped.
-- **Every mapped property needs a public setter** (`init` works). The mapper builds the object with an
+- **Every mapped property needs a public setter** (`init` works). The reader builds the object with an
   object initializer, so a get-only property that is not marked `[Ignore]` makes the first read throw a
   `DatabaseException` that names the type and the property (`X.Y has no public setter ... Mark it [Ignore] ... or give
   it a setter`); before 6.6.0 it was a Roslyn compile error (`CS0200`). `Insert` still writes such a property.

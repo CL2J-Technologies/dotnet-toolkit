@@ -7,9 +7,9 @@ namespace cl2j.Database.IntegrationTests
     ///     at all: every read of every consumer goes through it.
     ///
     ///     <para>
-    ///     It is also not a simple mapper. DbReaderExtensions generates C# per type at runtime,
-    ///     compiles it with Roslyn, caches the compiled script and runs it against the reader. The
-    ///     generated code addresses columns by <b>ordinal</b>, in descriptor order.
+    ///     It is also not a simple mapper. The entities of this suite get a reader written by the
+    ///     source generator at build time; an entity the generator does not see gets one built at run
+    ///     time from the descriptor. Either is cached per type and addresses columns by name.
     ///     </para>
     /// </summary>
     public abstract class ReaderTestsBase(IDatabaseFixture fixture) : IAsyncLifetime

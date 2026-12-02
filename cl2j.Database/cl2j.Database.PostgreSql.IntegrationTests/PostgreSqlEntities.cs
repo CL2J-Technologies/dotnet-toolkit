@@ -2,7 +2,8 @@ using cl2j.Database.DataAnnotations;
 
 namespace cl2j.Database.PostgreSql.IntegrationTests
 {
-    //Top-level public classes: the generated reader compiles against them.
+    //This project does not run the source generator, so these entities are read by the reader built
+    //at run time, on a real server.
 
     public sealed class PgDocument
     {
