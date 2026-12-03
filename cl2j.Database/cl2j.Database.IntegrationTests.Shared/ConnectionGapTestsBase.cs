@@ -1,3 +1,4 @@
+using System.Data;
 using cl2j.Database.Exceptions;
 using Xunit;
 
@@ -179,6 +180,57 @@ namespace cl2j.Database.IntegrationTests
             await connection.Insert(row);
 
             await Assert.ThrowsAnyAsync<Exception>(() => connection.UpdateColumn(row, "NoSuchColumn", 1));
+        }
+
+        [Fact]
+        public async Task Every_operation_opens_a_closed_connection()
+        {
+            await using var connection = await fixture.OpenAsync();
+            var token = TestContext.Current.CancellationToken;
+            var row = new FacadeRow { Name = "a", Quantity = 1, Moment = DateTimeOffset.UtcNow };
+            var select = connection.BuildSelectStatement<FacadeRow>();
+
+            //In an order that leaves each operation what it needs.
+            (string Name, Func<Task> Run)[] operations =
+            [
+                ("DropTableIfExists", () => connection.DropTableIfExists(typeof(FacadeRow), token)),
+                ("TableExists", () => connection.TableExists(typeof(FacadeRow), token)),
+                ("CreateTableIfRequired", () => connection.CreateTableIfRequired<FacadeRow>()),
+                ("DropTable", () => connection.DropTable(typeof(FacadeRow), token)),
+                ("CreateTable", () => connection.CreateTable(typeof(FacadeRow), token)),
+                ("NewKey", () => connection.NewKey<FacadeRow>()),
+                ("Insert", () => connection.Insert(row, token)),
+                ("BulkInsert", () => connection.BulkInsert([new FacadeRow { Name = "b", Moment = DateTimeOffset.UtcNow }], token)),
+                ("Update", () => connection.Update(row, token)),
+                ("UpdateColumn", () => connection.UpdateColumn(row, "Quantity", 2, token)),
+                ("Execute", () => connection.Execute("SELECT 1", null, token)),
+                ("Query by example", () => connection.Query<FacadeRow>(new { Name = "a" }, token)),
+                ("Query by SQL", () => connection.Query<FacadeRow>(select, null, token)),
+                ("QueryStream", () => Drain(connection.QueryStream<FacadeRow>(new { Name = "a" }, token))),
+                ("QuerySingle by SQL", () => connection.QuerySingle<FacadeRow>(select, null, token)),
+                ("QuerySingle by example", () => connection.QuerySingle<FacadeRow>((object)new { row.Id }, token)),
+                ("QueryKey", () => connection.QueryKey<FacadeRow>(row.Id, token)),
+                ("QueryKeys", () => connection.QueryKeys<FacadeRow>([row.Id], token)),
+                ("Delete", () => connection.Delete(row, token)),
+                ("DeleteKey", () => connection.DeleteKey<FacadeRow>(row.Id, token)),
+            ];
+
+            foreach (var (name, run) in operations)
+            {
+                await connection.CloseAsync();
+
+                var failure = await Record.ExceptionAsync(run);
+
+                Assert.True(failure is null, $"{name}: {failure?.Message}");
+                Assert.True(connection.State == ConnectionState.Open, $"{name} left the connection {connection.State}.");
+            }
+        }
+
+        private static async Task Drain<T>(IAsyncEnumerable<T> rows)
+        {
+            await foreach (var _ in rows)
+            {
+            }
         }
 
         [Fact]

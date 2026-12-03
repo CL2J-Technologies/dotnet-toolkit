@@ -565,6 +565,8 @@ namespace cl2j.Database
 
         internal static async Task<T?> QuerySingle<T>(DbConnection connection, ViewStatements? view, object param, DbTransaction? transaction, CancellationToken cancellationToken)
         {
+            await EnsureConnectionOpen(connection, cancellationToken);
+
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
             var statement = view?.For(commandBuilder).SelectBy(param.GetType()) ?? commandBuilder.GetQueryStatement(typeof(T), param.GetType());
 
