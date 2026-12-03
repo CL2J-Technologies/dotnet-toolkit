@@ -106,10 +106,12 @@ comparable where Docker is available. Generated source under an `obj/` directory
 `[GeneratedRegex]`, for instance) is skipped: nobody wrote those lines, so no test of ours can be
 asked to cover them.
 
-Each package has a **floor** in `.github/coverage/floors.json`, about one point under what it
-measured when the floor was set. `.github/coverage/check-coverage.mjs` fails the job when a package
-falls under its floor, when a floor names a package that was not reported, and when a package has
-no floor. To see the numbers locally, run `dotnet test dotnet-toolkit.slnx -c Release
+Each package has a **floor** in `.github/coverage/floors.json`. Every package reached 100 (#107),
+so one uncovered line fails the job, which names it; a line that runs only when a race goes one way
+needs a test that decides the order. `.github/coverage/check-coverage.mjs` fails the job when a
+package falls under its floor, when a floor names a package that was not reported, and when a
+package has no floor; its own tests are in `check-coverage.test.mjs` (`node --test`). To see the
+numbers locally, run `dotnet test dotnet-toolkit.slnx -c Release
 --collect:"Code Coverage;Format=cobertura" --results-directory ./coverage`, then
 `node .github/coverage/check-coverage.mjs ./coverage --print`. Do not use
 `--collect:"XPlat Code Coverage"`: that is the coverlet collector, no test project references it,

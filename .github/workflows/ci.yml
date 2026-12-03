@@ -38,6 +38,11 @@ jobs:
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: bash .github/scripts/check-database-version.sh "origin/${{ github.base_ref }}"
 
+      # The floors are only worth what the script that reads them does: one uncovered line must fail
+      # a floor of 100, and the report must not round it away. Cheap, so it runs before the build.
+      - name: Coverage gate tests
+        run: node --test .github/coverage/check-coverage.test.mjs
+
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.x'
