@@ -53,6 +53,18 @@ namespace cl2j.Image.Tests
         }
 
         [Fact]
+        public void Identify_returns_null_when_the_header_read_throws()
+        {
+            // No input makes SKCodec throw, so the read is replaced. The bytes are those of a file
+            // the real read accepts: the null comes from the exception and from nothing else.
+            var bytes = OversizedBmp();
+
+            var header = ImageUtils.Identify(bytes, _ => throw new InvalidOperationException("from the native side"));
+
+            Assert.Null(header);
+        }
+
+        [Fact]
         public void ReadImage_returns_null_and_names_the_exception_when_the_bitmap_cannot_be_allocated()
         {
             var image = ImageUtils.ReadImage(OversizedBmp(), out var failure);

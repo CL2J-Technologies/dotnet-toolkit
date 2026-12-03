@@ -1,21 +1,21 @@
 {
-  "_comment": "Minimum line coverage per package, in percent. Each sits about one point under what the package measured when the floor was set (#30). Raise a floor when a change raises the number; never lower one to make a build pass. See Coverage in CONTRIBUTING.md.",
+  "_comment": "Minimum line coverage per package, in percent. Every package reached 100 (#107) and kept it over repeated runs (#173), so one uncovered line fails the build. Never lower a floor to make a build pass: cover the line, and if it only runs when a race goes one way, with a test that decides the order. A new package takes the number it measured. See Coverage in CONTRIBUTING.md.",
   "floors": {
-    "cl2j.Database": 99,
-    "cl2j.Database.Generators": 99,
-    "cl2j.Database.MySql": 99,
-    "cl2j.Database.PostgreSql": 99,
-    "cl2j.Database.SqlServer": 99,
-    "cl2j.DataStore": 99,
-    "cl2j.DataStore.Json": 99,
-    "cl2j.FileStorage": 98,
-    "cl2j.FileStorage.Provider.AzureBlobStorage": 99,
-    "cl2j.FileStorage.Provider.S3": 99,
-    "cl2j.Image": 98,
-    "cl2j.Logging": 99,
-    "cl2j.Scripting": 99,
-    "cl2j.Smapper": 99,
-    "cl2j.Tooling": 99,
-    "cl2j.WebTooling": 99
+    "cl2j.Database": 100,
+    "cl2j.Database.Generators": 100,
+    "cl2j.Database.MySql": 100,
+    "cl2j.Database.PostgreSql": 100,
+    "cl2j.Database.SqlServer": 100,
+    "cl2j.DataStore": 100,
+    "cl2j.DataStore.Json": 100,
+    "cl2j.FileStorage": 100,
+    "cl2j.FileStorage.Provider.AzureBlobStorage": 100,
+    "cl2j.FileStorage.Provider.S3": 100,
+    "cl2j.Image": 100,
+    "cl2j.Logging": 100,
+    "cl2j.Scripting": 100,
+    "cl2j.Smapper": 100,
+    "cl2j.Tooling": 100,
+    "cl2j.WebTooling": 100
   }
 }

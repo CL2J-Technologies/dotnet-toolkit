@@ -76,14 +76,29 @@ for (const file of files) {
 const measured = new Map(
   [...assemblies.entries()].map(([name, lines]) => {
     const valid = lines.size;
-    const covered = [...lines.values()].filter(hits => hits > 0).length;
-    return [name, { valid, covered, pct: valid === 0 ? 0 : (covered / valid) * 100 }];
+    const uncovered = [...lines]
+      .filter(([, hits]) => hits === 0)
+      .map(([key]) => key.split('|'))
+      .sort(([fileA, a], [fileB, b]) => fileA.localeCompare(fileB) || a - b)
+      .map(([file, line]) => `${file}:${line}`);
+    const covered = valid - uncovered.length;
+    return [name, { valid, covered, uncovered, pct: valid === 0 ? 0 : (covered / valid) * 100 }];
   }),
 );
 
+// Cut to one decimal, never rounded: 4999 lines of 5000 is 99.9, and must not read as the 100.0 of
+// the floor it misses. The floor itself is compared with the unrounded number.
+const percent = pct => (Math.floor(pct * 10 + 1e-9) / 10).toFixed(1);
+
+// How many lines are missing, and the first ones, so that whoever broke a floor knows where to look.
+const shortfall = ({ valid, uncovered }) => {
+  const more = uncovered.length > 10 ? `, and ${uncovered.length - 10} more` : '';
+  return `${uncovered.length} of ${valid} lines uncovered (${uncovered.slice(0, 10).join(', ')}${more})`;
+};
+
 if (flag('--print')) {
   for (const [name, m] of [...measured].sort(([a], [b]) => a.localeCompare(b)))
-    console.log(`${name}\t${m.covered}/${m.valid}\t${m.pct.toFixed(1)}`);
+    console.log(`${name}\t${m.covered}/${m.valid}\t${percent(m.pct)}`);
   process.exit(0);
 }
 
@@ -95,16 +110,16 @@ for (const name of [...new Set([...Object.keys(floors), ...measured.keys()])].so
   const m = measured.get(name);
   const floor = floors[name];
   if (floor === undefined) {
-    failures.push(`${name} is measured (${m.pct.toFixed(1)}%) but has no entry in floors.json`);
-    table.push(`| ${name} | ${m.valid} | ${m.covered} | ${m.pct.toFixed(1)}% | none | ❌ add a floor |`);
+    failures.push(`${name} is measured (${percent(m.pct)}%) but has no entry in floors.json`);
+    table.push(`| ${name} | ${m.valid} | ${m.covered} | ${percent(m.pct)}% | none | ❌ add a floor |`);
   } else if (m === undefined) {
     failures.push(`${name} has a floor of ${floor}% but no coverage was reported for it`);
     table.push(`| ${name} | 0 | 0 | n/a | ${floor}% | ❌ not reported |`);
   } else if (m.pct + 1e-9 < floor) {
-    failures.push(`${name} is at ${m.pct.toFixed(1)}%, under its floor of ${floor}%`);
-    table.push(`| ${name} | ${m.valid} | ${m.covered} | ${m.pct.toFixed(1)}% | ${floor}% | ❌ below floor |`);
+    failures.push(`${name} is at ${percent(m.pct)}%, under its floor of ${floor}%: ${shortfall(m)}`);
+    table.push(`| ${name} | ${m.valid} | ${m.covered} | ${percent(m.pct)}% | ${floor}% | ❌ below floor |`);
   } else {
-    table.push(`| ${name} | ${m.valid} | ${m.covered} | ${m.pct.toFixed(1)}% | ${floor}% | ✅ |`);
+    table.push(`| ${name} | ${m.valid} | ${m.covered} | ${percent(m.pct)}% | ${floor}% | ✅ |`);
   }
 }
 
