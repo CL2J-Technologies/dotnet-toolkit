@@ -34,6 +34,9 @@ They apply to every library of the toolkit and to every change.
 - Every `Bug` and `Backlog Item` has a parent of type `Feature`, set at creation:
   `gh issue create --title "..." --body-file body.md --type "Bug" --parent <feature number>`.
   An issue without a parent is incomplete.
+- Every issue, whatever its type, has a priority: `Urgent`, `High`, `Medium` or `Low`, set when it
+  is created. `Priority` is an issue field of the organization, which `gh issue create` cannot set:
+  use the GraphQL mutation `setIssueFieldValue`. An issue without a priority is incomplete.
 - Only a Feature can be a parent. Features and Ideas need no parent. A Bug or Backlog Item never
   has sub-issues.
 - Pick the Feature of the area touched, not the one of the current task. List them with
