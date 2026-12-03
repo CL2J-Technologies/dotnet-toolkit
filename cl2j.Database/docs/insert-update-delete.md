@@ -53,6 +53,21 @@ int id = await connection.Insert<Counter, int>(new Counter());     // identity v
 - To delete by something other than the key, use SQL: `Execute("DELETE FROM [T] WHERE ...", param)` returns
   the number of rows removed.
 
+## Another table
+
+The same operations on a table of your choosing go through a view:
+
+```cs
+var archive = database.Table<Customer>("CustomerArchive");
+await archive.Insert(customer);
+int id = await connection.Table<Counter>("CounterArchive").Insert<int>(new Counter());
+```
+
+A view has `Insert`, `Insert<TOut>`, `Update`, `UpdateColumn`, `Delete` and `DeleteKey`, with the rules
+above. Its `Update`, `Delete` and `DeleteKey` return the number of rows changed. An identity is written
+back onto the entity as usual: inserting an entity that came from another table gives it the new table's
+number. See [Another table](extending.md#another-table).
+
 ## Concurrency and consistency
 
 There is no unit of work. Each `IDatabase` call is its own connection and its own statement. To make several
