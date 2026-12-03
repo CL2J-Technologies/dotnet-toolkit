@@ -66,6 +66,27 @@ namespace cl2j.Database.Tests
             Assert.Equal(DbType.DateTime2, after["At"]);
         }
 
+        //Read on every insert, so a database without extensions must not pay for the lookup.
+        [Fact]
+        public void Reading_the_mapper_of_a_database_without_extensions_allocates_nothing()
+        {
+            var builder = (RelationalCommandBuilder)TypeHandlerHarness.SqlServer(_ => { });
+            for (var i = 0; i < 100; i++)
+                Assert.Null(builder.CustomTypeMapper);
+
+            var custom = 0;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 1000; i++)
+            {
+                if (builder.CustomTypeMapper is not null)
+                    custom++;
+            }
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(0, custom);
+            Assert.Equal(0, allocated);
+        }
+
         [Fact]
         public void A_passed_through_provider_type_is_not_a_declared_type()
         {

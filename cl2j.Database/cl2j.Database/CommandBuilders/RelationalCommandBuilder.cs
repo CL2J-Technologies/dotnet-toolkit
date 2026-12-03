@@ -89,7 +89,10 @@ namespace cl2j.Database.CommandBuilders
         /// <param name="builtIn">The mapper built from the registered handlers and <see cref="MapClrType"/>.</param>
         protected virtual TypeMapper CreateTypeMapper(TypeMapper builtIn) => builtIn;
 
-        private TypeMapper ProviderTypeMapper
+        private TypeMapper ProviderTypeMapper => Volatile.Read(ref providerTypeMapper) ?? CreateProviderTypeMapper();
+
+        //Apart from the property: its lambda would otherwise be allocated on every read.
+        private TypeMapper CreateProviderTypeMapper()
             => LazyInitializer.EnsureInitialized(ref providerTypeMapper, () => CreateTypeMapper(builtInTypeMapper)
                 ?? throw new DatabaseException($"'{GetType().Name}.{nameof(CreateTypeMapper)}' returned null."));
 
