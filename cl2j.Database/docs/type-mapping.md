@@ -48,8 +48,8 @@ is lost on the way in. See [Parameters and the plan cache](parameters-and-plan-c
 
 `[Column(TypeName = "...")]` is used as the SQL type verbatim (`"money"`, `"nvarchar(max)"`,
 `"datetime"`). The library does not parse it, apart from the string and date rules in
-[Parameters and the plan cache](parameters-and-plan-cache.md). Any C# type with no mapping must use it,
-or have a [type handler](#types-of-your-own):
+[Parameters and the plan cache](parameters-and-plan-cache.md). It wins over a type handler and a type
+mapper. Any C# type with no mapping must use it, or have a [type handler](#types-of-your-own):
 
 ```
 No column type for 'X' on 'Y'. Declare one with [Column(TypeName = "...")], or register a handler for the type with AddTypeHandler.
@@ -61,7 +61,10 @@ A property of a type that is not in the table above, such as `Email` or `OrderId
 a [type handler](type-handlers.md): the column, its parameters and its reads are those of the handler's
 stored type. A handler can also be registered for a type of the table above, to
 [replace how it is stored](extending.md#replace-how-a-built-in-type-is-stored) on one database, and
-[Extending cl2j.Database](extending.md) lists the other ways to change the mapping.
+[Extending cl2j.Database](extending.md) lists the other ways to change the mapping. The tables above
+are what the mapper of each provider answers: a database can
+[extend](extending.md#extend-the-type-mapping) or [replace](extending.md#replace-the-type-mapping) it
+with `UseTypeMapper`.
 
 ## Reading tables the library did not create
 

@@ -21,9 +21,10 @@ namespace cl2j.Database.Descriptors
         public bool IsPartOfCompositeKey { get; set; }
 
         /// <summary>
-        ///     The handler of the property's type on the database this column was described for;
-        ///     <c>null</c> when it has none, which is always the case of a <c>Json</c> column. Set
-        ///     once, by <see cref="TableDescriptorFactory"/>.
+        ///     The handler of this column on the database it was described for: the one registered
+        ///     for the property's type, or the one its type mapper gave; <c>null</c> when it has none,
+        ///     which is always the case of a <c>Json</c> column. Set once, by
+        ///     <see cref="TableDescriptorFactory"/>.
         /// </summary>
         public TypeHandler? TypeHandler { get; internal set; }
 
@@ -37,11 +38,28 @@ namespace cl2j.Database.Descriptors
         public Type StoredType => TypeHandler is null ? Property.PropertyType : handledStoredType ??= GetHandledStoredType(TypeHandler);
 
         /// <summary>
-        ///     The column type somebody named: <c>TypeName</c> on the property, else what the column's
-        ///     type handler returns from <c>GetColumnType</c>; <c>null</c> when the provider chooses.
-        ///     It is written as it was given, length and precision included.
+        ///     The column type somebody named: <c>TypeName</c> on the property, else what the type
+        ///     mapper of the database or the column's type handler names; <c>null</c> when the
+        ///     provider chooses. It is written as it was given, length and precision included. A type
+        ///     mapper is asked once, and a failure of it reads as <c>null</c> here:
+        ///     <c>CREATE TABLE</c> throws it.
         /// </summary>
-        public string? DeclaredType => string.IsNullOrEmpty(ColumnAtribute.TypeName) ? TypeHandler?.ColumnTypeOf(this) : ColumnAtribute.TypeName;
+        public string? DeclaredType
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(ColumnAtribute.TypeName))
+                    return ColumnAtribute.TypeName;
+
+                return MappedType is null ? TypeHandler?.ColumnTypeOf(this) : MappedType.Named;
+            }
+        }
+
+        /// <summary>
+        ///     Set when the database has a type mapper of its own, which then answers for the column
+        ///     type.
+        /// </summary>
+        internal MappedColumnType? MappedType { get; set; }
 
         private Type GetHandledStoredType(TypeHandler handler)
             => handler.StoredType.IsValueType && Nullable.GetUnderlyingType(Property.PropertyType) is not null

@@ -21,6 +21,7 @@
          same inputs. The Mx* entities are the same ones the integration tests prove. -->
     <Compile Include="..\cl2j.Database.Tests\TestEntities.cs" Link="TestEntities.cs" />
     <Compile Include="..\cl2j.Database.Tests\TestDoubles.cs" Link="TestDoubles.cs" />
+    <Compile Include="..\cl2j.Database.Tests\RecordingDbConnection.cs" Link="RecordingDbConnection.cs" />
     <Compile Include="..\cl2j.Database.IntegrationTests.Shared\TypeMatrixEntities.cs" Link="TypeMatrixEntities.cs" />
   </ItemGroup>
 

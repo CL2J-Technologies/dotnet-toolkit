@@ -1,6 +1,8 @@
 ﻿using System.Collections.Concurrent;
 using System.Reflection;
+using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
 using cl2j.Database.TypeHandlers;
 
@@ -32,8 +34,35 @@ namespace cl2j.Database.Descriptors
 
         //The one place the handler of a column is chosen, and with it the type the column stores. A
         //Json column is stored as its serialized text, whatever its type.
-        private static TypeHandler? ResolveTypeHandler(PropertyInfo property, ColumnAttribute attribute, IDatabaseFormatter formatter)
-            => attribute.Json ? null : formatter.TypeHandlers?.Find(property.PropertyType);
+        private static void MapType(ColumnDescriptor column, IDatabaseFormatter formatter)
+        {
+            if (column.ColumnAtribute.Json)
+                return;
+
+            if ((formatter as RelationalCommandBuilder)?.CustomTypeMapper is not { } mapper)
+            {
+                column.TypeHandler = formatter.TypeHandlers?.Find(column.Property.PropertyType);
+                return;
+            }
+
+            if (mapper.GetHandler(column) is { } handler)
+            {
+                EnsureServes(handler, column.Property);
+                column.TypeHandler = handler;
+            }
+
+            column.MappedType = new MappedColumnType(mapper, column);
+        }
+
+        private static void EnsureServes(TypeHandler handler, PropertyInfo property)
+        {
+            var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            var name = $"{property.ReflectedType!.Name}.{property.Name}";
+            if (handler.ClrType != type)
+                throw new DatabaseException($"The type mapper gave {name}, a '{type.Name}', the handler '{handler.GetType().Name}' of '{handler.ClrType.Name}'.");
+            if (Nullable.GetUnderlyingType(handler.StoredType) is not null)
+                throw new DatabaseException($"The type mapper gave {name} the handler '{handler.GetType().Name}', which stores a Nullable<>. A nullable property is served by a handler of the types it wraps.");
+        }
 
         private static TableDescriptor InternalCreate(Type type, IDatabaseFormatter formatter)
         {
@@ -49,8 +78,7 @@ namespace cl2j.Database.Descriptors
                     Name = property.GetColumnName(),
                     NameFormatted = formatter.FormatColumnName(columnName),
                     Property = property,
-                    ColumnAtribute = attribute,
-                    TypeHandler = ResolveTypeHandler(property, attribute, formatter)
+                    ColumnAtribute = attribute
                 });
             }
 
@@ -64,6 +92,10 @@ namespace cl2j.Database.Descriptors
                 foreach (var key in keys)
                     key.IsPartOfCompositeKey = true;
             }
+
+            //Last, so that a type mapper sees the whole column, its key included.
+            foreach (var column in columnsDescriptors)
+                MapType(column, formatter);
 
             var tableDescriptor = new TableDescriptor
             {

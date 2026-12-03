@@ -73,10 +73,11 @@ namespace cl2j.Database
             services.AddOptions<DatabaseOptions>(optionsName).Configure(configure).ValidateOnStart();
             services.AddSingleton<IValidateOptions<DatabaseOptions>>(new DatabaseOptionsValidator(optionsName));
 
-            ICommandBuilder CreateCommandBuilder(IServiceProvider provider) => WithTypeHandlers(
+            ICommandBuilder CreateCommandBuilder(IServiceProvider provider) => WithTypeMapping(
                 commandBuilderFactory(),
                 name,
-                [.. provider.GetServices<TypeHandlerRegistration>().Where(r => r.Name == name).Select(r => r.Handler)]);
+                [.. provider.GetServices<TypeHandlerRegistration>().Where(r => r.Name == name).Select(r => r.Handler)],
+                [.. provider.GetServices<TypeMapperRegistration>().Where(r => r.Name == name).Select(r => r.Mapper)]);
 
             ICommandBuilder ResolveCommandBuilder(IServiceProvider provider) => name is null
                 ? provider.GetRequiredService<ICommandBuilder>()
@@ -161,19 +162,52 @@ namespace cl2j.Database
             return builder.AddTypeHandler(new DelegateTypeHandler<T, TStored>(toStored, fromStored));
         }
 
-        /// <summary>Hands a new command builder the handlers registered on its database.</summary>
-        private static ICommandBuilder WithTypeHandlers(ICommandBuilder commandBuilder, string? name, List<TypeHandler> handlers)
+        /// <summary>
+        ///     Replaces or extends the type mapper of this database: how each column is declared and
+        ///     which handler, if any, converts it.
+        /// </summary>
+        /// <param name="builder">The builder of the database, as <c>AddSqlServerDatabase</c> and its siblings return it.</param>
+        /// <param name="mapper">
+        ///     Given the mapper so far, returns the one to use. The first call is given the mapper of
+        ///     the provider, with the handlers of <c>AddTypeHandler</c> whenever they were registered;
+        ///     each further call is given what the one before returned. Ignore the argument to replace
+        ///     everything; ask it first or last to extend it. Called once, when the command builder of
+        ///     the database is created.
+        /// </param>
+        /// <returns>The builder, to configure the database further.</returns>
+        /// <remarks>
+        ///     The command builder of the database must derive from <see cref="RelationalCommandBuilder"/>,
+        ///     as those of the provider packages do: resolving it fails with a
+        ///     <see cref="DatabaseException"/> otherwise, as it does when <paramref name="mapper"/>
+        ///     returns <c>null</c>.
+        /// </remarks>
+        public static IDatabaseBuilder UseTypeMapper(this IDatabaseBuilder builder, Func<TypeMapper, TypeMapper> mapper)
         {
-            if (handlers.Count == 0)
+            ArgumentNullException.ThrowIfNull(builder);
+            ArgumentNullException.ThrowIfNull(mapper);
+
+            builder.Services.AddSingleton(new TypeMapperRegistration(builder.Name, mapper));
+            return builder;
+        }
+
+        /// <summary>Hands a new command builder the handlers and type mappers registered on its database.</summary>
+        private static ICommandBuilder WithTypeMapping(ICommandBuilder commandBuilder, string? name, List<TypeHandler> handlers, List<Func<TypeMapper, TypeMapper>> mappers)
+        {
+            if (handlers.Count == 0 && mappers.Count == 0)
                 return commandBuilder;
 
+            var database = name is null ? "the default database" : $"the database '{name}'";
             if (commandBuilder is not RelationalCommandBuilder relational)
             {
-                var database = name is null ? "the default database" : $"the database '{name}'";
-                throw new DatabaseException($"Type handlers are registered on {database}, but its command builder '{commandBuilder.GetType().Name}' does not derive from {nameof(RelationalCommandBuilder)}.");
+                var registered = handlers.Count > 0 ? "Type handlers are" : "A type mapper is";
+                throw new DatabaseException($"{registered} registered on {database}, but its command builder '{commandBuilder.GetType().Name}' does not derive from {nameof(RelationalCommandBuilder)}.");
             }
 
-            relational.TypeHandlers = new TypeHandlerCollection(handlers);
+            if (handlers.Count > 0)
+                relational.TypeHandlers = new TypeHandlerCollection(handlers);
+
+            //After the handlers: the mapper of the provider serves them.
+            relational.UseTypeMappers(mappers, database);
             return relational;
         }
 

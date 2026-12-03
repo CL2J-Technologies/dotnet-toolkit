@@ -92,6 +92,24 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
+        public void A_command_builder_that_is_not_relational_cannot_take_a_type_mapper()
+        {
+            var services = new ServiceCollection();
+            services.AddDatabaseProvider(
+                    "bare",
+                    o => o.ConnectionString = "x",
+                    () => new BareCommandBuilder(),
+                    (_, _, _) => throw new NotSupportedException())
+                .UseTypeMapper(ours => ours);
+            using var provider = services.BuildServiceProvider();
+
+            var exception = Assert.Throws<DatabaseException>(() => provider.GetRequiredKeyedService<ICommandBuilder>("bare"));
+
+            Assert.Contains("the database 'bare'", exception.Message, StringComparison.Ordinal);
+            Assert.Contains(nameof(RelationalCommandBuilder), exception.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void A_command_builder_that_is_not_relational_still_resolves_without_handlers()
         {
             var services = new ServiceCollection();

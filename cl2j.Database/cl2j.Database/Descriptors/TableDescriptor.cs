@@ -14,6 +14,21 @@
         public List<ColumnDescriptor> Columns { get; set; } = [];
         public List<ColumnDescriptor> Keys { get; set; } = [];
 
+        //0 until asked, then 1 or 2: asked on every query, answered from the columns once.
+        private int typeHandlers;
+
+        /// <summary>True when a column has a type handler.</summary>
+        internal bool HasTypeHandler
+        {
+            get
+            {
+                if (typeHandlers == 0)
+                    typeHandlers = Columns.Exists(c => c.TypeHandler is not null) ? 1 : 2;
+
+                return typeHandlers == 1;
+            }
+        }
+
         public bool IsKey(ColumnDescriptor column)
         {
             return Keys.Any(c => c == column);

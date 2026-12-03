@@ -230,7 +230,8 @@ namespace cl2j.Database.Generators
             return $"var {x} = reader.GetValue({o});\n            var {v} = {x} is global::System.DBNull ? default({t}) : {Convert(x, type, t)};";
         }
 
-        //The types cl2j.Database maps by itself (its BuiltInTypes), which never have a handler.
+        //The types cl2j.Database maps by itself (its BuiltInTypes), read here without a handler. A type
+        //mapper can still give one of them a handler: the run-time reader then serves the entity.
         private static bool IsBuiltIn(ITypeSymbol type)
             => TypedGetter(type) is not null
                || Conversion(type) is not null

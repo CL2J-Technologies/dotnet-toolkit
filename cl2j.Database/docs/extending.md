@@ -7,6 +7,8 @@
 | [use a provider-specific column type](#a-provider-specific-column-type) (`jsonb`, an array, a spatial type) | a type handler with `GetColumnType`, and `PrepareParameter` or `Read` when needed | The handler is tied to one provider. |
 | [store an enum as text](#an-enum-as-text) | a type handler for the enum | Entities with that enum move to the run-time reader. |
 | [set the column type of one property](#a-column-type-for-one-property) | `[Column(TypeName = "...")]` | None. It changes the declaration, not the conversion. |
+| [apply a rule that depends on the column](#extend-the-type-mapping) (its name, its length, its entity) | a type mapper that extends the provider's | One class. Only the columns it gives a handler to are converted. |
+| [decide the whole type table myself](#replace-the-type-mapping) | a type mapper that replaces the provider's | You answer for every column. |
 | [produce my own keys](#my-own-key-generator) | an `IIdentifierGenerator` | One class. |
 | [support another database engine](#another-database-engine) | a provider, on `RelationalCommandBuilder` | The largest: SQL dialect, type map, bulk insert, tests. |
 
@@ -19,7 +21,8 @@ converts each value it writes and reads.
 An entity with a handler of a **new** type keeps the reader [generated at build time](row-reader.md).
 An entity with a handler of a **built-in type or an enum** is read by the run-time reader instead,
 which is built on the first read of the type, so that first read is slower. The speed of later reads
-has not been measured.
+has not been measured. The same holds whether the handler comes from `AddTypeHandler` or from a
+[type mapper](#extend-the-type-mapping).
 
 Each example below is a whole program. It takes a connection string as its first argument:
 
@@ -170,7 +173,8 @@ strings (give them a `Length`).
   its default value, so a `DateTime` read this way keeps the `Unspecified` kind.
 
 **Cost and limits.** Entities with a property of the type use the run-time reader (slower first
-read). There is no per-property opt-out, except `[Column(Json = true)]`, which uses no handler.
+read). A registered handler has no per-property opt-out, except `[Column(Json = true)]`, which uses
+no handler; to choose property by property, [extend the type mapping](#extend-the-type-mapping).
 
 ## A provider-specific column type
 
@@ -409,6 +413,232 @@ public class Product
 **Cost and limits.** None at run time. It does not make a type the library cannot map readable or
 writable by itself: when the value needs converting, use a handler. On a handled property, `TypeName`
 wins over the handler's `GetColumnType`.
+
+## Extend the type mapping
+
+**When.** The rule depends on the column, not only on its type: a name, a length, the entity it
+belongs to. A handler is a rule about a type, and is the simpler tool when that is all you need. Reach
+for a type mapper when you want to choose by property, to change SQL types without converting
+anything, to [replace the whole type table](#replace-the-type-mapping), or when you write a
+[provider](providers/implementing-a-provider.md).
+
+A `TypeMapper` answers two questions about a column: which handler converts it (`GetHandler`, `null`
+for none) and what type `CREATE TABLE` declares (`GetColumnType`). `UseTypeMapper` hands you the
+mapper of the provider, handlers of `AddTypeHandler` included, and takes the one to use. Derive from
+`DelegatingTypeMapper` and call the base method before or after your own rule, which decides who wins.
+
+```cs
+using cl2j.Database;
+using cl2j.Database.CommandBuilders;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.Descriptors;
+using cl2j.Database.SqlServer;
+using cl2j.Database.TypeHandlers;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
+    .UseTypeMapper(ours => new HouseRules(ours));
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Member>();
+Console.WriteLine(provider.GetRequiredService<ICommandBuilder>().GetCreateTableStatement(typeof(Member)).Text);
+await connection.CreateTable<Member>();
+
+await connection.Insert(new Member { Name = "Zoë 焼き", IsActive = true });
+await connection.BulkInsert([new Member { Name = "Bob", Newsletter = true }]);
+
+var active = (await connection.Query<Member>(new { IsActive = true })).Single();
+Console.WriteLine($"{active.Name == "Zoë 焼き"} {active.IsActive} {active.Newsletter}");   // True True False
+
+public sealed class YesNoHandler : TypeHandler<bool, string>
+{
+    public override string ToStored(bool value) => value ? "Y" : "N";
+
+    public override bool FromStored(string value) => value == "Y";
+
+    public override string? GetColumnType(ColumnDescriptor column) => "char(1)";
+}
+
+public sealed class HouseRules(TypeMapper inner) : DelegatingTypeMapper(inner)
+{
+    private readonly YesNoHandler yesNo = new();
+
+    // Theirs first: a handler registered for bool wins, ours only fills in, for a name starting with "Is".
+    public override TypeHandler? GetHandler(ColumnDescriptor column)
+        => base.GetHandler(column)
+            ?? (column.Property.PropertyType == typeof(bool) && column.Property.Name.StartsWith("Is", StringComparison.Ordinal) ? yesNo : null);
+
+    // Ours first: every string is Unicode. No conversion is involved.
+    public override string? GetColumnType(ColumnDescriptor column)
+    {
+        if (column.Property.PropertyType != typeof(string))
+            return base.GetColumnType(column);
+
+        var length = column.ColumnAtribute.Length;
+        return length > 0 ? $"nvarchar({length})" : "nvarchar(max)";
+    }
+}
+
+[Table("Members")]
+public class Member
+{
+    public int Id { get; set; }
+
+    [Column(Length = 100, Required = true)]
+    public string Name { get; set; } = null!;      // nvarchar(100)
+
+    public bool IsActive { get; set; }             // char(1), Y or N
+
+    public bool Newsletter { get; set; }           // bit
+}
+```
+
+**Behaviour.**
+
+- **Composition.** Several `UseTypeMapper` calls on a database apply in the order registered, each
+  given what the one before returned. The first is given the mapper of the provider.
+- **DDL.** `TypeName` on a property wins, and `GetColumnType` is then not asked. A `null` from
+  `GetColumnType` fails `CREATE TABLE`. The base method answers with the column type of the handler
+  you gave, as `char(1)` above.
+- **Declared type.** A column type your mapper names counts as declared, as a `TypeName` does: string
+  and date parameters are declared to match the column, and PostgreSQL's `COPY` writes under it.
+- **Writes, parameters and reads.** A column with a handler behaves as one with a registered handler.
+  A column without one is not converted.
+- **Parameter objects.** The mapper is also asked about the properties of an object passed as the
+  parameters of your own SQL, so a rule on names applies to `new { IsActive = true }` too.
+- **Json.** A `[Column(Json = true)]` column asks no mapper.
+
+**Cost and limits.**
+
+- Without `UseTypeMapper`, nothing is added, unless the provider has a mapper of its own.
+- `GetHandler` is asked once per column when the entity is first described. `GetColumnType` is asked
+  at most once per column, when first needed: `CREATE TABLE`, a string or `DateTime` parameter, a
+  string key without a `Length`, or a PostgreSQL bulk insert. Neither is asked per row or per
+  parameter.
+- A column without a handler keeps the generated reader; its statements and parameters change only
+  when a type is named for it. A handler on a built-in type or an enum moves the entity to the
+  run-time reader.
+- A named type changes the declaration, not the read: the column must come back as something the
+  property type is read from, otherwise give it a handler. On PostgreSQL, for instance, a `date`
+  column is not read into a `DateTime` that is neither required nor a key.
+- An exception thrown by `GetColumnType` surfaces only at `CREATE TABLE`. Elsewhere the column counts
+  as having no declared type.
+- A handler's `ClrType` must be the type of the property (the wrapped one for a `Nullable<T>`), and
+  its stored type must not be a `Nullable<T>`.
+- One instance serves every connection of its database: make it safe to call from several threads.
+- It is registered through the container only, and the command builder of the database must derive
+  from `RelationalCommandBuilder`, as those of the three providers do.
+
+## Replace the type mapping
+
+**When.** You do not want the provider's type table at all: a house standard says what every type is,
+and a type outside it should be refused rather than guessed.
+
+Derive from `TypeMapper` itself and ignore the argument of `UseTypeMapper`.
+
+```cs
+using cl2j.Database;
+using cl2j.Database.CommandBuilders;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.Descriptors;
+using cl2j.Database.Exceptions;
+using cl2j.Database.SqlServer;
+using cl2j.Database.TypeHandlers;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
+    .UseTypeMapper(_ => new HouseTypes());
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Invoice>();
+Console.WriteLine(provider.GetRequiredService<ICommandBuilder>().GetCreateTableStatement(typeof(Invoice)).Text);
+await connection.CreateTable<Invoice>();
+
+await connection.Insert(new Invoice { Customer = "Ada", Total = 12.5m, Paid = true });
+await connection.BulkInsert([new Invoice { Customer = "Bob", Total = 3m }]);
+
+var paid = (await connection.Query<Invoice>(new { Paid = true })).Single();
+Console.WriteLine($"{paid.Customer} {paid.Total == 12.5m} {paid.Paid}");   // Ada True True
+
+try
+{
+    await connection.CreateTable<Measure>();
+}
+catch (DatabaseException)
+{
+    Console.WriteLine("refused");                                          // refused: double is not in the table
+}
+
+public sealed class YesNoHandler : TypeHandler<bool, string>
+{
+    public override string ToStored(bool value) => value ? "Y" : "N";
+
+    public override bool FromStored(string value) => value == "Y";
+}
+
+public sealed class HouseTypes : TypeMapper
+{
+    private readonly YesNoHandler yesNo = new();
+
+    public override TypeHandler? GetHandler(ColumnDescriptor column) => TypeOf(column) == typeof(bool) ? yesNo : null;
+
+    public override string? GetColumnType(ColumnDescriptor column)
+    {
+        var type = TypeOf(column);
+        var length = column.ColumnAtribute.Length;
+
+        if (type == typeof(int)) return "int";
+        if (type == typeof(bool)) return "char(1)";
+        if (type == typeof(decimal)) return "decimal(19,4)";
+        if (type == typeof(string)) return length > 0 ? $"nvarchar({length})" : "nvarchar(max)";
+
+        return null;   // CREATE TABLE refuses the column
+    }
+
+    private static Type TypeOf(ColumnDescriptor column)
+        => Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
+}
+
+[Table("Invoices")]
+public class Invoice
+{
+    public int Id { get; set; }
+
+    [Column(Length = 100, Required = true)]
+    public string Customer { get; set; } = null!;
+
+    public decimal Total { get; set; }
+
+    public bool Paid { get; set; }
+}
+
+[Table("Measures")]
+public class Measure
+{
+    public int Id { get; set; }
+
+    public double Value { get; set; }
+}
+```
+
+**Behaviour.** As for [an extension](#extend-the-type-mapping), with nothing behind your answers:
+handlers registered with `AddTypeHandler`, and any handler the provider's mapper gives, no longer
+apply unless you ask the mapper you were given.
+
+**Cost and limits.** You answer for every column of every entity of the database. The rest of the SQL
+dialect stays the provider's: identity and key declarations, `DEFAULT`, JSON column types. Reading is
+unchanged for a column without a handler, so the type you declare must be one the property is read
+from. The costs and limits of [an extension](#extend-the-type-mapping) apply.
 
 ## My own key generator
 
