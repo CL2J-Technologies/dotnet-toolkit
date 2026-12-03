@@ -89,6 +89,7 @@ Every page lists what the repository's tests prove and says plainly what the lib
 |---|---|
 | Install, wiring, a first CRUD, running without a host | [Getting started](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/getting-started.md) |
 | Tables as classes: `[Table]`, `[Column]`, `[ForeignKey]`, `[Ignore]` | [Entities and attributes](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/entities-and-attributes.md) |
+| The same entity in another table: a view named at run time, or a table mapped per database | [Another table](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/extending.md#another-table) |
 | Identity, `NEWID()`, string and generated keys, custom generators | [Keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/keys.md) |
 | Queries by example, by key and by batch of keys, raw SQL, `Exists`, streaming with `IAsyncEnumerable<T>` | [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md) |
 | Insert, update (whole row or one column), delete | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
@@ -226,7 +227,7 @@ public class Sample
 
 | Attribute | Properties |
 |---|---|
-| `[Table(name)]` | `Name`, `Schema`. Without the attribute the table name is the class name. |
+| `[Table(name)]` | `Name`, `Schema` of the default table (a view or a mapping can name [another](#another-table)). Without the attribute the table name is the class name. |
 | `[Column]` | `Name` (defaults to the property name), `TypeName` (raw provider type, overrides the mapping), `Length`, `Decimals`, `Key`, `Required`, `Json`, `Default`, `KeyPrefix` |
 | `[ForeignKey(name, referenceTable, referenceField, referenceSchema)]` | Emitted as a constraint by `CreateTable`. `referenceSchema` is optional. |
 | `[Ignore]` | The property is not a column. |
@@ -327,6 +328,26 @@ Notes:
 - `BuildSelectStatement<T>(sql)` (on both `IDatabase` and a connection) returns the `SELECT` the library would build for `T`, optionally followed by your own `WHERE`/`ORDER BY` text.
 
 More: [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md), [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md), [Bulk insert](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/bulk-insert.md), [Transactions](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/transactions.md).
+
+## Another table
+
+`[Table]` names the default table, not the only one. A **view**, `Table<T>(name, schema)` on a connection or a database, runs every operation that names a table on the one you give: DDL, insert, bulk insert, update, delete and queries. `MapTable<T>` moves a type to another table for a whole database.
+
+```cs
+var archive = database.Table<Sample>("SampleArchive");            // opens a connection per operation
+await archive.CreateTableIfRequired();
+await archive.BulkInsert(oldSamples);
+var found = await archive.Query(new { Name = "Ada" });
+
+// On a connection, the view carries the transaction
+await connection.Table<Sample>("SampleArchive", transaction: transaction).Insert(sample);
+
+// For every operation of one database
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .MapTable<Sample>("TenantSamples");
+```
+
+The view's name wins over `MapTable`, which wins over `[Table]`, which wins over the class name. A view or a mapping without a schema means the server's default one. Raw SQL is never rewritten, and a `[ForeignKey]` keeps referencing the table its attribute names. The whole example, the cost and the limits: [Another table](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/extending.md#another-table).
 
 # Extending cl2j.Database
 

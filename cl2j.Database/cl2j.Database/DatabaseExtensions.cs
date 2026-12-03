@@ -1,5 +1,6 @@
 ﻿using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
+using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
 using cl2j.Database.TypeHandlers;
@@ -73,9 +74,10 @@ namespace cl2j.Database
             services.AddOptions<DatabaseOptions>(optionsName).Configure(configure).ValidateOnStart();
             services.AddSingleton<IValidateOptions<DatabaseOptions>>(new DatabaseOptionsValidator(optionsName));
 
-            ICommandBuilder CreateCommandBuilder(IServiceProvider provider) => WithTypeMapping(
+            ICommandBuilder CreateCommandBuilder(IServiceProvider provider) => WithMapping(
                 commandBuilderFactory(),
                 name,
+                provider.GetServices<TableMapRegistration>().Where(r => r.Name == name).ToDictionary(r => r.Type, r => r.Table),
                 [.. provider.GetServices<TypeHandlerRegistration>().Where(r => r.Name == name).Select(r => r.Handler)],
                 [.. provider.GetServices<TypeMapperRegistration>().Where(r => r.Name == name).Select(r => r.Mapper)]);
 
@@ -101,6 +103,47 @@ namespace cl2j.Database
             }
 
             return new DatabaseBuilder(services, name);
+        }
+
+        /// <summary>
+        ///     Names the table <typeparamref name="T"/> lives in on this database, in place of the one its
+        ///     <c>[Table]</c> or its own name gives. Every operation that names a table follows it; a
+        ///     <see cref="DatabaseTable{T}"/> with a name of its own does not.
+        /// </summary>
+        /// <param name="builder">The builder of the database, as <c>AddSqlServerDatabase</c> and its siblings return it.</param>
+        /// <param name="name">The name of the table, as one identifier: a dot is part of it. It is quoted, whatever it holds.</param>
+        /// <param name="schema">Its schema; <c>null</c> for the default one of the server. The schema of <c>[Table]</c> is not kept.</param>
+        /// <returns>The builder, to configure the database further.</returns>
+        /// <remarks>
+        ///     <para>
+        ///     For <typeparamref name="T"/> itself: a type that derives from it keeps its own table. A
+        ///     <c>[ForeignKey]</c> keeps referencing the table its attribute names, and raw SQL is never
+        ///     rewritten.
+        ///     </para>
+        ///     <para>
+        ///     The command builder of the database must derive from <see cref="RelationalCommandBuilder"/>,
+        ///     as those of the provider packages do: resolving it fails with a
+        ///     <see cref="DatabaseException"/> otherwise.
+        ///     </para>
+        /// </remarks>
+        /// <exception cref="ArgumentException">The name is blank, or a schema is given and is blank.</exception>
+        /// <exception cref="InvalidOperationException">This database already maps the type.</exception>
+        public static IDatabaseBuilder MapTable<T>(this IDatabaseBuilder builder, string name, string? schema = null)
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+            var table = TableName.Create(name, schema);
+
+            if (builder.Services.Any(d => d.ServiceType == typeof(TableMapRegistration)
+                    && d.ImplementationInstance is TableMapRegistration registered
+                    && registered.Name == builder.Name
+                    && registered.Type == typeof(T)))
+            {
+                var database = builder.Name is null ? "The default database" : $"The database '{builder.Name}'";
+                throw new InvalidOperationException($"{database} already maps '{typeof(T).Name}' to a table.");
+            }
+
+            builder.Services.AddSingleton(new TableMapRegistration(builder.Name, typeof(T), table));
+            return builder;
         }
 
         /// <summary>
@@ -190,18 +233,21 @@ namespace cl2j.Database
             return builder;
         }
 
-        /// <summary>Hands a new command builder the handlers and type mappers registered on its database.</summary>
-        private static ICommandBuilder WithTypeMapping(ICommandBuilder commandBuilder, string? name, List<TypeHandler> handlers, List<Func<TypeMapper, TypeMapper>> mappers)
+        /// <summary>Hands a new command builder the table mappings, handlers and type mappers registered on its database.</summary>
+        private static ICommandBuilder WithMapping(ICommandBuilder commandBuilder, string? name, Dictionary<Type, TableName> tables, List<TypeHandler> handlers, List<Func<TypeMapper, TypeMapper>> mappers)
         {
-            if (handlers.Count == 0 && mappers.Count == 0)
+            if (tables.Count == 0 && handlers.Count == 0 && mappers.Count == 0)
                 return commandBuilder;
 
             var database = name is null ? "the default database" : $"the database '{name}'";
             if (commandBuilder is not RelationalCommandBuilder relational)
             {
-                var registered = handlers.Count > 0 ? "Type handlers are" : "A type mapper is";
+                var registered = handlers.Count > 0 ? "Type handlers are" : mappers.Count > 0 ? "A type mapper is" : "A table mapping is";
                 throw new DatabaseException($"{registered} registered on {database}, but its command builder '{commandBuilder.GetType().Name}' does not derive from {nameof(RelationalCommandBuilder)}.");
             }
+
+            if (tables.Count > 0)
+                relational.TableMappings = tables;
 
             if (handlers.Count > 0)
                 relational.TypeHandlers = new TypeHandlerCollection(handlers);
@@ -213,6 +259,8 @@ namespace cl2j.Database
 
         /// <summary>Marks a name as taken, so that registering it twice fails with a clear message.</summary>
         private sealed record DatabaseRegistration(string? Name);
+
+        private sealed record TableMapRegistration(string? Name, Type Type, TableName Table);
 
         [Obsolete("Static configuration is replaced by dependency injection: register the provider with services.AddSqlServerDatabase(...), AddMySqlDatabase(...) or AddPostgreSqlDatabase(...), and the database and the connections it opens carry their own logger and options. This member is kept until the next major version.")]
         public static void UseDatabase(this ServiceProvider app)

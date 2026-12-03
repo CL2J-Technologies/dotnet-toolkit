@@ -21,6 +21,13 @@ namespace cl2j.Database.CommandBuilders
     ///     </para>
     ///
     ///     <para>
+    ///     Each statement method comes twice: by type, for the default table, and by
+    ///     <see cref="TableDescriptor"/>, which a <see cref="DatabaseTable{T}"/> over another table
+    ///     calls and the first delegates to. Override the second to change a statement for every
+    ///     table; a provider that overrides the first alone is refused on another table.
+    ///     </para>
+    ///
+    ///     <para>
     ///     What a provider must implement: <see cref="Support"/>, <see cref="QuoteIdentifier"/>,
     ///     <see cref="MapClrType"/>, <see cref="GetJsonColumnType"/>, <see cref="IdentityKeyDeclaration"/>,
     ///     <see cref="GuidKeyDeclaration"/>, <see cref="GetIdentityRetrieval"/>, <see cref="WriteBulkAsync"/>,
@@ -49,6 +56,11 @@ namespace cl2j.Database.CommandBuilders
             this.identifierGenerator = identifierGenerator ?? GuidIdentifierGenerator.Default;
             builtInTypeMapper = new BuiltInTypeMapper(this);
         }
+
+        //The tables MapTable gave this database, set when it is created; null when it has none.
+        internal IReadOnlyDictionary<Type, TableName>? TableMappings { get; set; }
+
+        internal TableName? MappedTable(Type type) => TableMappings?.GetValueOrDefault(type);
 
         #region ICommandBuilder
 
@@ -160,17 +172,19 @@ namespace cl2j.Database.CommandBuilders
         ///     </para>
         /// </summary>
         public virtual TextStatement GetTableExistsStatement(Type type)
-        {
-            var tableDescriptor = TableDescriptorFactory.Create(type, this);
+            => GetTableExistsStatement(TableDescriptorFactory.Create(type, this));
 
+        /// <summary><see cref="GetTableExistsStatement(Type)"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetTableExistsStatement(TableDescriptor table)
+        {
             //A schema is bound when someone names one; otherwise the server's current one decides,
             //unless the provider has a fixed default (SQL Server puts a table in dbo).
-            var schema = tableDescriptor.Schema ?? DefaultSchemaName;
+            var schema = table.Schema ?? DefaultSchemaName;
             var schemaPredicate = schema is null ? CurrentSchemaExpression : FormatParameterName("tableSchema");
 
             var statement = new TextStatement
             {
-                TableDescriptor = tableDescriptor,
+                TableDescriptor = table,
                 Text = $"""
                     SELECT CASE WHEN EXISTS (
                         SELECT 1 FROM INFORMATION_SCHEMA.TABLES
@@ -179,7 +193,7 @@ namespace cl2j.Database.CommandBuilders
                     """
             };
 
-            statement.Parameters.Add(new StatementParameter("tableName", tableDescriptor.Name));
+            statement.Parameters.Add(new StatementParameter("tableName", table.Name));
             if (schema is not null)
                 statement.Parameters.Add(new StatementParameter("tableSchema", schema));
 
@@ -189,7 +203,7 @@ namespace cl2j.Database.CommandBuilders
         /// <summary>
         ///     The schema a table lands in when its type names none, for a server where that is a
         ///     fixed name. SQL Server returns <c>"dbo"</c>. The default is <c>null</c>, which makes
-        ///     <see cref="GetTableExistsStatement"/> use <see cref="CurrentSchemaExpression"/>.
+        ///     <see cref="GetTableExistsStatement(Type)"/> use <see cref="CurrentSchemaExpression"/>.
         /// </summary>
         protected virtual string? DefaultSchemaName => null;
 
@@ -207,14 +221,22 @@ namespace cl2j.Database.CommandBuilders
         ///     <c>DROP TABLE</c> of the type's table.
         /// </summary>
         public virtual TextStatement GetDropTableStatement(Type type)
-            => CommandBuilderHelpers.GetDropTableStatement(type, this);
+            => GetDropTableStatement(TableDescriptorFactory.Create(type, this));
+
+        /// <summary><see cref="GetDropTableStatement(Type)"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetDropTableStatement(TableDescriptor table)
+            => CommandBuilderHelpers.GetDropTableStatement(table, this);
 
         /// <summary>
         ///     <c>CREATE TABLE</c> for the type, with column types from <see cref="GetColumnDataType"/>
         ///     and key declarations from <see cref="GetColumnKeyType"/>.
         /// </summary>
         public virtual TextStatement GetCreateTableStatement(Type type)
-            => CommandBuilderHelpers.GetCreateTableStatement(type, this);
+            => GetCreateTableStatement(TableDescriptorFactory.Create(type, this));
+
+        /// <summary><see cref="GetCreateTableStatement(Type)"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetCreateTableStatement(TableDescriptor table)
+            => CommandBuilderHelpers.GetCreateTableStatement(table, this);
 
         /// <summary>
         ///     The insert, followed by <see cref="GetIdentityRetrieval"/> when the table has an
@@ -232,8 +254,12 @@ namespace cl2j.Database.CommandBuilders
         ///     </para>
         /// </summary>
         public virtual TextStatement GetInsertStatement(Type type)
+            => GetInsertStatement(TableDescriptorFactory.Create(type, this));
+
+        /// <summary><see cref="GetInsertStatement(Type)"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetInsertStatement(TableDescriptor table)
         {
-            var statement = CommandBuilderHelpers.GetInsertStatement(type, this);
+            var statement = CommandBuilderHelpers.GetInsertStatement(table, this);
 
             var identity = statement.TableDescriptor.Keys.FirstOrDefault(CommandBuilderHelpers.IsIdentity);
             if (identity is not null)
@@ -266,37 +292,61 @@ namespace cl2j.Database.CommandBuilders
         ///     <c>UPDATE</c> of every non-key column, filtered by the keys.
         /// </summary>
         public virtual TextStatement GetUpdateStatement(Type type)
-            => CommandBuilderHelpers.GetUpdateStatement(type, this);
+            => GetUpdateStatement(TableDescriptorFactory.Create(type, this));
+
+        /// <summary><see cref="GetUpdateStatement(Type)"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetUpdateStatement(TableDescriptor table)
+            => CommandBuilderHelpers.GetUpdateStatement(table, this);
 
         /// <summary>
         ///     <c>UPDATE</c> of one named non-key column, filtered by the keys.
         /// </summary>
         public virtual TextStatement GetUpdateColumnStatement(Type type, string columnName)
-            => CommandBuilderHelpers.GetUpdateColumnStatement(type, columnName, this);
+            => GetUpdateColumnStatement(TableDescriptorFactory.Create(type, this), columnName);
+
+        /// <summary><see cref="GetUpdateColumnStatement(Type, string)"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetUpdateColumnStatement(TableDescriptor table, string columnName)
+            => CommandBuilderHelpers.GetUpdateColumnStatement(table, columnName, this);
 
         /// <summary>
         ///     <c>DELETE</c> filtered by the keys.
         /// </summary>
         public virtual TextStatement GetDeleteStatement(Type type)
-            => CommandBuilderHelpers.GetDeleteStatement(type, this);
+            => GetDeleteStatement(TableDescriptorFactory.Create(type, this));
+
+        /// <summary><see cref="GetDeleteStatement(Type)"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetDeleteStatement(TableDescriptor table)
+            => CommandBuilderHelpers.GetDeleteStatement(table, this);
 
         /// <summary>
         ///     <c>SELECT</c> of every column of the type, unfiltered.
         /// </summary>
         public virtual TextStatement GetQueryStatement(Type type)
-            => CommandBuilderHelpers.GetQueryStatement(type, this);
+            => GetQueryStatement(TableDescriptorFactory.Create(type, this));
+
+        /// <summary><see cref="GetQueryStatement(Type)"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetQueryStatement(TableDescriptor table)
+            => CommandBuilderHelpers.GetQueryStatement(table, this);
 
         /// <summary>
         ///     <c>SELECT</c> filtered by one equality predicate per column of <paramref name="paramType"/>.
         /// </summary>
         public virtual TextStatement GetQueryStatement(Type type, Type paramType)
-            => CommandBuilderHelpers.GetQueryStatement(type, paramType, this);
+            => GetQueryStatement(TableDescriptorFactory.Create(type, this), paramType);
+
+        /// <summary><see cref="GetQueryStatement(Type, Type)"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetQueryStatement(TableDescriptor table, Type paramType)
+            => CommandBuilderHelpers.GetQueryStatement(table, paramType, this);
 
         /// <summary>
         ///     <c>SELECT</c> filtered by the key column(s).
         /// </summary>
         public virtual TextStatement GetQueryByKeyStatement(Type type)
-            => CommandBuilderHelpers.GetQueryByKeyStatement(type, this);
+            => GetQueryByKeyStatement(TableDescriptorFactory.Create(type, this));
+
+        /// <summary><see cref="GetQueryByKeyStatement(Type)"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetQueryByKeyStatement(TableDescriptor table)
+            => CommandBuilderHelpers.GetQueryByKeyStatement(table, this);
 
         /// <summary>
         ///     <c>SELECT</c> filtered by <c>key IN (...)</c> with one generated parameter per value.
@@ -304,7 +354,11 @@ namespace cl2j.Database.CommandBuilders
         ///     <see cref="MaxKeysPerStatement"/>.
         /// </summary>
         public virtual TextStatement GetQueryByKeysStatement(Type type, IEnumerable<object> values)
-            => CommandBuilderHelpers.GetQueryByKeysStatement(type, values, this);
+            => GetQueryByKeysStatement(TableDescriptorFactory.Create(type, this), values);
+
+        /// <summary><see cref="GetQueryByKeysStatement(Type, IEnumerable{object})"/> for the table of a descriptor.</summary>
+        public virtual TextStatement GetQueryByKeysStatement(TableDescriptor table, IEnumerable<object> values)
+            => CommandBuilderHelpers.GetQueryByKeysStatement(table, values, this);
 
         /// <summary>
         ///     The shared preamble of a bulk insert: it builds the descriptor, selects the columns an
@@ -313,9 +367,11 @@ namespace cl2j.Database.CommandBuilders
         ///     <see cref="System.Data.DataTable"/> and hands all three to <see cref="WriteBulkAsync"/>.
         ///     Not virtual: a provider's work goes in <see cref="WriteBulkAsync"/>.
         /// </summary>
-        public async Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, transaction, cancellationToken);
+
+        internal async Task BulkInsertInto<TIn>(DbConnection connection, TableDescriptor tableDescriptor, IEnumerable<TIn> items, DbTransaction? transaction, CancellationToken cancellationToken)
         {
-            var tableDescriptor = TableDescriptorFactory.Create(typeof(TIn), this);
             //The same columns as INSERT: only the keys the server fills in are left out.
             var columns = tableDescriptor.Columns.Where(c => !CommandBuilderHelpers.IsSuppliedByTheServer(c)).ToList();
 

@@ -97,11 +97,16 @@ namespace cl2j.Database.Descriptors
             foreach (var column in columnsDescriptors)
                 MapType(column, formatter);
 
+            //MapTable replaces both parts: a mapping without a schema does not keep the type's.
+            var table = (formatter as RelationalCommandBuilder)?.MappedTable(type)
+                ?? new TableName(tableMetaData.Table, tableMetaData.Schema);
+
             var tableDescriptor = new TableDescriptor
             {
-                Name = tableMetaData.Table,
-                NameFormatted = formatter.FormatTableName(tableMetaData.Table, tableMetaData.Schema),
-                Schema = tableMetaData.Schema,
+                Name = table.Name,
+                NameFormatted = formatter.FormatTableName(table.Name, table.Schema),
+                Schema = table.Schema,
+                DeclaredName = tableMetaData.Table,
                 Keys = keys,
                 Columns = columnsDescriptors
             };

@@ -36,7 +36,7 @@ public class Sample
 
 | Attribute | Properties |
 |---|---|
-| `[Table(name)]` | `Name`, `Schema`. Without the attribute the table name is the class name. The schema is optional; see [Schema](schema.md). |
+| `[Table(name)]` | `Name`, `Schema` of the default table; a view or `MapTable` can name [another](extending.md#another-table). Without the attribute the table name is the class name. The schema is optional; see [Schema](schema.md). |
 | `[Column]` | `Name`, `TypeName`, `Length`, `Decimals`, `Key`, `Required`, `Json`, `Default`, `KeyPrefix` |
 | `[ForeignKey(name, referenceTable, referenceField, referenceSchema)]` | A constraint emitted by `CreateTable`. `referenceSchema` is optional. See [Schema](schema.md#foreign-keys). |
 | `[Ignore]` | The property is not a column. |

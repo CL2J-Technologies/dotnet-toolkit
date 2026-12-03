@@ -75,6 +75,20 @@ namespace cl2j.Database.MySql.IntegrationTests
 
         public async ValueTask DisposeAsync() => await container.DisposeAsync();
 
+        /// <summary>
+        ///     Makes a second database and lets the user of the connection string work in it. That user
+        ///     owns one database only, so this is done as root, which shares its password.
+        /// </summary>
+        public async Task EnsureDatabase(string name)
+        {
+            var root = new MySqlConnectionStringBuilder(ConnectionString) { UserID = "root" };
+            await using var connection = await OpenAsync(root.ConnectionString);
+            await using var command = connection.CreateCommand();
+            var user = new MySqlConnectionStringBuilder(ConnectionString).UserID;
+            command.CommandText = $"CREATE DATABASE IF NOT EXISTS `{name}`; GRANT ALL ON `{name}`.* TO '{user}'@'%'";
+            await command.ExecuteNonQueryAsync();
+        }
+
         /// <summary>A new open connection, so a test that leaves a transaction open cannot poison the next.</summary>
         public Task<DbConnection> OpenAsync() => OpenAsync(ConnectionString);
 

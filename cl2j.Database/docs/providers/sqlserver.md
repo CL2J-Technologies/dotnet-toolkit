@@ -26,7 +26,7 @@ call above and removed in the next major version.
 
 | Area | Behaviour |
 |---|---|
-| Identifiers | Wrapped in `[...]`, not escaped. Never build them from user input. |
+| Identifiers | Wrapped in `[...]`, a `]` in the name doubled. A column name also names a parameter, which is not quoted: keep column names plain. |
 | Default schema | `dbo`. Other schemas must already exist. |
 | Keys | `int`/`long` `Key` is `IDENTITY(1,1)`; `Guid` `Key` is `DEFAULT NEWID()`; the string key constraint is `CONSTRAINT [PK_<Table>] PRIMARY KEY CLUSTERED`. |
 | Identity back | `Insert<TIn, TOut>` appends `SELECT CAST(SCOPE_IDENTITY() ...)`. |

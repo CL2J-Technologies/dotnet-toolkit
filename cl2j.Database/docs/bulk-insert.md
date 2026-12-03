@@ -12,6 +12,9 @@ var rows = Enumerable.Range(0, 100_000)
 await connection.BulkInsert(rows);
 ```
 
+`connection.Table<Reading>("ReadingStaging").BulkInsert(rows)` writes the same way into
+[another table](extending.md#another-table), in the transaction of the view.
+
 ## Speed
 
 From [`benchmarks/README.md`](../../benchmarks/README.md), 1,000,000 rows into SQL Server:
