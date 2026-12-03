@@ -45,7 +45,8 @@ namespace cl2j.Database.SqlServer
 
         protected override string QuoteIdentifier(string name)
         {
-            return "[" + name + "]";
+            //As QUOTENAME does: a closing bracket is the only character that can end the identifier.
+            return "[" + name.Replace("]", "]]", StringComparison.Ordinal) + "]";
         }
 
         protected override string GetJsonColumnType(ColumnAttribute attribute)

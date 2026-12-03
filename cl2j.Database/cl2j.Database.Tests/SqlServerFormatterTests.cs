@@ -41,6 +41,21 @@ namespace cl2j.Database.Tests
             Assert.Equal("[Id]", Formatter().FormatColumnName("Id"));
         }
 
+        //As QUOTENAME does: undoubled, the bracket closes the identifier and the rest is read as SQL.
+        [Fact]
+        public void A_closing_bracket_inside_a_name_is_doubled()
+        {
+            Assert.Equal("[od]]d].[or]]der]", Formatter().FormatTableName("or]der", "od]d"));
+            Assert.Equal("[a]]]]b]", Formatter().FormatColumnName("a]]b"));
+            Assert.Equal("[x]]; DROP TABLE y;--]", Formatter().FormatTableName("x]; DROP TABLE y;--"));
+        }
+
+        [Fact]
+        public void An_opening_bracket_inside_a_name_is_left_alone()
+        {
+            Assert.Equal("[a[b]", Formatter().FormatTableName("a[b"));
+        }
+
         [Fact]
         public void A_parameter_name_takes_an_at_sign()
         {
