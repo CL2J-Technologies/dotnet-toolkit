@@ -15,7 +15,8 @@ A minimal provider that runs, and the lighter ways to extend an existing one, ar
 
 | Concern | Where | Provider involvement |
 |---|---|---|
-| Every statement (create, drop, exists, insert, update, update column, delete, query, query by key, query by keys) | `RelationalCommandBuilder`, `CommandBuilderHelpers` | none, unless the engine needs different SQL (every statement is `virtual`) |
+| Every statement (create, drop, exists, insert, update, update column, delete, query, query by key, query by keys) | `RelationalCommandBuilder`, `CommandBuilderHelpers` | none, unless the engine needs different SQL (every statement is `virtual`, see 2.3) |
+| Another table than the type's ([table views and `MapTable`](../extending.md#another-table)) | `RelationalCommandBuilder` | none: `QuoteIdentifier` and the table the statement methods are given are enough |
 | Which columns an INSERT and a bulk insert leave out | `CommandBuilderHelpers.IsSuppliedByTheServer` (int/long/Guid `KeyType.Key`) | the key DDL must make the server fill those in |
 | Which key is an identity | `CommandBuilderHelpers.IsIdentity` (int/long `KeyType.Key`) | supply the retrieval suffix |
 | Parameter types and declarations | `ParameterDeclaration`, `ParameterTyping` | adjust per parameter in `PrepareParameter` |
@@ -79,11 +80,19 @@ May override:
 - [ ] **`int MaxKeysPerStatement`** (default 2000, under SQL Server's 2,100-parameter limit). One
   parameter per key; PostgreSQL accepts up to 65,535 parameters per statement.
 - [ ] **`void PrepareParameter(DbParameter parameter, ColumnDescriptor? column)`** — see 2.2.
+- [ ] **`bool IsParameterName(string name)`** — whether a column name can name a parameter as it is.
+  By default, what every known driver reads: ASCII letters and digits, `_`, `$`, `#`, `.`, `@` (not
+  first) and any non-ASCII character (no whitespace first). Narrow it to what your engine reads. A
+  name it refuses is replaced in `ColumnDescriptor.ParameterName`; the replacement keeps ASCII
+  letters and digits and turns every other character into `_`.
+- [ ] **`StringComparer ParameterNameComparer`** — which parameter names your driver or server takes
+  for one; by default `OrdinalIgnoreCase`. Two columns of a table never get names equal under it. Both
+  members are read when a type is described.
 - [ ] **`TypeMapper CreateTypeMapper(TypeMapper builtIn)`** — the mapper of the provider; by
   default `builtIn`, which answers with the registered handlers and `MapClrType`. Override it to give
   columns handlers of your own (section 4). Called once per command builder; it must not return null.
-- [ ] Any statement method, when the engine needs different SQL. Keep the parameter names the base
-  uses: the core binds by name.
+- [ ] Any statement method, when the engine needs different SQL: override the overload that takes a
+  `TableDescriptor` (2.3).
 
 ### 2.2 The parameter seam: `PrepareParameter`
 
@@ -102,7 +111,25 @@ remove parameters, never rewrite SQL text. Known needs:
   `DateTimeKind.Unspecified`.
 - MySQL: none known.
 
-### 2.3 Registration and the `IDatabase` class
+### 2.3 Changing a statement
+
+Each statement method comes in two overloads: `GetInsertStatement(Type type)` describes the type and
+calls `GetInsertStatement(TableDescriptor table)`, and so on for `GetTableExistsStatement`,
+`GetDropTableStatement`, `GetCreateTableStatement`, `GetUpdateStatement`,
+`GetUpdateColumnStatement`, `GetDeleteStatement`, `GetQueryStatement` (with and without a filter
+type), `GetQueryByKeyStatement` and `GetQueryByKeysStatement`.
+
+- **Override the `TableDescriptor` overload.** It serves the default table and any other one.
+- Take every name from the descriptor (`table.NameFormatted`, `table.Name`, `table.Schema`, the
+  columns), never from the type, and return it as `TextStatement.TableDescriptor`.
+- Keep the parameter names the base uses: the core binds by name. The parameter of a column is
+  `FormatParameterName(column.ParameterName)`, not `column.Name`.
+- A builder that overrides a `Type` overload and not the matching `TableDescriptor` one keeps
+  working on the default table. A view of another table refuses it with a `DatabaseException`,
+  rather than run a statement the provider replaced. The same holds for an `ICommandBuilder` that
+  does not derive from `RelationalCommandBuilder`.
+
+### 2.4 Registration and the `IDatabase` class
 
 ```csharp
 public static class <Name>DatabaseExtensions
@@ -142,7 +169,7 @@ legacy path.
 
 These classes stay per provider on purpose: a shared base would save a few lines and add a public type.
 
-### 2.4 Project
+### 2.5 Project
 
 - [ ] Copy `cl2j.Database.SqlServer.csproj`: `IsPackable=true`, a NuGet `Description`, a reference
   to the driver and to `cl2j.Database`. No version: the repository publishes one shared version.

@@ -10,10 +10,12 @@
 | [apply a rule that depends on the column](#extend-the-type-mapping) (its name, its length, its entity) | a type mapper that extends the provider's | One class. Only the columns it gives a handler to are converted. |
 | [decide the whole type table myself](#replace-the-type-mapping) | a type mapper that replaces the provider's | You answer for every column. |
 | [produce my own keys](#my-own-key-generator) | an `IIdentifierGenerator` | One class. |
+| [read and write another table](#another-table) (an archive, a table per tenant) | `Table<T>(name)`, or `MapTable<T>` for a whole database | Nothing to the entity. A view builds its statements once. |
 | [support another database engine](#another-database-engine) | a provider, on `RelationalCommandBuilder` | The largest: SQL dialect, type map, bulk insert, tests. |
 
-Everything here belongs to one database: you set it up when you register that database in the
-container, so two databases of one application can be extended differently.
+Except for [a table view](#another-table), which you make where you need it, everything here belongs
+to one database: you set it up when you register that database in the container, so two databases of
+one application can be extended differently.
 
 **What it costs.** An entity that uses no extension has no per-row work added beyond a null check
 where a value is bound: it keeps its statements, its parameters and its reader. A handled column
@@ -702,6 +704,131 @@ public class Invoice
 `int`, `long` and `Guid` keys are filled by the server. For a key of your own type, the property needs
 a string-stored handler, and the generated string goes through `FromStored`. More:
 [Keys](keys.md#identifier-generators).
+
+## Another table
+
+**When.** The same entity lives in more than one table, or its table is not known when you write the
+class: an archive, a table per tenant or per month, a staging table filled before a swap, an
+application whose database names its tables differently. `[Table]` gives the declared table; a view
+or a mapping gives another one, for every operation that names a table.
+
+```cs
+using cl2j.Database;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = args[0]);
+services.AddSqlServerDatabase("tenant", o => o.ConnectionString = args[0])
+    .MapTable<Invoice>("TenantInvoices");                  // this database keeps its invoices there
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+var tenant = provider.GetRequiredKeyedService<IDatabase>("tenant");
+
+var current = database.Table<Invoice>();                   // the table of [Table]
+var archive = database.Table<Invoice>("InvoiceArchive");   // a table named at run time
+
+foreach (var table in new[] { current, archive, tenant.Table<Invoice>() })
+{
+    await table.DropTableIfExists();
+    await table.CreateTable();
+}
+
+await database.Insert(new Invoice { Customer = "Ada", Total = 10m });
+await database.Insert(new Invoice { Customer = "Bob", Total = 20m });
+await tenant.Insert(new Invoice { Customer = "Cy", Total = 30m });
+
+// Move the invoices to the archive, in one transaction
+await using (var connection = await database.CreateConnection())
+{
+    await using var transaction = await connection.BeginTransactionAsync();
+    var from = connection.Table<Invoice>(transaction);
+    var to = connection.Table<Invoice>("InvoiceArchive", transaction: transaction);
+
+    var invoices = await from.Query();
+    await to.BulkInsert(invoices);                          // the archive numbers its own rows
+    foreach (var invoice in invoices)
+        await from.Delete(invoice);
+
+    await transaction.CommitAsync();
+}
+
+Console.WriteLine((await current.Query()).Count);                                              // 0
+Console.WriteLine(string.Join(" ", (await archive.Query()).Select(i => i.Customer).Order()));  // Ada Bob
+Console.WriteLine((await tenant.Query<Invoice>()).Single().Customer);                          // Cy
+
+[Table("Invoices")]
+public class Invoice
+{
+    [Column(Key = KeyType.Key)]
+    public int Id { get; set; }
+
+    [Column(Length = 50)]
+    public string Customer { get; set; } = "";
+
+    [Column(Length = 18, Decimals = 2)]
+    public decimal Total { get; set; }
+}
+```
+
+**Which table.** The first line that applies:
+
+| The operation | Its table |
+|---|---|
+| goes through a view that names one: `Table<T>(name, schema)` | that name, in that schema or the server's default one |
+| runs on a database that maps the type: `MapTable<T>(name, schema)` | the mapped name, in that schema or the server's default one |
+| otherwise, the type has `[Table(name, Schema = ...)]` | that name and schema |
+| otherwise | the name of the type, in the server's default schema |
+
+A view without a name, `Table<T>()`, is the default table: the mapped one when there is a mapping.
+Nothing is inherited from one line to another: a view or a mapping without a schema does not take the
+schema of `[Table]`.
+
+**Behaviour.**
+
+- **Operations.** A view has `TableExists`, `CreateTable`, `CreateTableIfRequired`, `DropTable`,
+  `DropTableIfExists`, `Insert`, `BulkInsert`, `Update`, `UpdateColumn`, `Delete`, `DeleteKey`,
+  `Query`, `QueryStream`, `QuerySingle`, `QueryKey`, `QueryKeys`, `Exists`, `BuildSelectStatement`
+  and `NewKey`. Each does what the operation of the same name does elsewhere, with the type handlers,
+  the type mapper, key generation and identity write-back of the database, and takes an optional
+  `CancellationToken` last.
+- **Connection and transaction.** A view of a connection runs on that connection, in the transaction
+  it was made with; no operation takes another one. Make a view per transaction. A view of an
+  `IDatabase` opens a connection for each operation, and has no transaction.
+- **Mapping.** `MapTable` belongs to one database, named ones included, applies to that type exactly
+  (not to a type that derives from it) and is given once. It applies to the connections that database
+  opens: a connection you create yourself knows nothing of it.
+- **Names.** A name is one identifier: a dot is part of it, and the schema is the other argument. It
+  is quoted for the server, whatever it holds. A blank name or schema is an `ArgumentException`;
+  `null` is the default schema.
+
+**Cost and limits.**
+
+- A view builds each statement when first needed and keeps it, so keep a view you use repeatedly. A
+  table name given at run time is kept nowhere else: it enters no process-wide cache, whatever the
+  number of tables. `MapTable` is resolved once, when the database first describes the type. Without
+  a view or a mapping, nothing changes.
+- **Raw SQL is never rewritten.** `Query<T>(sql)`, `Execute` and the others read the tables your SQL
+  names. `BuildSelectStatement` on a view starts a statement on its table.
+- **Foreign keys** keep referencing the table their attribute names: a second table of order lines
+  still refers to `Orders`, not to a second table of orders. When the table has another name than the
+  declared one, `CreateTable` names each `[ForeignKey]` constraint after the attribute's name and a
+  hash of the table's, within 63 bytes, because a server takes a constraint name once. A referenced
+  table given without a schema is looked for as the server does it: SQL Server and PostgreSQL in the
+  default schema, MySQL in the database of the table being created.
+- **Schemas** are not created: `CreateTable` needs the schema to exist. On MySQL a schema is a
+  database.
+- **Lengths.** A table name holds 128 characters on SQL Server, 64 on MySQL and 63 bytes on
+  PostgreSQL, which cuts a longer one without an error: two long names that start alike are then one
+  table. The primary key constraint is named `PK_<table>` and counts against the same limit.
+- Quoting keeps a name from being read as SQL, not from choosing a table. When a name comes from user
+  input, check that this user may reach that table.
+- A view of another table needs a command builder that derives from `RelationalCommandBuilder`, as
+  those of the three providers do: see
+  [Implementing a provider](providers/implementing-a-provider.md).
 
 ## Another database engine
 

@@ -27,6 +27,11 @@
     <ProjectReference Include="..\cl2j.Database\cl2j.Database.csproj" />
   </ItemGroup>
 
+  <!-- The types made at run time, for column names that no source can spell out. -->
+  <ItemGroup>
+    <Compile Include="..\cl2j.Database.Tests\NamedColumn.cs" Link="NamedColumn.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- The source generator the cl2j.Database package brings to its consumers, so the shared entities
          are read on every provider by generated readers. The provider-only entities in each provider

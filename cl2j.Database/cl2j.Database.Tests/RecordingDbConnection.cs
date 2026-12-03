@@ -6,7 +6,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace cl2j.Database.Tests
 {
     /// <summary>
-    ///     An open connection that talks to nothing. Commands made from it accept parameters, report
+    ///     A connection, open until it is closed, that talks to nothing. Commands made from it accept parameters, report
     ///     one affected row, return no scalar and read an empty result set with the columns the test
     ///     gives it. It exists so the public paths of <c>ConnectionExtensions</c> can be run end to
     ///     end, as far as the point where a server would be needed.
@@ -34,14 +34,23 @@ namespace cl2j.Database.Tests
         public override string Database => string.Empty;
         public override string DataSource => string.Empty;
         public override string ServerVersion => string.Empty;
-        public override ConnectionState State => ConnectionState.Open;
+        private ConnectionState state = ConnectionState.Open;
+
+        public override ConnectionState State => state;
 
         public override void ChangeDatabase(string databaseName) => throw new NotSupportedException();
         /// <summary>True once the connection has been disposed.</summary>
         public bool WasDisposed { get; private set; }
 
-        public override void Close() { }
-        public override void Open() { }
+        public override void Close() => state = ConnectionState.Closed;
+        public override void Open() => state = ConnectionState.Open;
+
+        //A driver refuses a command on a closed connection.
+        internal void RequireOpen()
+        {
+            if (state != ConnectionState.Open)
+                throw new InvalidOperationException("The connection is closed.");
+        }
 
         protected override void Dispose(bool disposing)
         {
@@ -88,14 +97,26 @@ namespace cl2j.Database.Tests
                 throw CancelFailure;
         }
 
-        public override int ExecuteNonQuery() => 1;
-        public override object? ExecuteScalar() => connection.ScalarResult;
+        public override int ExecuteNonQuery()
+        {
+            connection.RequireOpen();
+            return 1;
+        }
+
+        public override object? ExecuteScalar()
+        {
+            connection.RequireOpen();
+            return connection.ScalarResult;
+        }
         public override void Prepare() { }
 
         protected override DbParameter CreateDbParameter() => connection.ParameterFactory?.Invoke() ?? new RecordingDbParameter();
 
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
-            => new DataTableReader(connection.ReaderShape);
+        {
+            connection.RequireOpen();
+            return new DataTableReader(connection.ReaderShape);
+        }
     }
 
     internal sealed class RecordingDbParameter : DbParameter

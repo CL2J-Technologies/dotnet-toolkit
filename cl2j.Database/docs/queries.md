@@ -61,6 +61,15 @@ var recent = await database.Query<Customer>(sql, new { since = DateTimeOffset.Ut
 
 On a connection it is synchronous: `connection.BuildSelectStatement<Customer>("WHERE ...")`.
 
+Raw SQL is never rewritten: it reads the table it names, whatever `MapTable` says. To start a statement on
+[another table](extending.md#another-table), ask its view:
+
+```cs
+var archive = database.Table<Customer>("CustomerArchive");
+var sql = await archive.BuildSelectStatement("WHERE [CreatedAt] > @since");
+var recent = await database.Query<Customer>(sql, new { since = DateTimeOffset.UtcNow.AddDays(-7) });
+```
+
 ## Streaming
 
 `Query` reads every row into a list before it returns. For a large result (an export, a report, a batch job)
@@ -126,3 +135,7 @@ see [Type mapping](type-mapping.md#reading-tables-the-library-did-not-create).
 
 The `DbConnection` methods have overloads taking a `CancellationToken` and an optional `DbTransaction`.
 `IDatabase` methods take neither. See [Transactions](transactions.md).
+
+A [table view](extending.md#another-table) takes the token as the last argument of each query, on a
+connection or a database, and carries the transaction it was made with. `Query(filter)` refuses a
+`CancellationToken` as its filter.

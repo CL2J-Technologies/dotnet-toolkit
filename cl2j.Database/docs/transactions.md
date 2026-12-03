@@ -25,6 +25,9 @@ await using (var transaction = await connection.BeginTransactionAsync())
 - A call that does not receive the transaction is not part of it. Forgetting the argument is not
   caught by the library.
 - A rollback undoes every statement that was given the transaction (`A_rollback_undoes_every_statement_of_the_transaction`).
+- A [table view](extending.md#another-table) is the exception to passing it on every call: it is made with the
+  transaction, `connection.Table<Order>(transaction)`, every operation on it runs in it, and none takes another.
+  Make a view for each transaction. `Table<Order>()` without a transaction is a view outside of any.
 
 ## What is covered by tests
 
@@ -32,6 +35,9 @@ Commit and rollback of `Insert`, `Update` and `DeleteKey`, always with `Cancella
 (`TransactionTests`). The overloads for `BulkInsert`, `UpdateColumn`, `Execute` and the queries accept a
 transaction too but have **no test** of their own (a `BulkInsert` rolled back with its transaction was observed
 to leave no rows).
+
+Every operation of a table view is covered committed and rolled back on the three servers
+(`TableViewTestsBase`), its table statements on SQL Server and PostgreSQL: MySQL commits DDL on its own.
 
 ## Limits
 

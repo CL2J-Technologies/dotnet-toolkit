@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Security.Cryptography;
+using System.Text;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -9,9 +10,10 @@ namespace cl2j.Database.CommandBuilders
     public abstract class CommandBuilderHelpers
     {
         public static TextStatement GetCreateTableStatement(Type type, IDatabaseFormatter formatter)
-        {
-            var tableDescriptor = TableDescriptorFactory.Create(type, formatter);
+            => GetCreateTableStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
+        internal static TextStatement GetCreateTableStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
+        {
             //More than one key column is a composite primary key: one table-level constraint over
             //all of them. A PRIMARY KEY on each column would make the server refuse the table
             //("multiple primary keys").
@@ -70,7 +72,7 @@ namespace cl2j.Database.CommandBuilders
                 //Foreign Key
                 var foreignKeyAttr = column.Property.GetAttribute<ForeignKeyAttribute>();
                 if (foreignKeyAttr is not null)
-                    lines.Add($"CONSTRAINT {formatter.FormatColumnName(foreignKeyAttr.Name)} FOREIGN KEY ({column.NameFormatted}) REFERENCES {formatter.FormatTableName(foreignKeyAttr.ReferenceTable, foreignKeyAttr.ReferenceSchema)}({formatter.FormatColumnName(foreignKeyAttr.ReferenceField)})");
+                    lines.Add($"CONSTRAINT {formatter.FormatColumnName(ForeignKeyName(foreignKeyAttr.Name, tableDescriptor))} FOREIGN KEY ({column.NameFormatted}) REFERENCES {formatter.FormatTableName(foreignKeyAttr.ReferenceTable, foreignKeyAttr.ReferenceSchema)}({formatter.FormatColumnName(foreignKeyAttr.ReferenceField)})");
             }
 
             if (compositeKey)
@@ -92,9 +94,10 @@ namespace cl2j.Database.CommandBuilders
         }
 
         public static TextStatement GetDropTableStatement(Type type, IDatabaseFormatter formatter)
-        {
-            var tableDescriptor = TableDescriptorFactory.Create(type, formatter);
+            => GetDropTableStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
+        internal static TextStatement GetDropTableStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
+        {
             return new TextStatement
             {
                 TableDescriptor = tableDescriptor,
@@ -103,12 +106,13 @@ namespace cl2j.Database.CommandBuilders
         }
 
         public static TextStatement GetInsertStatement(Type type, IDatabaseFormatter formatter)
-        {
-            var tableDescriptor = TableDescriptorFactory.Create(type, formatter);
+            => GetInsertStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
+        internal static TextStatement GetInsertStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
+        {
             var columns = tableDescriptor.Columns.Where(c => !IsSuppliedByTheServer(c));
             var fields = columns.Select(c => c.NameFormatted);
-            var parameters = columns.Select(c => formatter.FormatParameterName(c.Name));
+            var parameters = columns.Select(c => formatter.FormatParameterName(c.ParameterName));
 
             return new TextStatement
             {
@@ -118,16 +122,17 @@ namespace cl2j.Database.CommandBuilders
         }
 
         public static TextStatement GetUpdateStatement(Type type, IDatabaseFormatter formatter)
-        {
-            var tableDescriptor = TableDescriptorFactory.Create(type, formatter);
+            => GetUpdateStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
+        internal static TextStatement GetUpdateStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
+        {
             var sbSet = new StringBuilder();
             var columnsUpdate = tableDescriptor.Columns.Where(c => c.ColumnAtribute.Key == KeyType.None);
             foreach (var column in columnsUpdate)
             {
                 if (sbSet.Length > 0)
                     sbSet.Append(", ");
-                sbSet.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.Name)}");
+                sbSet.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.ParameterName)}");
             }
 
             var where = GetColumnWhereClause(tableDescriptor.Keys, formatter);
@@ -140,11 +145,13 @@ namespace cl2j.Database.CommandBuilders
         }
 
         public static TextStatement GetUpdateColumnStatement(Type type, string columnName, IDatabaseFormatter formatter)
+            => GetUpdateColumnStatement(TableDescriptorFactory.Create(type, formatter), columnName, formatter);
+
+        internal static TextStatement GetUpdateColumnStatement(TableDescriptor tableDescriptor, string columnName, IDatabaseFormatter formatter)
         {
-            var tableDescriptor = TableDescriptorFactory.Create(type, formatter);
             var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name == columnName && c.ColumnAtribute.Key == KeyType.None) ?? throw new ArgumentException($"Column '{columnName}' not found or is a key column.");
 
-            var updateColumnSql = $"{column.NameFormatted}={formatter.FormatParameterName(column.Name)}";
+            var updateColumnSql = $"{column.NameFormatted}={formatter.FormatParameterName(column.ParameterName)}";
             var where = GetColumnWhereClause(tableDescriptor.Keys, formatter);
 
             return new TextStatement
@@ -155,8 +162,10 @@ namespace cl2j.Database.CommandBuilders
         }
 
         public static TextStatement GetDeleteStatement(Type type, IDatabaseFormatter formatter)
+            => GetDeleteStatement(TableDescriptorFactory.Create(type, formatter), formatter);
+
+        internal static TextStatement GetDeleteStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
-            var tableDescriptor = TableDescriptorFactory.Create(type, formatter);
             var where = GetColumnWhereClause(tableDescriptor.Keys, formatter);
 
             return new TextStatement
@@ -167,8 +176,10 @@ namespace cl2j.Database.CommandBuilders
         }
 
         public static TextStatement GetQueryStatement(Type type, IDatabaseFormatter formatter)
+            => GetQueryStatement(TableDescriptorFactory.Create(type, formatter), formatter);
+
+        internal static TextStatement GetQueryStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
-            var tableDescriptor = TableDescriptorFactory.Create(type, formatter);
             var fields = tableDescriptor.Columns.Select(c => c.NameFormatted);
 
             return new TextStatement
@@ -179,8 +190,11 @@ namespace cl2j.Database.CommandBuilders
         }
 
         public static TextStatement GetQueryStatement(Type type, Type paramType, IDatabaseFormatter formatter)
+            => GetQueryStatement(TableDescriptorFactory.Create(type, formatter), paramType, formatter);
+
+        internal static TextStatement GetQueryStatement(TableDescriptor tableDescriptor, Type paramType, IDatabaseFormatter formatter)
         {
-            var statement = GetQueryStatement(type, formatter);
+            var statement = GetQueryStatement(tableDescriptor, formatter);
 
             var tableDescriptorParam = TableDescriptorFactory.Create(paramType, formatter);
             var where = GetColumnWhereClause(tableDescriptorParam.Columns, formatter);
@@ -261,8 +275,11 @@ namespace cl2j.Database.CommandBuilders
         }
 
         public static TextStatement GetQueryByKeyStatement(Type type, IDatabaseFormatter formatter)
+            => GetQueryByKeyStatement(TableDescriptorFactory.Create(type, formatter), formatter);
+
+        internal static TextStatement GetQueryByKeyStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
-            var statement = GetQueryStatement(type, formatter);
+            var statement = GetQueryStatement(tableDescriptor, formatter);
 
             var columnKeys = statement.TableDescriptor.Columns.Where(c => c.ColumnAtribute.Key != KeyType.None);
             var sb = new StringBuilder();
@@ -274,7 +291,7 @@ namespace cl2j.Database.CommandBuilders
                 if (sb.Length > 0)
                     sb.Append(" AND ");
 
-                sb.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.Name)}");
+                sb.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.ParameterName)}");
             }
             if (sb.Length > 0)
                 statement.Text += " WHERE " + sb.ToString();
@@ -283,8 +300,11 @@ namespace cl2j.Database.CommandBuilders
         }
 
         public static TextStatement GetQueryByKeysStatement(Type type, IEnumerable<object> values, IDatabaseFormatter formatter)
+            => GetQueryByKeysStatement(TableDescriptorFactory.Create(type, formatter), values, formatter);
+
+        internal static TextStatement GetQueryByKeysStatement(TableDescriptor tableDescriptor, IEnumerable<object> values, IDatabaseFormatter formatter)
         {
-            var statement = GetQueryStatement(type, formatter);
+            var statement = GetQueryStatement(tableDescriptor, formatter);
 
             var columnKeys = statement.TableDescriptor.Columns.Where(c => c.ColumnAtribute.Key != KeyType.None);
             if (columnKeys.Count() != 1)
@@ -312,6 +332,36 @@ namespace cl2j.Database.CommandBuilders
             return statement;
         }
 
+        //PostgreSQL stops at 63 bytes, MySQL at 64 characters and SQL Server at 128.
+        private const int ConstraintNameBytes = 63;
+
+        /// <summary>
+        ///     The name the attribute gives, in the table the type declares. In any other, a second
+        ///     table made from the same type would claim that name again, which SQL Server and MySQL
+        ///     refuse within a schema: the name is then the start of the declared one and a digest of
+        ///     it and of the table's, the same every time for the same table.
+        /// </summary>
+        private static string ForeignKeyName(string declared, TableDescriptor table)
+        {
+            if (table.DeclaredName is null || table.Name == table.DeclaredName)
+                return declared;
+
+            var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{declared}\0{table.Name}")).AsSpan(0, 8));
+
+            //Whole characters only: half of one is not a name.
+            var room = ConstraintNameBytes - digest.Length - 1;
+            var length = 0;
+            foreach (var rune in declared.EnumerateRunes())
+            {
+                room -= rune.Utf8SequenceLength;
+                if (room < 0)
+                    break;
+                length += rune.Utf16SequenceLength;
+            }
+
+            return $"{declared[..length]}_{digest}";
+        }
+
         private static string GetColumnWhereClause(List<ColumnDescriptor> columns, IDatabaseFormatter formatter)
         {
             var sb = new StringBuilder();
@@ -319,7 +369,7 @@ namespace cl2j.Database.CommandBuilders
             {
                 if (sb.Length > 0)
                     sb.Append(" AND ");
-                sb.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.Name)}");
+                sb.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.ParameterName)}");
             }
 
             return sb.ToString();

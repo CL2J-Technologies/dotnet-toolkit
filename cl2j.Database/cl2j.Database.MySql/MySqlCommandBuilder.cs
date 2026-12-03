@@ -40,6 +40,12 @@ namespace cl2j.Database.MySql
             return connection is MySqlConnection;
         }
 
+        //What MySqlConnector reads after the @: of ASCII, letters, digits, _ $ and the dot; any
+        //other character, except white space in first place.
+        protected override bool IsParameterName(string name)
+            => name.Length > 0 && !char.IsWhiteSpace(name[0])
+                && name.All(c => !char.IsAscii(c) || char.IsAsciiLetterOrDigit(c) || c is '_' or '$' or '.');
+
         //MySQL calls a database what SQL Server calls a schema: a type that names no schema lives in
         //the database of the connection.
         protected override string CurrentSchemaExpression => "DATABASE()";

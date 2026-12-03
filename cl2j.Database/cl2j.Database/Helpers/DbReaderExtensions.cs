@@ -80,7 +80,12 @@ namespace cl2j.Database.Helpers
             ArgumentNullException.ThrowIfNull(tableDescriptor);
 
             if (tableDescriptor.HasTypeHandler)
-                return GetOrCreate<(Type, TableDescriptor), T>(HandledRowReaders, (typeof(T), tableDescriptor), tableDescriptor);
+            {
+                //A descriptor of another table reads as the one it was made from does, and there is no
+                //end to the table names a program can make up.
+                var mapping = tableDescriptor.Origin ?? tableDescriptor;
+                return GetOrCreate<(Type, TableDescriptor), T>(HandledRowReaders, (typeof(T), mapping), mapping);
+            }
 
             return GetOrCreate<Type, T>(RowReaders, typeof(T), tableDescriptor);
         }
