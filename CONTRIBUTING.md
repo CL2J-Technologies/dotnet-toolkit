@@ -58,6 +58,13 @@ that picking up newer rules is a deliberate bump of that number, in a pull reque
 New behaviour and bug fixes come with tests, and the test is written before the fix. A test written
 afterwards passes immediately, which proves that it runs — not that it would have caught anything.
 
+For a bug, run the new test against the unfixed code and see it fail for the reason the bug
+describes; then fix, and see the whole suite pass. The pull request says what failed before.
+
+Every line a change adds or modifies is covered, 100%, in every library. Code the change does not
+touch is left as it is, and a gap it already had gets an issue of its own (see
+[Coverage](#coverage)).
+
 Every project must be registered in `dotnet-toolkit.slnx`. A test project outside the solution is
 never built and never run — `cl2j.Scripting.Tests` and `cl2j.FileStorage.Tests` were in exactly
 that state and had never executed in CI.
@@ -107,6 +114,11 @@ no floor. To see the numbers locally, run `dotnet test dotnet-toolkit.slnx -c Re
 `node .github/coverage/check-coverage.mjs ./coverage --print`. Do not use
 `--collect:"XPlat Code Coverage"`: that is the coverlet collector, no test project references it,
 and it produces nothing without saying so.
+
+**The target is 100% for every package.** New and modified lines reach it in the pull request that
+brings them. Lines that were uncovered before are left alone and tracked by issues under the
+coverage Feature; a line that cannot be reached is simplified away, or listed in the pull request
+with the reason.
 
 **The rule is a ratchet.** Raise a floor in the pull request that raises the number, not as a target
 to reach later. Never lower one to make a build pass: if coverage fell, add the tests that bring it

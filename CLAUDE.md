@@ -14,6 +14,20 @@ When you edit a method whose comments are in French, translate them as part of t
 deliberate sweep is fine too, but give it its own pull request — mixed into a behaviour change it
 buries the part a reviewer needs to read.
 
+## Tests — fundamental rules
+
+They apply to every library of the toolkit and to every change.
+
+1. **The test comes first.** For a bug: write the test, run it, see it fail for the reason the bug
+   describes, then fix, then see the whole suite pass. For new behaviour: the same, against the
+   missing behaviour. Report the failure seen before the fix in the pull request.
+2. **Every line a change adds or modifies is covered, 100%.** A pull request never lowers the
+   coverage of a package.
+3. **Code the change does not touch is left as it is,** even below 100%. An existing gap gets an
+   issue (`Backlog Item`) to bring it to 100%, not a fix mixed into an unrelated change.
+4. A line that truly cannot be reached is simplified away, or listed in the pull request with the
+   reason and followed by an issue. A fragile test is not a way to reach 100%.
+
 ## Issues
 
 - Every issue has a type: `Feature`, `Bug`, `Backlog Item` or `Idea`.
