@@ -112,7 +112,7 @@ namespace cl2j.Database.CommandBuilders
         {
             var columns = tableDescriptor.Columns.Where(c => !IsSuppliedByTheServer(c));
             var fields = columns.Select(c => c.NameFormatted);
-            var parameters = columns.Select(c => formatter.FormatParameterName(c.Name));
+            var parameters = columns.Select(c => formatter.FormatParameterName(c.ParameterName));
 
             return new TextStatement
             {
@@ -132,7 +132,7 @@ namespace cl2j.Database.CommandBuilders
             {
                 if (sbSet.Length > 0)
                     sbSet.Append(", ");
-                sbSet.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.Name)}");
+                sbSet.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.ParameterName)}");
             }
 
             var where = GetColumnWhereClause(tableDescriptor.Keys, formatter);
@@ -151,7 +151,7 @@ namespace cl2j.Database.CommandBuilders
         {
             var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name == columnName && c.ColumnAtribute.Key == KeyType.None) ?? throw new ArgumentException($"Column '{columnName}' not found or is a key column.");
 
-            var updateColumnSql = $"{column.NameFormatted}={formatter.FormatParameterName(column.Name)}";
+            var updateColumnSql = $"{column.NameFormatted}={formatter.FormatParameterName(column.ParameterName)}";
             var where = GetColumnWhereClause(tableDescriptor.Keys, formatter);
 
             return new TextStatement
@@ -291,7 +291,7 @@ namespace cl2j.Database.CommandBuilders
                 if (sb.Length > 0)
                     sb.Append(" AND ");
 
-                sb.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.Name)}");
+                sb.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.ParameterName)}");
             }
             if (sb.Length > 0)
                 statement.Text += " WHERE " + sb.ToString();
@@ -369,7 +369,7 @@ namespace cl2j.Database.CommandBuilders
             {
                 if (sb.Length > 0)
                     sb.Append(" AND ");
-                sb.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.Name)}");
+                sb.Append($"{column.NameFormatted}={formatter.FormatParameterName(column.ParameterName)}");
             }
 
             return sb.ToString();

@@ -226,14 +226,14 @@ namespace cl2j.Database
         #region Private
 
         private Task<List<T>> List(object? filter, CancellationToken cancellationToken)
-            => Run(nameof(Query), c => c.Query<T>(Select(c, filter), filter, cancellationToken, transaction), cancellationToken);
+            => Run(nameof(Query), c => ConnectionExtensions.ReadRows<T>(c, Select(c, filter), filter, true, transaction, cancellationToken), cancellationToken);
 
         private IAsyncEnumerable<T> Stream(object? filter, CancellationToken cancellationToken)
         {
             if (connection is not null)
-                return connection.QueryStream<T>(Select(connection, filter), filter, cancellationToken, transaction);
+                return ConnectionExtensions.StreamRows<T>(connection, Select(connection, filter), filter, true, transaction, cancellationToken);
 
-            return DatabaseStream.Over(database!.CreateConnection, c => c.QueryStream<T>(Select(c, filter), filter, cancellationToken), ex => Log(ex, nameof(QueryStream)), cancellationToken);
+            return DatabaseStream.Over(database!.CreateConnection, c => ConnectionExtensions.StreamRows<T>(c, Select(c, filter), filter, true, null, cancellationToken), ex => Log(ex, nameof(QueryStream)), cancellationToken);
         }
 
         private string Select(DbConnection c, object? filter)

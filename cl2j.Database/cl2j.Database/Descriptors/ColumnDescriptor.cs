@@ -9,6 +9,26 @@ namespace cl2j.Database.Descriptors
         public string Name { get; set; } = null!;
         public string NameFormatted { get; set; } = null!;
 
+        private string? parameterName;
+
+        /// <summary>
+        ///     The name the parameter of this column is written and bound under: <see cref="Name"/>,
+        ///     unless the driver would not read it, or would take it for the parameter of another
+        ///     column of the type. Set once, by <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public string ParameterName
+        {
+            get => parameterName ?? Name;
+            internal set => parameterName = value;
+        }
+
+        /// <summary>Set when <see cref="Name"/> can be the name of a parameter as it is.</summary>
+        internal bool KeepsName { get; set; }
+
+        //What a parameter object of raw SQL is bound under. The caller wrote the names of its
+        //properties in the SQL, so a name stays even where another differs by case alone.
+        internal string ObjectParameterName => KeepsName ? Name : ParameterName;
+
         public PropertyInfo Property { get; set; } = null!;
 
         public ColumnAttribute ColumnAtribute { get; set; } = null!;

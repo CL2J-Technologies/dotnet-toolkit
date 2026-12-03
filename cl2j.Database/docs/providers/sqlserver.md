@@ -26,7 +26,7 @@ call above and removed in the next major version.
 
 | Area | Behaviour |
 |---|---|
-| Identifiers | Wrapped in `[...]`, a `]` in the name doubled. A column name also names a parameter, which is not quoted: keep column names plain. |
+| Identifiers | Wrapped in `[...]`, a `]` in the name doubled. Any column name works: see [how its parameter is named](../schema.md). Names that differ only by case, width or kana count as one parameter name, so the second column is bound under another. The collation takes some other pairs for one, such as `ß` and `ss`: it then refuses them as two columns of a table. |
 | Default schema | `dbo`. Other schemas must already exist. |
 | Keys | `int`/`long` `Key` is `IDENTITY(1,1)`; `Guid` `Key` is `DEFAULT NEWID()`; the string key constraint is `CONSTRAINT [PK_<Table>] PRIMARY KEY CLUSTERED`. |
 | Identity back | `Insert<TIn, TOut>` appends `SELECT CAST(SCOPE_IDENTITY() ...)`. |

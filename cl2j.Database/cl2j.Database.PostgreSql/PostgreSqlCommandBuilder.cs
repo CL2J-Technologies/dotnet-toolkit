@@ -31,6 +31,11 @@ namespace cl2j.Database.PostgreSql
             return connection is NpgsqlConnection;
         }
 
+        //What Npgsql reads after the @. It compares parameter names without case, which the base
+        //does too.
+        protected override bool IsParameterName(string name)
+            => name.Length > 0 && name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.');
+
         //A table whose type names no schema lives in the first schema of the search path, which
         //current_schema() reports.
         protected override string CurrentSchemaExpression => "current_schema()";

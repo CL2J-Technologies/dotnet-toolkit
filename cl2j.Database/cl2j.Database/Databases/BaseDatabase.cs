@@ -1,6 +1,5 @@
 ﻿using System.Data.Common;
 using System.Diagnostics;
-
 using cl2j.Database.CommandBuilders;
 using Microsoft.Extensions.Logging;
 

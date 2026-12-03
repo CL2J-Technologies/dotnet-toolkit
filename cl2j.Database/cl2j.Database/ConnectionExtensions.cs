@@ -394,7 +394,7 @@ namespace cl2j.Database
 
             await using var cmd = CreateExecuteCommand(connection, sql, transaction);
             if (param is not null)
-                cmd.CreateObjectParameters(param, commandBuilder);
+                cmd.CreateObjectParameters(param, false, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
             return result;
         }
@@ -420,13 +420,17 @@ namespace cl2j.Database
         {
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
             var statement = param is null ? commandBuilder.GetQueryStatement(typeof(T)) : commandBuilder.GetQueryStatement(typeof(T), param.GetType());
-            return await Query<T>(connection, statement.Text, param, cancellationToken, transaction);
+            return await ReadRows<T>(connection, statement.Text, param, true, transaction, cancellationToken);
         }
 
         public static async Task<List<T>> Query<T>(this DbConnection connection, string sql, object? param = null)
             => await Query<T>(connection, sql, param, CancellationToken.None);
 
-        public static async Task<List<T>> Query<T>(this DbConnection connection, string sql, object? param, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task<List<T>> Query<T>(this DbConnection connection, string sql, object? param, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => ReadRows<T>(connection, sql, param, false, transaction, cancellationToken);
+
+        //isFilter: the statement is the library's, written from the properties of param.
+        internal static async Task<List<T>> ReadRows<T>(DbConnection connection, string sql, object? param, bool isFilter, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
@@ -435,7 +439,7 @@ namespace cl2j.Database
 
             await using var cmd = CreateExecuteCommand(connection, sql, transaction);
             if (param is not null)
-                cmd.CreateObjectParameters(param, commandBuilder);
+                cmd.CreateObjectParameters(param, isFilter, commandBuilder);
             await using var reader = await cmd.ExecuteReaderAsync(ReadBehavior, cancellationToken);
 
             var results = await reader.Read<T>(tableDescriptor);
@@ -476,7 +480,7 @@ namespace cl2j.Database
         {
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
             var statement = param is null ? commandBuilder.GetQueryStatement(typeof(T)) : commandBuilder.GetQueryStatement(typeof(T), param.GetType());
-            return QueryStream<T>(connection, statement.Text, param, cancellationToken, transaction);
+            return StreamRows<T>(connection, statement.Text, param, true, transaction, cancellationToken);
         }
 
         /// <inheritdoc cref="QueryStream{T}(DbConnection, object?)"/>
@@ -484,7 +488,11 @@ namespace cl2j.Database
             => QueryStream<T>(connection, sql, param, CancellationToken.None);
 
         /// <inheritdoc cref="QueryStream{T}(DbConnection, object?)"/>
-        public static async IAsyncEnumerable<T> QueryStream<T>(this DbConnection connection, string sql, object? param, [EnumeratorCancellation] CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static IAsyncEnumerable<T> QueryStream<T>(this DbConnection connection, string sql, object? param, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => StreamRows<T>(connection, sql, param, false, transaction, cancellationToken);
+
+        //isFilter: as in ReadRows.
+        internal static async IAsyncEnumerable<T> StreamRows<T>(DbConnection connection, string sql, object? param, bool isFilter, DbTransaction? transaction, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
@@ -494,7 +502,7 @@ namespace cl2j.Database
             //Disposed in reverse order when the enumeration ends, however it ends.
             await using var cmd = CreateExecuteCommand(connection, sql, transaction);
             if (param is not null)
-                cmd.CreateObjectParameters(param, commandBuilder);
+                cmd.CreateObjectParameters(param, isFilter, commandBuilder);
 
             //Default access, not SequentialAccess: a row reader resolves each column's ordinal by name,
             //reads the columns in the order of the type (not of the result set), and checks IsDBNull
@@ -551,7 +559,7 @@ namespace cl2j.Database
 
             await using var cmd = CreateExecuteCommand(connection, sql, transaction);
             if (param is not null)
-                cmd.CreateObjectParameters(param, commandBuilder);
+                cmd.CreateObjectParameters(param, false, commandBuilder);
             await using var reader = await cmd.ExecuteReaderAsync(ReadSingleBehavior, cancellationToken);
 
             return await reader.ReadSingle<T>(tableDescriptor);
@@ -571,7 +579,7 @@ namespace cl2j.Database
             var statement = view?.For(commandBuilder).SelectBy(param.GetType()) ?? commandBuilder.GetQueryStatement(typeof(T), param.GetType());
 
             await using var cmd = CreateExecuteCommand(connection, statement.Text, transaction);
-            cmd.CreateObjectParameters(param, commandBuilder);
+            cmd.CreateObjectParameters(param, true, commandBuilder);
 
             await using var reader = await cmd.ExecuteReaderAsync(ReadSingleBehavior, cancellationToken);
 
@@ -686,18 +694,21 @@ namespace cl2j.Database
 
         private static void CreateParameters<T, TValue>(this DbCommand command, T t, TableDescriptor tableDescriptor, string columnName, TValue? value, ICommandBuilder commandBuilder)
         {
-            var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name.Equals(columnName, StringComparison.OrdinalIgnoreCase)) ?? throw new ValidationException($"column '{columnName}' doesn't exists");
-            CreateParameter(command, column, value, commandBuilder);
+            //The column the statement sets, found as it finds it: two columns may differ by case alone.
+            var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name == columnName && c.ColumnAtribute.Key == DataAnnotations.KeyType.None) ?? throw new ValidationException($"column '{columnName}' doesn't exists");
+            CreateParameter(command, column, value, column.ParameterName, commandBuilder);
 
             //Ensure keys are also added for the where clause
             CreateKeyParameters(command, t!, tableDescriptor, commandBuilder);
         }
 
-        private static void CreateObjectParameters(this DbCommand command, object param, ICommandBuilder commandBuilder)
+        //A filter fills a statement written with the parameter names of its columns. Raw SQL was
+        //written by the caller, with the names of the properties.
+        private static void CreateObjectParameters(this DbCommand command, object param, bool isFilter, ICommandBuilder commandBuilder)
         {
-            var type = param.GetType();
-            var tableDescriptor = TableDescriptorFactory.Create(type, commandBuilder.DatabaseFormatter);
-            command.CreateParameters(param, tableDescriptor.Columns, commandBuilder);
+            var tableDescriptor = TableDescriptorFactory.Create(param.GetType(), commandBuilder.DatabaseFormatter);
+            foreach (var column in tableDescriptor.Columns)
+                command.CreateParameter(column, column.Property.GetValue(param, null), isFilter ? column.ParameterName : column.ObjectParameterName, commandBuilder);
         }
 
         private static void CreateKeyParameters<T>(this DbCommand command, T t, TableDescriptor tableDescriptor, ICommandBuilder commandBuilder)
@@ -714,7 +725,7 @@ namespace cl2j.Database
 
             var column = columns.First();
 
-            Bind(command, commandBuilder, column.Name, column, key);
+            Bind(command, commandBuilder, column.ParameterName, column, key);
         }
 
         /// <summary>
@@ -737,17 +748,17 @@ namespace cl2j.Database
         private static void CreateParameter(this DbCommand command, object t, ColumnDescriptor column, ICommandBuilder commandBuilder)
         {
             var value = column.Property.GetValue(t, null);
-            command.CreateParameter(column, value, commandBuilder);
+            command.CreateParameter(column, value, column.ParameterName, commandBuilder);
         }
 
-        private static void CreateParameter(this DbCommand command, ColumnDescriptor column, object? value, ICommandBuilder commandBuilder)
+        private static void CreateParameter(this DbCommand command, ColumnDescriptor column, object? value, string name, ICommandBuilder commandBuilder)
         {
             if (column.ColumnAtribute.Json)
-                Bind(command, commandBuilder, column.Name, column, ToJsonString(value), DbType.String);
+                Bind(command, commandBuilder, name, column, ToJsonString(value), DbType.String);
             else if (value is null && column.Property.PropertyType == Types.TypeDateTimeOffset && string.IsNullOrEmpty(column.ColumnAtribute.Default))
-                Bind(command, commandBuilder, column.Name, column, DateTimeOffset.UtcNow);
+                Bind(command, commandBuilder, name, column, DateTimeOffset.UtcNow);
             else
-                Bind(command, commandBuilder, column.Name, column, value);
+                Bind(command, commandBuilder, name, column, value);
         }
 
         private static void GenerateKeys<TIn>(TIn item, IEnumerable<ColumnDescriptor> keys, IIdentifierGenerator identifierGenerator)

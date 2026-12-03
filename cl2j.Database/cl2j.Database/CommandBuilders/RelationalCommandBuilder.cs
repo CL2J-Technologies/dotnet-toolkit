@@ -439,6 +439,25 @@ namespace cl2j.Database.CommandBuilders
             => "@" + name;
 
         /// <summary>
+        ///     Whether <paramref name="name"/> can be the name of a parameter as it is, without the
+        ///     marker <see cref="FormatParameterName"/> adds. A column whose name cannot is written
+        ///     and bound under another one, <see cref="ColumnDescriptor.ParameterName"/>. Asked once
+        ///     per column, when a type is described. This implementation accepts what at least one
+        ///     of the drivers of the library reads: a provider says what its own refuses.
+        /// </summary>
+        protected virtual bool IsParameterName(string name)
+            => ParameterNaming.IsReadByAKnownDriver(name);
+
+        /// <summary>
+        ///     How the driver compares the names of parameters: no two columns of a type are given
+        ///     names it takes for one. Without regard to case here.
+        /// </summary>
+        protected virtual StringComparer ParameterNameComparer => StringComparer.OrdinalIgnoreCase;
+
+        internal void NameParameters(IReadOnlyList<ColumnDescriptor> columns)
+            => ParameterNaming.Assign(columns, IsParameterName, ParameterNameComparer);
+
+        /// <summary>
         ///     The column type for a property, then <c>DEFAULT x</c> when the column declares one.
         ///
         ///     <para>

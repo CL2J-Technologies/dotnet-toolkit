@@ -1,5 +1,6 @@
 ﻿using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
@@ -16,6 +17,16 @@ namespace cl2j.Database.SqlServer
         {
             return connection is SqlConnection;
         }
+
+        //The server compares parameter names by its collation, which takes more for one than case:
+        //a width, a kana, a character that weighs nothing. Not everything a collation folds is here
+        //(ß and ss stay apart): a database that folds names so refuses two columns named that way.
+        private static readonly StringComparer ParameterNames = StringComparer.Create(CultureInfo.InvariantCulture,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreKanaType | CompareOptions.IgnoreWidth);
+
+        protected override bool IsParameterName(string name) => SqlServerParameterNames.IsValid(name);
+
+        protected override StringComparer ParameterNameComparer => ParameterNames;
 
         //dbo is what SQL Server puts a table in when the type names no schema.
         protected override string? DefaultSchemaName => "dbo";

@@ -68,8 +68,13 @@ CREATE TABLE [billing].[Invoice]
 - `Default` is appended as `DEFAULT <expression>` (raw SQL, e.g. `Default = "SYSUTCDATETIME()"`).
   See [Edge cases](edge-cases.md#default-is-ddl-only): the library's own `Insert` never relies on it.
 - Names are quoted for the server (`[...]` on SQL Server, with a `]` in the name doubled). Quoting keeps a name
-  from being read as SQL, not from choosing a table: see [Another table](extending.md#another-table). A column
-  name also names a parameter, which is not quoted, so keep column names plain.
+  from being read as SQL, not from choosing a table: see [Another table](extending.md#another-table).
+- A column also names a parameter. A name the server reads as one, such as `Name`, `Café` or `a_1`, is used as it
+  is. Otherwise (a space, a bracket, a quote) the parameter name keeps the ASCII letters and digits and turns every
+  other character into `_`, and a suffix such as `_2` keeps two columns of a table apart: `a b` is bound as `@a_b`,
+  or as `@a_b_2` next to a column `a_b`. `ColumnDescriptor.ParameterName` gives the name. The parameter object of
+  raw SQL keeps its names (the property, or `Column(Name = ...)`); only one that is no parameter name is replaced
+  the same way.
 
 ## Foreign keys
 

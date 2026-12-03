@@ -82,6 +82,12 @@ namespace cl2j.Database.Descriptors
                 });
             }
 
+            //Before the types, so that a type mapper sees the name a column is bound under.
+            if (formatter is RelationalCommandBuilder builder)
+                builder.NameParameters(columnsDescriptors);
+            else
+                ParameterNaming.Assign(columnsDescriptors, ParameterNaming.IsReadByAKnownDriver, StringComparer.OrdinalIgnoreCase);
+
             var tableMetaData = type.GetTableMetaData();
             var keys = columnsDescriptors.GetKeys();
 
