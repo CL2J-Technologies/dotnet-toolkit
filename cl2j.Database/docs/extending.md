@@ -22,9 +22,11 @@ where a value is bound: it keeps its statements, its parameters and its reader. 
 converts each value it writes and reads.
 An entity with a handler of a **new** type keeps the reader [generated at build time](row-reader.md).
 An entity with a handler of a **built-in type or an enum** is read by the run-time reader instead,
-which is built on the first read of the type, so that first read is slower. The speed of later reads
-has not been measured. The same holds whether the handler comes from `AddTypeHandler` or from a
-[type mapper](#extend-the-type-mapping).
+which is built on the first read of the type, so that first read is slower. The same holds whether
+the handler comes from `AddTypeHandler` or from a [type mapper](#extend-the-type-mapping). The later
+reads of the run-time reader were [measured](../../benchmarks/README.md#generated-reader-against-run-time-reader-steady-state)
+on an entity without a handler: the same speed as the generated reader from 100 rows up, at most about
+25 ns per call more at one row, the same allocations. What the conversion of a handled value costs was not measured.
 
 Each example below is a whole program. It takes a connection string as its first argument:
 

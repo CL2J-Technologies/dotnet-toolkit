@@ -26,14 +26,14 @@ var byAda = await database.Query<Sale>(new { Customer = "Ada" });          // WH
 
 await using var connection = await database.CreateConnection();
 var same = await connection.QueryKey<Sale>(sale.Id);                       // by the key column
-await connection.BulkInsert(manySales);                                    // SqlBulkCopy: 1,000,000 rows in about 1.7 s
+await connection.BulkInsert(manySales);                                    // SqlBulkCopy: 1,000,000 rows in about 1.6 s
 ```
 
 # Why cl2j.Database
 
 - **The same speed as Dapper and hand-written ADO.NET.** Reads are within noise of both, at one row and at 10,000.
-- **Far lighter than EF Core.** A one-row read allocates 6.5 KB, against 73.8 KB for EF Core 10; EF Core allocates 6 to 14 times what hand-written code does on small reads, cl2j.Database about 1.1 to 1.3 times. EF Core is also about 13 to 31 percent slower on those reads.
-- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.70 s, against 1.61 s for hand-written `SqlBulkCopy` and 39.2 s for EF Core `AddRange` + `SaveChanges`.
+- **Far lighter than EF Core.** A one-row read allocates 6.54 KB, against 73.84 KB for EF Core 10; EF Core allocates 6 to 14 times what hand-written code does on small reads, cl2j.Database about 1.1 to 1.3 times. EF Core is also about 20 to 42 percent slower on list reads.
+- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.62 s, against 1.57 s for hand-written `SqlBulkCopy` and 37.0 s for EF Core `AddRange` + `SaveChanges`.
 - **The SQL is written for you.** `CreateTable`, `Insert`, `Update`, `Delete`, `QueryKey`, `QueryKeys` (batched) and queries by example come from the class.
 - **JSON columns with one attribute:** `Json = true`.
 - **Extensible per database:** your own property types, another storage rule for a built-in type, provider-specific columns, your own key generator, another engine ([Extending](#extending-cl2jdatabase)).
@@ -49,9 +49,9 @@ Numbers come from the [benchmarks](https://github.com/CL2J-Technologies/dotnet-t
 | | cl2j.Database | Dapper | EF Core 10 |
 |---|---|---|---|
 | SQL written for you | CRUD, queries by example and key, `CREATE TABLE` | No: you write every statement | Yes, from LINQ |
-| Read speed (benchmark) | Parity with ADO.NET | Parity with ADO.NET | About 1.1 to 1.3 times the time |
-| One-row read, allocated | 6.5 KB | 6.8 KB | 73.8 KB |
-| Bulk insert, 1M rows | 1.70 s, built in | No bulk API of its own | 39.2 s with `AddRange` + `SaveChanges` |
+| Read speed (benchmark) | Parity with ADO.NET | Parity with ADO.NET | About 1.2 to 1.4 times the time on lists |
+| One-row read, allocated | 6.54 KB | 6.76 KB | 73.84 KB |
+| Bulk insert, 1M rows | 1.62 s, built in | No bulk API of its own | 37.0 s with `AddRange` + `SaveChanges` |
 | JSON column | `Json = true` | You serialize | Supported through owned-type mapping |
 | `DbContext` / change tracking | None, by design | None | Yes |
 | LINQ, joins, navigation properties | No: write SQL | No: write SQL | Yes |
