@@ -91,7 +91,7 @@ published package, as for the benchmarks.
 ## Results
 
 cl2j.Database 6.7.0, BenchmarkDotNet 0.15.8 (default job for the end-to-end suites), .NET 10.0.15
-(SDK 10.0.115), Microsoft.Data.SqlClient 6.1.8 (as referenced by cl2j.Database.SqlServer), EF Core
+(SDK 10.0.115), Microsoft.Data.SqlClient 6.1.8, EF Core
 10.0.15, Dapper 2.1.100, SQL Server 2022 (`mcr.microsoft.com/mssql/server:2022-latest`) in Docker, on
 Ubuntu 26.04 in WSL 2, Release build. Measured on 2026-12-03.
 
@@ -394,7 +394,8 @@ The run-time reader (expression tree, built on the first read) and the generated
 on the mapping suite, 6.7.0, in two mapping-only runs one after the other (generated, then
 run-time). Each benchmark process reported which reader it used: the run-time reader in all 6 processes
 of the second run, the generated one in all 9 of the first. The run-time reader was switched on by a throwaway module initializer that set the `cl2j.Database.DisableGeneratedReaders`
-switch; that initializer is not part of the repository. The same experiment can be done with the
+switch; that initializer is not part of the repository. An application turns the switch on as described in
+[Turning the generated readers off](../cl2j.Database/docs/row-reader.md#turning-the-generated-readers-off). The same experiment can be done with the
 switch in the runtimeconfig, for example with a `RuntimeHostConfigurationOption` item for
 `cl2j.Database.DisableGeneratedReaders` set to `true`.
 
