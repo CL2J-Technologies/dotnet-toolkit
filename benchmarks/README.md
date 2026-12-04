@@ -393,11 +393,10 @@ shorter than 6.6.2's.
 The run-time reader (expression tree, built on the first read) and the generated reader were compared
 on the mapping suite, 6.7.0, in two mapping-only runs one after the other (generated, then
 run-time). Each benchmark process reported which reader it used: the run-time reader in all 6 processes
-of the second run, the generated one in all 9 of the first. The run-time reader was switched on by a throwaway module initializer that set the `cl2j.Database.DisableGeneratedReaders`
-switch; that initializer is not part of the repository. An application turns the switch on as described in
-[Turning the generated readers off](../cl2j.Database/docs/row-reader.md#turning-the-generated-readers-off). The same experiment can be done with the
-switch in the runtimeconfig, for example with a `RuntimeHostConfigurationOption` item for
-`cl2j.Database.DisableGeneratedReaders` set to `true`.
+of the second run, the generated one in all 9 of the first. The run-time reader was switched on by a
+throwaway module initializer that set the `cl2j.Database.DisableGeneratedReaders` switch; that
+initializer is not part of the repository. An application turns the switch on as described in
+[Turning the generated readers off](../cl2j.Database/docs/row-reader.md#turning-the-generated-readers-off).
 
 | Rows | Generated reader | Run-time reader | Allocated (both) |
 | ---: | ---: | ---: | ---: |
