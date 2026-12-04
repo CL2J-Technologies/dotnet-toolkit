@@ -21,9 +21,9 @@ From [`benchmarks/README.md`](../../benchmarks/README.md), 1,000,000 rows into S
 
 | | Time |
 |---|---|
-| cl2j.Database `BulkInsert` | 1.70 s |
-| Hand-written `SqlBulkCopy` | 1.61 s |
-| EF Core | 39.2 s |
+| cl2j.Database `BulkInsert` | 1.62 s |
+| Hand-written `SqlBulkCopy` | 1.57 s |
+| EF Core | 37.0 s |
 
 Dapper has no bulk API of its own (Dapper Plus is a commercial add-on), so there is no like-for-like Dapper
 row. The benchmark used `Connection Timeout=300`.

@@ -59,8 +59,11 @@ In the last group, the run-time reader reports the problem the same way it alway
 [Errors and diagnostics](errors-and-diagnostics.md)), or reads the type if the rules allow it.
 
 The first read of a type served by the run-time reader costs a few milliseconds to build it (about 7 ms
-more than the generated one in the [cold start measure](../../benchmarks/README.md#cold-start): 23 ms
-against 16 ms for the whole first call). Afterwards both are equally fast.
+more than the generated one in the [cold start measure](../../benchmarks/README.md#cold-start-662-against-670): 23 ms
+against 17 ms for the whole first call). In steady state the
+[measurement](../../benchmarks/README.md#generated-reader-against-run-time-reader-steady-state) shows the same
+speed and the same allocations from 100 rows up, and at one row a difference of at most about 25 ns per
+call, which one pair of runs does not establish.
 
 ## Turning the generated readers off
 
