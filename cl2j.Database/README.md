@@ -26,38 +26,39 @@ var byAda = await database.Query<Sale>(new { Customer = "Ada" });          // WH
 
 await using var connection = await database.CreateConnection();
 var same = await connection.QueryKey<Sale>(sale.Id);                       // by the key column
-await connection.BulkInsert(manySales);                                    // SqlBulkCopy: 1,000,000 rows in about 1.5 s
+await connection.BulkInsert(manySales);                                    // SqlBulkCopy: 1,000,000 rows in about 1.6 s
 ```
 
 # Why cl2j.Database
 
-- **The same speed as Dapper and hand-written ADO.NET.** Reads are within noise of both, at one row and at 10,000.
-- **Far lighter than EF Core.** A one-row read allocates 6.9 KB, against 73.8 KB for EF Core 10; EF Core allocates 6 to 14 times what hand-written code does on small reads, cl2j.Database about 1.2 times. EF Core is also about 20 to 30 percent slower on those reads.
-- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.53 s, against 1.48 s for hand-written `SqlBulkCopy` and 34.4 s for EF Core `AddRange` + `SaveChanges`.
+- **The speed of hand-written ADO.NET.** Reads are within 8 percent of hand-written code from one row to 10,000, and within noise of Dapper at one row and at 100. At 10,000 rows cl2j.Database is ahead of Dapper: 4.94 ms and 1,664 KB, against 5.67 ms and 2,227 KB, and the 6.5.3 run on the benchmarks page shows the same lead (4.85 against 5.45 ms).
+- **Far lighter than EF Core.** A one-row read allocates 6.54 KB, against 73.84 KB for EF Core 10; EF Core allocates 6 to 14 times what hand-written code does on small reads, cl2j.Database about 1.1 to 1.3 times. EF Core is also about 20 to 42 percent slower on list reads.
+- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.62 s, against 1.57 s for hand-written `SqlBulkCopy` and 37.0 s for EF Core `AddRange` + `SaveChanges`.
 - **The SQL is written for you.** `CreateTable`, `Insert`, `Update`, `Delete`, `QueryKey`, `QueryKeys` (batched) and queries by example come from the class.
 - **JSON columns with one attribute:** `Json = true`.
+- **Extensible per database:** your own property types, another storage rule for a built-in type, provider-specific columns, your own key generator, another engine ([Extending](#extending-cl2jdatabase)).
 - **Generated, prefixed keys.** `KeyPrefix = "sal_"` gives identifiers you can attribute to a table in a log, with a pluggable generator.
 - **Plan-cache-friendly parameters.** They are declared from the column, not from the value, so the server's plan cache stays small and a `varchar` key stays seekable ([details](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/parameters-and-plan-cache.md)).
 - **Three database engines behind one API:** SQL Server, MySQL and PostgreSQL, each tested against a real server.
 - **18 types round-tripped against a real SQL Server**, with what each keeps and loses written down ([Type mapping](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-mapping.md)); the MySQL and PostgreSQL pages list their own mapping.
 
-Numbers come from the [benchmarks](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/benchmarks/README.md): one run, one workstation, SQL Server only, in a local container, steady state (the one-off cost of the first read of each type is excluded). Read them as ratios, not as absolute times.
+Numbers come from the [benchmarks](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/benchmarks/README.md): one run, one workstation, SQL Server only, in a local container, steady state. Read them as ratios, not as absolute times.
 
 ## How it compares
 
 | | cl2j.Database | Dapper | EF Core 10 |
 |---|---|---|---|
 | SQL written for you | CRUD, queries by example and key, `CREATE TABLE` | No: you write every statement | Yes, from LINQ |
-| Read speed (benchmark) | Parity with ADO.NET | Parity with ADO.NET | About 1.2 to 1.3 times the time |
-| One-row read, allocated | 6.9 KB | 6.8 KB | 73.8 KB |
-| Bulk insert, 1M rows | 1.53 s, built in | No bulk API of its own | 34.4 s with `AddRange` + `SaveChanges` |
+| Read speed (benchmark) | Parity with ADO.NET | Parity with ADO.NET up to 100 rows, about 1.2 times the time at 10,000 | About 1.2 to 1.4 times the time on lists |
+| One-row read, allocated | 6.54 KB | 6.76 KB | 73.84 KB |
+| Bulk insert, 1M rows | 1.62 s, built in | No bulk API of its own | 37.0 s with `AddRange` + `SaveChanges` |
 | JSON column | `Json = true` | You serialize | Supported through owned-type mapping |
 | `DbContext` / change tracking | None, by design | None | Yes |
 | LINQ, joins, navigation properties | No: write SQL | No: write SQL | Yes |
 | Migrations | No: `CreateTable` only | No | Yes |
 | Databases | SQL Server, MySQL, PostgreSQL | Any ADO.NET provider | Many |
 
-**Lightweight by design, which means no LINQ, no migrations and no change tracking.** `cl2j.Database` also needs Roslyn at runtime (the row mapper is compiled on the first read of each type, see [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42)) and handles one table per call: for joins, you write the SQL.
+**Lightweight by design, which means no LINQ, no migrations and no change tracking.** It handles one table per call: for joins, you write the SQL. The row readers are generated at build time, so nothing is compiled at run time ([How rows are read](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/row-reader.md)).
 
 # Getting started
 
@@ -78,7 +79,7 @@ Install-Package cl2j.Database.SqlServer   # or cl2j.Database.MySql, or cl2j.Data
   The examples below use SQL Server; the provider pages show the same wiring for the other two. To write another provider, see [Implementing a provider](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/implementing-a-provider.md).
 - Target framework: `net10.0`. It replaces `cl2j.DataStore.Database-deprecated` (see [Migrating](#migrating-from-cl2jdatastoredatabase-deprecated)).
 
-Wiring is four steps, one of them outside dependency injection: see [Wiring it up](#wiring-it-up) below, or the [Getting started](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/getting-started.md) page.
+Wiring is one call per provider, `services.AddSqlServerDatabase(...)` or its MySQL and PostgreSQL siblings: see [Wiring it up](#wiring-it-up) below, or the [Getting started](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/getting-started.md) page.
 
 # Features
 
@@ -88,15 +89,19 @@ Every page lists what the repository's tests prove and says plainly what the lib
 |---|---|
 | Install, wiring, a first CRUD, running without a host | [Getting started](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/getting-started.md) |
 | Tables as classes: `[Table]`, `[Column]`, `[ForeignKey]`, `[Ignore]` | [Entities and attributes](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/entities-and-attributes.md) |
+| The same entity in another table: a view named at run time, or a table mapped per database | [Another table](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/extending.md#another-table) |
 | Identity, `NEWID()`, string and generated keys, custom generators | [Keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/keys.md) |
-| Queries by example, by key and by batch of keys, raw SQL, `Exists` | [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md) |
+| Queries by example, by key and by batch of keys, raw SQL, `Exists`, streaming with `IAsyncEnumerable<T>` | [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md) |
 | Insert, update (whole row or one column), delete | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
 | `SqlBulkCopy` from a list | [Bulk insert](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/bulk-insert.md) |
 | Properties stored as JSON | [JSON columns](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/json-columns.md) |
+| Properties of your own types (`Email`, `Money`, `OrderId`) through type handlers | [Type handlers](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md) |
+| Extending: own types, built-in type overrides, provider-specific columns, the type mapping itself, key generators, other engines | [Extending cl2j.Database](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/extending.md) |
 | Commit and rollback across several writes | [Transactions](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/transactions.md) |
 | Create, drop and check tables, foreign keys, defaults | [Schema](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/schema.md) |
 | 18 tested types, what each keeps and loses | [Type mapping](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-mapping.md) |
 | Parameter declarations and plan-cache behaviour | [Parameters and the plan cache](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/parameters-and-plan-cache.md) |
+| Row readers generated at build time, the run-time fallback, Native AOT notes | [How rows are read](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/row-reader.md) |
 | Exceptions and logging | [Errors and diagnostics](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/errors-and-diagnostics.md) |
 | The non-obvious behaviour, in one list | [Edge cases](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/edge-cases.md) |
 | Per-database specifics | [SQL Server](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/sqlserver.md), [MySQL](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/mysql.md), [PostgreSQL](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/postgresql.md) |
@@ -105,58 +110,91 @@ Every page lists what the repository's tests prove and says plainly what the lib
 
 # Wiring it up
 
-Four steps, and the last one is **outside dependency injection**. This is the SQL Server version; MySQL and PostgreSQL use the same steps with `MySqlDatabase` and `MySql.Register()`, or `PostgreSqlDatabase` and `PostgreSql.Register()` (see their provider pages):
+Since 6.7.0 the provider is registered **in the container**, in one call. This is the SQL Server version; MySQL and PostgreSQL use `AddMySqlDatabase` and `AddPostgreSqlDatabase` with the same shape (see their provider pages):
 
 ```cs
-using cl2j.Database;
 using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-// 1. Options (DatabaseOptions).
-builder.Services.AddDatabase();
-
-// 2. The provider.
-builder.Services.AddSingleton<IDatabase>(sp => new cl2j.Database.SqlServer.SqlServerDatabase(
-    connectionString,
-    new DatabaseOptions(),
-    sp.GetRequiredService<ILogger<cl2j.Database.SqlServer.SqlServerDatabase>>()));
+builder.Services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);
 
 var host = builder.Build();
-
-// 3. Logger and options, once the host is built.
-host.UseDatabase();
-
-// 4. The SQL Server command builder (static, process-wide registry).
-cl2j.Database.SqlServer.SqlServer.Register();
-
 host.Run();
 ```
 
-**Without step 4, everything compiles, the application starts, and only the first database call fails:**
+`IDatabase` is then injected like any service, and `await database.CreateConnection()` hands out an open connection for the `DbConnection` extensions:
 
+```cs
+public class OrderService(IDatabase database)
+{
+    public async Task<List<Order>> Recent()
+    {
+        await using var connection = await database.CreateConnection();
+        return await connection.Query<Order>("SELECT * FROM [Order] ORDER BY [Id] DESC");
+    }
+}
 ```
-cl2j.Database.Exceptions.DatabaseException: No CommandBuilder registered for connection 'SqlConnection'
+
+What the registration does:
+
+- Registers the provider's `ICommandBuilder`, the `DatabaseOptions` (with the options system) and `IDatabase`, all as singletons, and calls `AddLogging()`. The logger comes from `ILoggerFactory.CreateLogger("cl2j.Database")`, so the category `cl2j.Database` can be filtered in `Logging:LogLevel`.
+- **Validates the configuration when the host starts**, not at the first query. A missing connection string, an undefined `TraceLevel` or `ExceptionLevel`, or a negative `BulkInsertTimeout` stop the host with an `OptionsValidationException` whose message names the setting:
+
+  ```
+  Microsoft.Extensions.Options.OptionsValidationException: DatabaseOptions: ConnectionString is required.
+  ```
+
+- Takes the identifier generator as an optional parameter: `AddSqlServerDatabase(o => ..., new PrefixedV7Generator())` (see [Replacing the identifier generator](#replacing-the-identifier-generator)).
+- Returns an `IDatabaseBuilder` (`Services` and `Name`), the hook for per-database extensions: [type handlers](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md) are registered on it, with `.AddTypeHandler<Email, string>(e => e.Address, s => new Email(s))`, and the type mapping of the database is extended or replaced with `.UseTypeMapper(ours => new HouseRules(ours))`.
+
+## Which options and logger apply
+
+A connection opened by `IDatabase.CreateConnection()` **carries the command builder, the options and the logger of the database that opened it**. The `DbConnection` extensions called on it (`Insert`, `BulkInsert`, `CreateTable`, ...) use those, so `IDatabase` and the extensions read the same `DatabaseOptions`: the one you configured in the registration. Statement tracing goes to that database's logger at its `TraceLevel`, and `BulkInsert` uses its `BulkInsertTimeout`.
+
+A connection you create yourself (`new SqlConnection(...)`) carries nothing, so the extensions fall back to the **static** configuration of the legacy path (see below). Prefer `CreateConnection()`.
+
+## Several configurations in one process
+
+Give each registration a name and resolve it by key. Each keeps its own options, logger, command builder and identifier generator, and they can target different providers:
+
+```cs
+builder.Services.AddSqlServerDatabase("orders", o => o.ConnectionString = ordersConnectionString);
+builder.Services.AddPostgreSqlDatabase("reporting", o =>
+{
+    o.ConnectionString = reportingConnectionString;
+    o.BulkInsertTimeout = TimeSpan.FromMinutes(10);
+});
+
+public class ReportService([FromKeyedServices("reporting")] IDatabase reporting) { /* ... */ }
 ```
 
-`CommandBuilderFactory` is a static registry, so the registration does not go through DI. Calling `Register` again replaces the previous registration of the same provider, which is how you change the identifier generator (see below).
+A name can be used once (a second registration with the same name throws), and a named registration does not provide the unnamed `IDatabase`. Its options are read with `IOptionsMonitor<DatabaseOptions>.Get("reporting")`.
 
-Notes on the other steps:
+## Migrating from `Register()` / `UseDatabase()`
 
-- `UseDatabase` is defined on `IHost` and on `ServiceProvider`. It sets **static** state (`ConnectionExtensions.Logger` and `ConnectionExtensions.DatabaseOptions`), so call it once, at startup. The logger comes from `ILoggerFactory.CreateLogger("cl2j.Database")`, so the logging of a standard host works with nothing extra and the category `cl2j.Database` can be filtered in `Logging:LogLevel`. Without an `ILoggerFactory` it falls back to a registered non-generic `ILogger`; if there is none either, the static logger stays `null` and the statement tracing done by the `DbConnection` extensions is off.
-- The optional `register` parameter of `AddDatabase(databaseOptions, register)` is only a callback that receives the `IServiceCollection`. It does not register the provider.
-- `DatabaseOptions` has `TraceLevel` (default `Trace`), `ExceptionLevel` (default `Debug`) and `BulkInsertTimeout`. `AddDatabase(o => ...)` configures the options read by `UseDatabase`; the instance given to `SqlServerDatabase` is the one used by `IDatabase` calls. Pass the same settings to both.
+The static entry points still work, unchanged, and are marked `[Obsolete]`. They are removed in the next major version.
 
-> `cl2j.Database` compiles the row-to-object mapper with Roslyn (through `cl2j.Scripting`) on the **first read** of each type. `Microsoft.CodeAnalysis.CSharp` must therefore be deployed with your application. See [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42).
+| Before | After |
+|---|---|
+| `cl2j.Database.SqlServer.SqlServer.Register(generator)` (and the MySQL and PostgreSQL ones) | `services.AddSqlServerDatabase(o => ..., generator)` |
+| `services.AddDatabase(...)` + `host.UseDatabase()` | the registration above; nothing to call after the host is built |
+| `services.AddSingleton<IDatabase>(sp => new SqlServerDatabase(connectionString, options, logger))` | resolve the registered `IDatabase`; the connection string is `DatabaseOptions.ConnectionString` |
+| `new SqlConnection(connectionString)` then the extensions | `await database.CreateConnection()` then the extensions |
+| `ConnectionExtensions.Logger` / `ConnectionExtensions.DatabaseOptions` | the logger and options of the registration |
+
+The two paths can coexist during a migration. On the legacy path, `UseDatabase` sets **static** state that the `DbConnection` extensions read, and the options given to the `SqlServerDatabase` constructor are the ones `IDatabase` reads, so the two can disagree: pass the same settings to both. On the DI path they cannot, because there is one set of options per database.
+
+> **No compiler at run time.** Since 6.7.0 the row-to-object readers are written at build time by a source generator that ships inside the `cl2j.Database` package, so there is nothing extra to deploy and no compile on the first read. A type the generator cannot see is read by a reader the runtime builds from an expression tree, which needs no compiler either. Up to 6.6.x, the reader was compiled with Roslyn on the first read of each type and `Microsoft.CodeAnalysis.CSharp` had to be deployed with the application ([#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42)). `cl2j.Database` no longer references `cl2j.Scripting`: if your code uses it, reference the package directly. See [How rows are read](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/row-reader.md), including what this means for Native AOT and trimming.
 
 More: [Getting started](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/getting-started.md), including how to run without a host.
 
 # Defining an entity
 
-A table is a class with attributes from `cl2j.Database.DataAnnotations`. Every public readable property is a column unless it carries `[Ignore]`. The class must be `public`, and every mapped property needs a public setter.
+A table is a class with attributes from `cl2j.Database.DataAnnotations`. Every public readable property is a column unless it carries `[Ignore]`. The class needs a public parameterless constructor, and every mapped property needs a public setter.
 
 ```cs
 using cl2j.Database.DataAnnotations;
@@ -189,7 +227,7 @@ public class Sample
 
 | Attribute | Properties |
 |---|---|
-| `[Table(name)]` | `Name`, `Schema`. Without the attribute the table name is the class name. |
+| `[Table(name)]` | `Name`, `Schema` of the default table (a view or a mapping can name [another](#another-table)). Without the attribute the table name is the class name. |
 | `[Column]` | `Name` (defaults to the property name), `TypeName` (raw provider type, overrides the mapping), `Length`, `Decimals`, `Key`, `Required`, `Json`, `Default`, `KeyPrefix` |
 | `[ForeignKey(name, referenceTable, referenceField, referenceSchema)]` | Emitted as a constraint by `CreateTable`. `referenceSchema` is optional. |
 | `[Ignore]` | The property is not a column. |
@@ -222,7 +260,7 @@ A short prefix makes an identifier in a log attributable to its table. With no p
 
 ## Type mapping (SQL Server)
 
-`bool` -> `bit`, `byte` -> `tinyint`, `short` -> `smallint`, `int` -> `int`, `long` -> `bigint`, `float` -> `real`, `double` -> `float`, `decimal` -> `decimal(Length,Decimals)` (**`Length` is required**), `Guid` -> `uniqueidentifier`, `string` -> `varchar(Length)` or `varchar(max)`, `byte[]` -> `varbinary`, `DateTime` -> `datetime2`, `DateTimeOffset` -> `datetimeoffset`, `DateOnly` -> `date`, `TimeOnly`/`TimeSpan` -> `time`, `char` -> `char(1)`, enums -> `int` (not null), `Json = true` -> `nvarchar(max)` (`nvarchar(Length)`). Nullable value types are unwrapped. Any other type throws `No column type for '...'. Declare one with [Column(TypeName = "...")].`
+`bool` -> `bit`, `byte` -> `tinyint`, `short` -> `smallint`, `int` -> `int`, `long` -> `bigint`, `float` -> `real`, `double` -> `float`, `decimal` -> `decimal(Length,Decimals)` (**`Length` is required**), `Guid` -> `uniqueidentifier`, `string` -> `varchar(Length)` or `varchar(max)`, `byte[]` -> `varbinary`, `DateTime` -> `datetime2`, `DateTimeOffset` -> `datetimeoffset`, `DateOnly` -> `date`, `TimeOnly`/`TimeSpan` -> `time`, `char` -> `char(1)`, enums -> `int` (not null), `Json = true` -> `nvarchar(max)` (`nvarchar(Length)`). Nullable value types are unwrapped. Any other type needs `[Column(TypeName = "...")]` or a [type handler](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md); without either, `CreateTable` throws `No column type for '...'`. A [type mapper](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/extending.md#extend-the-type-mapping) extends or replaces this table on one database.
 
 Three things to know:
 
@@ -285,15 +323,75 @@ Notes:
 
 - A query by example with a `null` property matches nothing (it becomes `= NULL`); write `IS NULL` in SQL for that.
 - `connection.Insert<TIn, TOut>(item)` returns the value of the `IDENTITY` column for `int`/`long` keys. `Insert` (on a connection and through `IDatabase`) also writes that value onto the entity's key property since 6.6.1; `BulkInsert` does not read identities back.
-- `BulkInsert` leaves out the same key columns as `Insert`: `int`, `long` and `Guid` `KeyType.Key` columns, which the server fills in, unless the key is composite (then every key column is sent). A `string` key is sent. A lazy sequence is enumerated once, so it is fine. It uses `DatabaseOptions.BulkInsertTimeout` (from the static options), or the connection timeout when it is unset. It is not on `IDatabase`.
+- `BulkInsert` leaves out the same key columns as `Insert`: `int`, `long` and `Guid` `KeyType.Key` columns, which the server fills in, unless the key is composite (then every key column is sent). A `string` key is sent. A lazy sequence is enumerated once, so it is fine. It uses `DatabaseOptions.BulkInsertTimeout` (of the database that opened the connection, or the static options on the legacy path), or the connection timeout when it is unset. It is not on `IDatabase`.
 - `CreateTable` generates a `CREATE TABLE` from the attributes; it does not migrate an existing table, and it does not create the schema.
 - `BuildSelectStatement<T>(sql)` (on both `IDatabase` and a connection) returns the `SELECT` the library would build for `T`, optionally followed by your own `WHERE`/`ORDER BY` text.
 
 More: [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md), [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md), [Bulk insert](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/bulk-insert.md), [Transactions](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/transactions.md).
 
+## Another table
+
+`[Table]` names the default table, not the only one. A **view**, `Table<T>(name, schema)` on a connection or a database, runs every operation that names a table on the one you give: DDL, insert, bulk insert, update, delete and queries. `MapTable<T>` moves a type to another table for a whole database.
+
+```cs
+var archive = database.Table<Sample>("SampleArchive");            // opens a connection per operation
+await archive.CreateTableIfRequired();
+await archive.BulkInsert(oldSamples);
+var found = await archive.Query(new { Name = "Ada" });
+
+// On a connection, the view carries the transaction
+await connection.Table<Sample>("SampleArchive", transaction: transaction).Insert(sample);
+
+// For every operation of one database
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .MapTable<Sample>("TenantSamples");
+```
+
+The view's name wins over `MapTable`, which wins over `[Table]`, which wins over the class name. A view or a mapping without a schema means the server's default one. Raw SQL is never rewritten, and a `[ForeignKey]` keeps referencing the table its attribute names. The whole example, the cost and the limits: [Another table](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/extending.md#another-table).
+
+# Extending cl2j.Database
+
+A property can have a type of your own. A **type handler**, registered on a database, converts it to and from a stored type; the DDL, the parameters, the bulk insert and the reads follow. This is a whole program, run with a SQL Server connection string as its argument:
+
+```cs
+using cl2j.Database;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
+    .AddTypeHandler<Email, string>(email => email.Address, address => new Email(address));
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+await using var connection = await database.CreateConnection();
+
+await connection.DropTableIfExists<Subscriber>();
+await connection.CreateTable<Subscriber>();                  // Contact is varchar(100)
+await connection.Insert(new Subscriber { Contact = new Email("ada@example.com") });
+
+var found = await connection.Query<Subscriber>(new { Contact = new Email("ada@example.com") });
+Console.WriteLine(found.Single().Contact.Address);           // ada@example.com
+
+public sealed record Email(string Address);
+
+[Table("Subscribers")]
+public class Subscriber
+{
+    public int Id { get; set; }
+
+    [Column(Length = 100)]
+    public Email Contact { get; set; } = null!;
+}
+```
+
+The same seam replaces how a built-in type or an enum is stored and declares provider-specific columns (`jsonb`, arrays, spatial types). When the rule depends on the column rather than on its type, a **type mapper** (`UseTypeMapper`) extends or replaces the whole mapping of a database. Keys and whole database engines can be replaced too. [Extending cl2j.Database](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/extending.md) shows each case with a complete example and what it costs.
+
 # Replacing the identifier generator
 
-`IIdentifierGenerator` decides how `AutoGeneratedKey` values (and `NewKey<T>()`) are produced. The default is `GuidIdentifierGenerator`. Pass your own to `SqlServer.Register`:
+`IIdentifierGenerator` decides how `AutoGeneratedKey` values (and `NewKey<T>()`) are produced. The default is `GuidIdentifierGenerator`. Pass your own to the registration (`AddSqlServerDatabase`, `AddMySqlDatabase` or `AddPostgreSqlDatabase`):
 
 ```cs
 using cl2j.Database.CommandBuilders;
@@ -305,10 +403,10 @@ public class PrefixedV7Generator : IIdentifierGenerator
         => (columnDescriptor.ColumnAtribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
 }
 
-cl2j.Database.SqlServer.SqlServer.Register(new PrefixedV7Generator());
+builder.Services.AddSqlServerDatabase(o => o.ConnectionString = connectionString, new PrefixedV7Generator());
 ```
 
-Keep the generated length within the column `Length`. Registering again replaces the previous SQL Server registration (see [#29](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/29)).
+Keep the generated length within the column `Length`. Each registration has its own generator. On the legacy path, calling `SqlServer.Register(generator)` again replaces the previous SQL Server registration (see [#29](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/29)).
 
 # Migrating from cl2j.DataStore.Database-deprecated
 
@@ -338,5 +436,5 @@ Add `TrustServerCertificate=True` in development (a server with a valid certific
 # Known limitations
 
 - **The `varchar` key binding does not apply to anonymous parameters.** It covers `QueryKey`, `QueryKeys`, `DeleteKey` and the entity-based `Insert`/`Update`/`Delete`, but not `QuerySingle<T>(sql, new { Id = id })`, which sends `nvarchar` and can turn an index seek on a `varchar` key into a scan. Cast in the SQL: `WHERE Id = CAST(@id AS varchar(36))`. See [Anonymous parameters and varchar keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/parameters-and-plan-cache.md#anonymous-parameters-and-varchar-keys).
-- **Roslyn is a runtime dependency**, needed on the first read, and nothing checks for it at startup. See [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42).
+- **Not annotated for Native AOT or trimming.** The readers no longer compile code at run time, but the library still reflects over entity properties. See [Native AOT and trimming](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/row-reader.md#native-aot-and-trimming).
 - **Providers are not interchangeable.** SQL Server, MySQL and PostgreSQL differ in column types and in a few behaviours, and each provider page lists them. The schema is created from the class and never migrated; there are no joins, LINQ or change tracking. The full list of behaviours worth knowing is in [Edge cases](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/edge-cases.md).

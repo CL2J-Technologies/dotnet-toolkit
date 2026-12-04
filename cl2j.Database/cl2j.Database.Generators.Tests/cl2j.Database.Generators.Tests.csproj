@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- CA1707: underscore-separated test names are intentional, they read as sentences
+         in the CI report. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The generator's own compiler version, so the tests run it as the oldest supported compiler would. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Referenced as a library, not as an analyzer: the tests drive the generator themselves. -->
+    <ProjectReference Include="..\cl2j.Database.Generators\cl2j.Database.Generators.csproj" />
+    <ProjectReference Include="..\cl2j.Database\cl2j.Database.csproj" />
+  </ItemGroup>
+
+</Project>

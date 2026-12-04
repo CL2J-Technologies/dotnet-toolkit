@@ -40,75 +40,73 @@ public class Customer
 
 ## 3. Wire it up
 
-There are four steps, and the last one is **outside dependency injection**:
+Register the provider in the container, in one call (6.7.0 and later):
 
 ```cs
-using cl2j.Database;
 using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-// 1. Options (DatabaseOptions).
-builder.Services.AddDatabase();
-
-// 2. The provider.
-builder.Services.AddSingleton<IDatabase>(sp => new cl2j.Database.SqlServer.SqlServerDatabase(
-    connectionString,
-    new DatabaseOptions(),
-    sp.GetRequiredService<ILogger<cl2j.Database.SqlServer.SqlServerDatabase>>()));
+builder.Services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);
 
 var host = builder.Build();
-
-// 3. Logger and options, once the host is built.
-host.UseDatabase();
-
-// 4. The SQL Server command builder (static, process-wide registry).
-cl2j.Database.SqlServer.SqlServer.Register();
-
 host.Run();
 ```
 
-**Without step 4, everything compiles, the application starts, and only the first database call
-fails:**
+MySQL and PostgreSQL are the same with `AddMySqlDatabase` and `AddPostgreSqlDatabase`.
 
-```
-cl2j.Database.Exceptions.DatabaseException: No CommandBuilder registered for connection 'SqlConnection'
-```
+What `AddSqlServerDatabase` does:
 
-Why each step exists:
-
-| Step | What it does |
+| | |
 |---|---|
-| `AddDatabase()` | Registers `DatabaseOptions` with the options system. Its optional `register` callback only receives the `IServiceCollection`; it does not register the provider. |
-| `SqlServerDatabase` | The `IDatabase` implementation. It opens a connection per call. |
-| `UseDatabase()` | Publishes the logger and the options to **static** state (`ConnectionExtensions.Logger`, `ConnectionExtensions.DatabaseOptions`). Call it once, at startup. |
-| `SqlServer.Register()` | Registers the SQL Server command builder in `CommandBuilderFactory`, a static registry. Calling it again replaces the previous registration, which is how you change the [identifier generator](keys.md#identifier-generators). |
+| Command builder | Registers the SQL Server `ICommandBuilder`. Its optional second parameter is the [identifier generator](keys.md#identifier-generators). |
+| Options | Registers `DatabaseOptions` with the options system, configured by your delegate. |
+| `IDatabase` | Registers `SqlServerDatabase` as a singleton, built from those options, the command builder and a logger. It opens a connection per call. |
+| Logger | `ILoggerFactory.CreateLogger("cl2j.Database")` (`AddLogging()` is called for you), so the category `cl2j.Database` can be filtered in `Logging:LogLevel`. |
+| Validation | **At host start**, a missing connection string, an undefined `TraceLevel`/`ExceptionLevel` or a negative `BulkInsertTimeout` stops the host with an `OptionsValidationException`, instead of failing at the first query. |
 
-`UseDatabase` takes its logger from `ILoggerFactory.CreateLogger("cl2j.Database")`, so the logging of a standard
-host works with nothing extra. Without an `ILoggerFactory` it falls back to a registered non-generic `ILogger`;
-if there is none either, statement tracing by the connection extensions is off. See
-[Errors and diagnostics](errors-and-diagnostics.md#logging).
+A connection from `IDatabase.CreateConnection()` carries the command builder, the options and the logger of the
+database that opened it, so the `DbConnection` extensions called on it read the same options as `IDatabase`. A
+connection you create yourself carries nothing and falls back to the static state of the legacy path; prefer
+`CreateConnection()`.
+
+Two configurations can live side by side, each with its own name, options and logger (and even its own provider):
+
+```cs
+builder.Services.AddSqlServerDatabase("orders", o => o.ConnectionString = ordersConnectionString);
+builder.Services.AddPostgreSqlDatabase("reporting", o => o.ConnectionString = reportingConnectionString);
+
+// [FromKeyedServices("reporting")] IDatabase reporting
+```
 
 ### Without a host
 
-Nothing requires dependency injection. Register the provider and create the database yourself:
+Nothing requires a host. Build a container yourself:
 
 ```cs
-using cl2j.Database;
 using cl2j.Database.Databases;
-using Microsoft.Extensions.Logging.Abstractions;
+using cl2j.Database.SqlServer;
+using Microsoft.Extensions.DependencyInjection;
 
-cl2j.Database.SqlServer.SqlServer.Register();
+var services = new ServiceCollection();
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);
+using var provider = services.BuildServiceProvider();
 
-// Optional: what the DbConnection extensions read (BulkInsertTimeout, trace level, logger).
-ConnectionExtensions.DatabaseOptions = new DatabaseOptions { BulkInsertTimeout = TimeSpan.FromMinutes(5) };
-
-IDatabase database = new cl2j.Database.SqlServer.SqlServerDatabase(
-    connectionString, new DatabaseOptions(), NullLogger.Instance);
+var database = provider.GetRequiredService<IDatabase>();
 ```
+
+Without a host nothing validates at start; the same `OptionsValidationException` is thrown when `IDatabase` is
+first resolved.
+
+### Migrating from `Register()` and `UseDatabase()`
+
+The earlier setup (`AddDatabase()`, a hand-built `SqlServerDatabase`, `host.UseDatabase()` and
+`SqlServer.Register()`) still works and is marked `[Obsolete]`; it is removed in the next major version. The
+mapping is in the [README](../README.md#migrating-from-register--usedatabase). The two paths can coexist while
+you migrate: the static one is only used by connections that carry no configuration of their own.
 
 ## 4. Use it
 
@@ -138,13 +136,14 @@ await database.DeleteKey<Customer>(customer.Id);
 
 ## Things to know before you build on it
 
-- **The first read of each type compiles code.** The row-to-object mapper is generated as C# and
-  compiled with Roslyn (through `cl2j.Scripting`) the first time a type is read.
-  `Microsoft.CodeAnalysis.CSharp` therefore has to be deployed with your application, and the first
-  read of each type pays a one-off compile cost. Steady state is measured in
-  [`benchmarks/README.md`](../../benchmarks/README.md). See
-  [#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42).
-- **Entity types must be `public`**, with a public parameterless constructor and public setters.
+- **Nothing is compiled at run time.** The row-to-object readers are written at build time by a
+  source generator that comes with the package; a type it cannot see gets a reader built from an
+  expression tree on its first read. Up to 6.6.x the reader was compiled with Roslyn on the first
+  read and `Microsoft.CodeAnalysis.CSharp` had to be deployed
+  ([#42](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/42)). See
+  [How rows are read](row-reader.md).
+- **Entity types need a public parameterless constructor and public setters.** They may be
+  `internal` since 6.7.0.
 - **`IDatabase` is the simple surface.** Transactions, bulk insert and schema operations are on the
   `DbConnection` extension methods, which live in the `cl2j.Database` namespace (`using cl2j.Database;`).
   See [Transactions](transactions.md), [Bulk insert](bulk-insert.md) and [Schema](schema.md).

@@ -11,11 +11,28 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\cl2j.Scripting\cl2j.Scripting\cl2j.Scripting.csproj" />
     <ProjectReference Include="..\..\cl2j.Tooling\cl2j.Tooling\cl2j.Tooling.csproj" />
   </ItemGroup>
 
+  <!-- The source generator that writes the row readers at build time (#83). Built with this project but
+       not referenced by it: it ships inside this package, in analyzers/dotnet/cs, so that every project
+       referencing the package runs it. PrivateAssets keeps it out of the package's dependencies. -->
+  <ItemGroup>
+    <ProjectReference Include="..\cl2j.Database.Generators\cl2j.Database.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <Target Name="PackDbReaderGenerator" BeforeTargets="_GetPackageFiles">
+    <MSBuild Projects="..\cl2j.Database.Generators\cl2j.Database.Generators.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="DbReaderGeneratorAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(DbReaderGeneratorAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="cl2j.Database.Tests" />
+    <InternalsVisibleTo Include="cl2j.Database.Generators.Tests" />
+    <InternalsVisibleTo Include="cl2j.Database.IntegrationTests.Shared" />
   </ItemGroup>
 </Project>

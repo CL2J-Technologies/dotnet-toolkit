@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
-# Fails when a change to cl2j.Tooling or cl2j.Scripting does not bump the Database family (#93).
+# Fails when a change to cl2j.Tooling does not bump the Database family (#93).
 #
-# cl2j.Database references both, and `dotnet pack` pins a ProjectReference at the referenced
-# project's version. A Tooling or Scripting change that ships without a new Database family version
-# leaves the Database packages resolving the old dependency (the stale floors of #17).
+# cl2j.Database references it, and `dotnet pack` pins a ProjectReference at the referenced project's
+# version. A Tooling change that ships without a new Database family version leaves the Database
+# packages resolving the old dependency (the stale floors of #17). cl2j.Scripting was the second such
+# dependency until 6.7.0, when the row readers stopped compiling at run time (#83).
 #
 # Usage: check-database-version.sh <base-ref>     e.g. origin/main
 #
 # Only files that were added, copied, modified or deleted count: a pure move or rename is not a
-# change to what ships. Tests and READMEs sit outside the two library folders and do not count.
+# change to what ships. Tests and READMEs sit outside the library folder and do not count.
 set -euo pipefail
 
 base=${1:?usage: check-database-version.sh <base-ref>}
 family=cl2j.Database/Directory.Build.props
 
-changed=$(git diff --name-only --diff-filter=ACMD "$base"...HEAD -- cl2j.Tooling/cl2j.Tooling cl2j.Scripting/cl2j.Scripting)
+changed=$(git diff --name-only --diff-filter=ACMD "$base"...HEAD -- cl2j.Tooling/cl2j.Tooling)
 if [ -z "$changed" ]; then
-  echo "cl2j.Tooling and cl2j.Scripting are unchanged: nothing to check."
+  echo "cl2j.Tooling is unchanged: nothing to check."
   exit 0
 fi
 
@@ -31,11 +32,11 @@ else
 fi
 
 if [ "$old" != "$new" ]; then
-  echo "cl2j.Tooling or cl2j.Scripting changed and the Database family moved from $old to $new."
+  echo "cl2j.Tooling changed and the Database family moved from $old to $new."
   exit 0
 fi
 
-echo "::error file=$family::cl2j.Tooling or cl2j.Scripting changed, but the Database family is still at $new."
+echo "::error file=$family::cl2j.Tooling changed, but the Database family is still at $new."
 echo "Changed files:"
 echo "$changed" | sed 's/^/  /'
 echo

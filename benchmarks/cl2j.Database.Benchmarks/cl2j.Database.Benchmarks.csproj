@@ -18,11 +18,19 @@
   <ItemGroup Condition="'$(CL2J_DB_VERSION)' == ''">
     <ProjectReference Include="..\..\cl2j.Database\cl2j.Database\cl2j.Database.csproj" />
     <ProjectReference Include="..\..\cl2j.Database\cl2j.Database.SqlServer\cl2j.Database.SqlServer.csproj" />
+    <!-- What the cl2j.Database package brings: its source generator writes the readers at build time. -->
+    <ProjectReference Include="..\..\cl2j.Database\cl2j.Database.Generators\cl2j.Database.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(CL2J_DB_VERSION)' != ''">
     <PackageReference Include="cl2j.Database" Version="$(CL2J_DB_VERSION)" />
     <PackageReference Include="cl2j.Database.SqlServer" Version="$(CL2J_DB_VERSION)" />
   </ItemGroup>
+
+  <!-- A published package may predate a case (QueryStream arrived in 6.7.0): code for a newer API
+       sits under #if !CL2J_PACKAGE and is left out of a version comparison. -->
+  <PropertyGroup Condition="'$(CL2J_DB_VERSION)' != ''">
+    <DefineConstants>$(DefineConstants);CL2J_PACKAGE</DefineConstants>
+  </PropertyGroup>
 
 </Project>

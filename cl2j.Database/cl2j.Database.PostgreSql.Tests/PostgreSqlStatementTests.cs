@@ -76,7 +76,7 @@ namespace cl2j.Database.PostgreSql.Tests
 
         private static ICommandBuilder Builder()
         {
-            cl2j.Database.PostgreSql.PostgreSql.Register();
+            TestProviders.RegisterPostgreSql();
             return CommandBuilderFactory.GetCommandBuilder(new NpgsqlConnection());
         }
 

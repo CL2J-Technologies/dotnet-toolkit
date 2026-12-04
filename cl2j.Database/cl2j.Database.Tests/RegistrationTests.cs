@@ -19,7 +19,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_sql_connection_resolves_to_the_sql_server_builder()
         {
-            cl2j.Database.SqlServer.SqlServer.Register();
+            RegisterSqlServer();
 
             var builder = CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
 
@@ -29,7 +29,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_connection_no_builder_supports_is_refused()
         {
-            cl2j.Database.SqlServer.SqlServer.Register();
+            RegisterSqlServer();
 
             var exception = Assert.Throws<DatabaseException>(
                 () => CommandBuilderFactory.GetCommandBuilder(new UnsupportedConnection()));
@@ -40,8 +40,8 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Registering_twice_still_resolves()
         {
-            cl2j.Database.SqlServer.SqlServer.Register();
-            cl2j.Database.SqlServer.SqlServer.Register();
+            RegisterSqlServer();
+            RegisterSqlServer();
 
             var builder = CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
 
@@ -58,8 +58,8 @@ namespace cl2j.Database.Tests
             var first = new FixedIdentifierGenerator("first");
             var second = new FixedIdentifierGenerator("second");
 
-            cl2j.Database.SqlServer.SqlServer.Register(first);
-            cl2j.Database.SqlServer.SqlServer.Register(second);
+            RegisterSqlServer(first);
+            RegisterSqlServer(second);
 
             var builder = CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
 
@@ -74,9 +74,9 @@ namespace cl2j.Database.Tests
             var generator = new FixedIdentifierGenerator("kept");
 
             for (var i = 0; i < 50; i++)
-                cl2j.Database.SqlServer.SqlServer.Register();
+                RegisterSqlServer();
 
-            cl2j.Database.SqlServer.SqlServer.Register(generator);
+            RegisterSqlServer(generator);
 
             Assert.Same(generator, CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).IdentifierGenerator);
         }
@@ -119,6 +119,7 @@ namespace cl2j.Database.Tests
             Assert.True(called);
         }
 
+#pragma warning disable CS0618 // UseDatabase and the static holder are obsolete; this test is what keeps them working.
         [Fact]
         public void UseDatabase_publishes_the_options_to_the_static_holder()
         {
@@ -139,6 +140,15 @@ namespace cl2j.Database.Tests
             {
                 ConnectionExtensions.DatabaseOptions = previous;
             }
+        }
+
+#pragma warning restore CS0618
+
+        private static void RegisterSqlServer(IIdentifierGenerator? identifierGenerator = null)
+        {
+#pragma warning disable CS0618 // The static registry is what these tests are about.
+            cl2j.Database.SqlServer.SqlServer.Register(identifierGenerator);
+#pragma warning restore CS0618
         }
 
         private sealed class FixedIdentifierGenerator(string key) : IIdentifierGenerator

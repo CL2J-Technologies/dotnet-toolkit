@@ -1,6 +1,10 @@
 ﻿using System.Collections.Concurrent;
+using System.Reflection;
+using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
+using cl2j.Database.TypeHandlers;
 
 namespace cl2j.Database.Descriptors
 {
@@ -28,6 +32,38 @@ namespace cl2j.Database.Descriptors
             return TableDescriptors.GetOrAdd((type, formatter), key => InternalCreate(key.Type, key.Formatter));
         }
 
+        //The one place the handler of a column is chosen, and with it the type the column stores. A
+        //Json column is stored as its serialized text, whatever its type.
+        private static void MapType(ColumnDescriptor column, IDatabaseFormatter formatter)
+        {
+            if (column.ColumnAtribute.Json)
+                return;
+
+            if ((formatter as RelationalCommandBuilder)?.CustomTypeMapper is not { } mapper)
+            {
+                column.TypeHandler = formatter.TypeHandlers?.Find(column.Property.PropertyType);
+                return;
+            }
+
+            if (mapper.GetHandler(column) is { } handler)
+            {
+                EnsureServes(handler, column.Property);
+                column.TypeHandler = handler;
+            }
+
+            column.MappedType = new MappedColumnType(mapper, column);
+        }
+
+        private static void EnsureServes(TypeHandler handler, PropertyInfo property)
+        {
+            var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            var name = $"{property.ReflectedType!.Name}.{property.Name}";
+            if (handler.ClrType != type)
+                throw new DatabaseException($"The type mapper gave {name}, a '{type.Name}', the handler '{handler.GetType().Name}' of '{handler.ClrType.Name}'.");
+            if (Nullable.GetUnderlyingType(handler.StoredType) is not null)
+                throw new DatabaseException($"The type mapper gave {name} the handler '{handler.GetType().Name}', which stores a Nullable<>. A nullable property is served by a handler of the types it wraps.");
+        }
+
         private static TableDescriptor InternalCreate(Type type, IDatabaseFormatter formatter)
         {
             var properties = type.GetTableProperties();
@@ -36,14 +72,21 @@ namespace cl2j.Database.Descriptors
             foreach (var property in properties)
             {
                 var columnName = property.GetColumnName();
+                var attribute = property.GetAttribute<ColumnAttribute>() ?? DefaultColumnAttribute;
                 columnsDescriptors.Add(new ColumnDescriptor
                 {
                     Name = property.GetColumnName(),
                     NameFormatted = formatter.FormatColumnName(columnName),
                     Property = property,
-                    ColumnAtribute = property.GetAttribute<ColumnAttribute>() ?? DefaultColumnAttribute
+                    ColumnAtribute = attribute
                 });
             }
+
+            //Before the types, so that a type mapper sees the name a column is bound under.
+            if (formatter is RelationalCommandBuilder builder)
+                builder.NameParameters(columnsDescriptors);
+            else
+                ParameterNaming.Assign(columnsDescriptors, ParameterNaming.IsReadByAKnownDriver, StringComparer.OrdinalIgnoreCase);
 
             var tableMetaData = type.GetTableMetaData();
             var keys = columnsDescriptors.GetKeys();
@@ -56,11 +99,20 @@ namespace cl2j.Database.Descriptors
                     key.IsPartOfCompositeKey = true;
             }
 
+            //Last, so that a type mapper sees the whole column, its key included.
+            foreach (var column in columnsDescriptors)
+                MapType(column, formatter);
+
+            //MapTable replaces both parts: a mapping without a schema does not keep the type's.
+            var table = (formatter as RelationalCommandBuilder)?.MappedTable(type)
+                ?? new TableName(tableMetaData.Table, tableMetaData.Schema);
+
             var tableDescriptor = new TableDescriptor
             {
-                Name = tableMetaData.Table,
-                NameFormatted = formatter.FormatTableName(tableMetaData.Table, tableMetaData.Schema),
-                Schema = tableMetaData.Schema,
+                Name = table.Name,
+                NameFormatted = formatter.FormatTableName(table.Name, table.Schema),
+                Schema = table.Schema,
+                DeclaredName = tableMetaData.Table,
                 Keys = keys,
                 Columns = columnsDescriptors
             };

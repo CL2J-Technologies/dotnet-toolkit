@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using cl2j.Database.CommandBuilders;
@@ -8,6 +9,7 @@ using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
+using cl2j.Database.TypeHandlers;
 using cl2j.Tooling.Exceptions;
 using Microsoft.Extensions.Logging;
 
@@ -15,7 +17,18 @@ namespace cl2j.Database
 {
     public static class ConnectionExtensions
     {
+        /// <summary>
+        ///     The logger the <c>DbConnection</c> extensions fall back to for a connection that was
+        ///     not opened by a database registered through dependency injection.
+        /// </summary>
+        [Obsolete("Static configuration is replaced by dependency injection: register the provider with services.AddSqlServerDatabase(...), AddMySqlDatabase(...) or AddPostgreSqlDatabase(...) and open connections with IDatabase.CreateConnection(), which carry their own logger. This member is kept until the next major version.")]
         public static ILogger? Logger { get; set; }
+
+        /// <summary>
+        ///     The options the <c>DbConnection</c> extensions fall back to for a connection that was
+        ///     not opened by a database registered through dependency injection.
+        /// </summary>
+        [Obsolete("Static configuration is replaced by dependency injection: register the provider with services.AddSqlServerDatabase(...), AddMySqlDatabase(...) or AddPostgreSqlDatabase(...) and open connections with IDatabase.CreateConnection(), which carry their own options. This member is kept until the next major version.")]
         public static DatabaseOptions DatabaseOptions { get; set; } = new();
 
         //No DefaultIgnoreCondition: every property is written. WhenWritingDefault used to skip a
@@ -61,13 +74,18 @@ namespace cl2j.Database
         public static async Task<bool> TableExists<T>(this DbConnection connection)
             => await TableExists(connection, typeof(T), CancellationToken.None);
 
-        public static async Task<bool> TableExists(this DbConnection connection, Type type, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task<bool> TableExists(this DbConnection connection, Type type, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => TableExists(connection, null, type, transaction, cancellationToken);
+
+        //The operations that name a table are written once, for the DbConnection extensions and for
+        //DatabaseTable<T>: a view passes its statements, the extensions pass none.
+        internal static async Task<bool> TableExists(DbConnection connection, ViewStatements? view, Type type, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
-            var statement = commandBuilder.GetTableExistsStatement(type);
-            Trace(statement.Text);
+            var statement = view?.For(commandBuilder).TableExists ?? commandBuilder.GetTableExistsStatement(type);
+            Trace(connection, statement.Text);
 
             //No catch. This asks the catalog a question and reports the answer; a dropped
             //connection, a timeout or a permission problem is not an answer and must not be
@@ -84,13 +102,16 @@ namespace cl2j.Database
         public static async Task CreateTable<T>(this DbConnection connection)
             => await CreateTable(connection, typeof(T), CancellationToken.None);
 
-        public static async Task CreateTable(this DbConnection connection, Type type, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task CreateTable(this DbConnection connection, Type type, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => CreateTable(connection, null, type, transaction, cancellationToken);
+
+        internal static async Task CreateTable(DbConnection connection, ViewStatements? view, Type type, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
-            var statement = commandBuilder.GetCreateTableStatement(type);
-            Trace(statement.Text);
+            var statement = view?.For(commandBuilder).CreateTable ?? commandBuilder.GetCreateTableStatement(type);
+            Trace(connection, statement.Text);
 
             await using var cmd = CreateExecuteCommand(connection, statement.Text, transaction);
             await cmd.ExecuteNonQueryAsync(cancellationToken);
@@ -105,13 +126,16 @@ namespace cl2j.Database
         public static async Task DropTable<T>(this DbConnection connection)
             => await DropTable(connection, typeof(T), CancellationToken.None);
 
-        public static async Task DropTable(this DbConnection connection, Type type, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task DropTable(this DbConnection connection, Type type, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => DropTable(connection, null, type, transaction, cancellationToken);
+
+        internal static async Task DropTable(DbConnection connection, ViewStatements? view, Type type, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
-            var statement = commandBuilder.GetDropTableStatement(type);
-            Trace(statement.Text);
+            var statement = view?.For(commandBuilder).DropTable ?? commandBuilder.GetDropTableStatement(type);
+            Trace(connection, statement.Text);
 
             //No catch either. An empty one made a failed drop indistinguishable from a successful
             //one, so a table that could not be dropped — held by another session, or not there at
@@ -173,17 +197,47 @@ namespace cl2j.Database
         public static async Task<TOut?> Insert<TIn, TOut>(this DbConnection connection, TIn item)
         {
             var result = await Insert(connection, item, CancellationToken.None);
+
+            return Returned<TIn, TOut>(CommandBuilderFactory.GetCommandBuilder(connection), result);
+        }
+
+        //What an insert returned, as the type the caller asked for.
+        internal static TOut? Returned<TIn, TOut>(ICommandBuilder commandBuilder, object? result)
+        {
+            if (ResultHandler(commandBuilder.DatabaseFormatter, typeof(TIn), typeof(TOut)) is { } handler)
+                return result is null or DBNull ? default : (TOut?)handler.FromStoredValue(result);
+
             //Converted rather than unboxed: a server hands the identity back as whatever its own
             //type is (MySQL: ulong), which does not unbox to the int the caller asked for.
             return IdentityConversion.To<TOut>(result);
         }
 
-        public static async Task<object?> Insert<TIn>(this DbConnection connection, TIn item, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        //The handler that turns what an insert returned into the type asked for: the identity's own
+        //when the caller asks for its property's type, else the one of a type of the caller's own. A
+        //handler of a built-in type says nothing about the raw identity of another property.
+        private static TypeHandler? ResultHandler(IDatabaseFormatter formatter, Type entity, Type result)
+        {
+            var handlers = formatter.TypeHandlers;
+            if (handlers is null && (formatter as RelationalCommandBuilder)?.CustomTypeMapper is null)
+                return null;
+
+            var type = Nullable.GetUnderlyingType(result) ?? result;
+            var identity = TableDescriptorFactory.Create(entity, formatter).Keys.FirstOrDefault(CommandBuilderHelpers.IsIdentity);
+            if (identity?.TypeHandler is { } own && own.ClrType == type)
+                return own;
+
+            return BuiltInTypes.Contains(type) ? null : handlers?.Find(type);
+        }
+
+        public static Task<object?> Insert<TIn>(this DbConnection connection, TIn item, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => Insert<TIn>(connection, null, item, transaction, cancellationToken);
+
+        internal static async Task<object?> Insert<TIn>(DbConnection connection, ViewStatements? view, TIn item, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
-            var statement = commandBuilder.GetInsertStatement(typeof(TIn));
+            var statement = view?.For(commandBuilder).Insert ?? commandBuilder.GetInsertStatement(typeof(TIn));
 
             //Generate key value that requires auto-generation
             GenerateKeys(item, statement.TableDescriptor.Keys, commandBuilder.IdentifierGenerator);
@@ -192,7 +246,7 @@ namespace cl2j.Database
             cmd.CreateParameters(item, statement.TableDescriptor, commandBuilder);
             var result = await cmd.ExecuteScalarAsync(cancellationToken);
 
-            Trace($"{statement.Text} --> '{result}'");
+            Trace(connection, $"{statement.Text} --> '{result}'");
 
             //Write the identity the server picked back onto the entity (it was left at 0), so a
             //caller that holds the entity, IDatabase.Insert included, sees its key. The raw result
@@ -201,7 +255,9 @@ namespace cl2j.Database
             {
                 var identity = statement.TableDescriptor.Keys.FirstOrDefault(CommandBuilderHelpers.IsIdentity);
                 if (identity is not null && item is not null && identity.Property.CanWrite)
-                    identity.Property.SetValue(item, IdentityConversion.To(result, identity.Property.PropertyType));
+                    identity.Property.SetValue(item, identity.TypeHandler is { } handler
+                        ? handler.FromStoredValue(result)
+                        : IdentityConversion.To(result, identity.Property.PropertyType));
             }
 
             return result;
@@ -210,13 +266,17 @@ namespace cl2j.Database
         public static Task BulkInsert<TIn>(this DbConnection connection, IEnumerable<TIn> items)
             => BulkInsert(connection, items, CancellationToken.None, null);
 
-        public static async Task BulkInsert<TIn>(this DbConnection connection, IEnumerable<TIn> items, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task BulkInsert<TIn>(this DbConnection connection, IEnumerable<TIn> items, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => BulkInsert<TIn>(connection, null, items, transaction, cancellationToken);
+
+        internal static async Task BulkInsert<TIn>(DbConnection connection, ViewStatements? view, IEnumerable<TIn> items, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
 
-            var tableDescriptor = TableDescriptorFactory.Create(typeof(TIn), commandBuilder.DatabaseFormatter);
+            var statements = view?.For(commandBuilder);
+            var tableDescriptor = statements?.Descriptor ?? TableDescriptorFactory.Create(typeof(TIn), commandBuilder.DatabaseFormatter);
 
             //Enumerate once. The keys are generated on the items, and the provider then reads the
             //same items to build its rows: a lazy sequence (a Select with no ToList) would yield
@@ -231,24 +291,30 @@ namespace cl2j.Database
                     GenerateKeys(item, autoGenerateKeys, commandBuilder.IdentifierGenerator);
             }
 
-            await commandBuilder.BulkInsert(connection, materialised, cancellationToken, transaction);
+            if (statements is null)
+                await commandBuilder.BulkInsert(connection, materialised, cancellationToken, transaction);
+            else
+                await statements.BulkInsert(connection, materialised, transaction, cancellationToken);
         }
 
         public static async Task Update<TIn>(this DbConnection connection, TIn item)
             => await Update(connection, item, CancellationToken.None);
 
-        public static async Task<object?> Update<TIn>(this DbConnection connection, TIn item, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task<object?> Update<TIn>(this DbConnection connection, TIn item, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => Update<TIn>(connection, null, item, transaction, cancellationToken);
+
+        internal static async Task<object?> Update<TIn>(DbConnection connection, ViewStatements? view, TIn item, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
-            var statement = commandBuilder.GetUpdateStatement(typeof(TIn));
+            var statement = view?.For(commandBuilder).Update ?? commandBuilder.GetUpdateStatement(typeof(TIn));
 
             await using var cmd = CreateExecuteCommand(connection, statement.Text, transaction);
             cmd.CreateParameters(item, statement.TableDescriptor, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
 
-            Trace($"{statement.Text} --> '{result}'");
+            Trace(connection, $"{statement.Text} --> '{result}'");
 
             return result;
         }
@@ -256,35 +322,41 @@ namespace cl2j.Database
         public static async Task UpdateColumn<TIn, TValue>(this DbConnection connection, TIn item, string columnName, TValue? value)
             => await UpdateColumn(connection, item, columnName, value, CancellationToken.None);
 
-        public static async Task UpdateColumn<TIn, TValue>(this DbConnection connection, TIn item, string columnName, TValue? value, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task UpdateColumn<TIn, TValue>(this DbConnection connection, TIn item, string columnName, TValue? value, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => UpdateColumn<TIn, TValue>(connection, null, item, columnName, value, transaction, cancellationToken);
+
+        internal static async Task UpdateColumn<TIn, TValue>(DbConnection connection, ViewStatements? view, TIn item, string columnName, TValue? value, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
-            var statement = commandBuilder.GetUpdateColumnStatement(typeof(TIn), columnName);
+            var statement = view?.For(commandBuilder).UpdateColumn(columnName) ?? commandBuilder.GetUpdateColumnStatement(typeof(TIn), columnName);
 
             await using var cmd = CreateExecuteCommand(connection, statement.Text, transaction);
             cmd.CreateParameters(item, statement.TableDescriptor, columnName, value, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
 
-            Trace($"{statement.Text} --> '{result}'");
+            Trace(connection, $"{statement.Text} --> '{result}'");
         }
 
         public static async Task Delete<TIn>(this DbConnection connection, TIn item)
            => await Delete(connection, item, CancellationToken.None);
 
-        public static async Task<object?> Delete<TIn>(this DbConnection connection, TIn item, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task<object?> Delete<TIn>(this DbConnection connection, TIn item, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => Delete<TIn>(connection, null, item, transaction, cancellationToken);
+
+        internal static async Task<object?> Delete<TIn>(DbConnection connection, ViewStatements? view, TIn item, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
-            var statement = commandBuilder.GetDeleteStatement(typeof(TIn));
+            var statement = view?.For(commandBuilder).Delete ?? commandBuilder.GetDeleteStatement(typeof(TIn));
 
             await using var cmd = CreateExecuteCommand(connection, statement.Text, transaction);
             cmd.CreateKeyParameters(item, statement.TableDescriptor, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
 
-            Trace($"{statement.Text} --> '{result}'");
+            Trace(connection, $"{statement.Text} --> '{result}'");
 
             return result;
         }
@@ -292,18 +364,21 @@ namespace cl2j.Database
         public static async Task DeleteKey<TIn>(this DbConnection connection, object key)
            => await DeleteKey<TIn>(connection, key, CancellationToken.None);
 
-        public static async Task<object?> DeleteKey<TIn>(this DbConnection connection, object key, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task<object?> DeleteKey<TIn>(this DbConnection connection, object key, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => DeleteKey<TIn>(connection, null, key, transaction, cancellationToken);
+
+        internal static async Task<object?> DeleteKey<TIn>(DbConnection connection, ViewStatements? view, object key, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
-            var statement = commandBuilder.GetDeleteStatement(typeof(TIn));
+            var statement = view?.For(commandBuilder).Delete ?? commandBuilder.GetDeleteStatement(typeof(TIn));
 
             await using var cmd = CreateExecuteCommand(connection, statement.Text, transaction);
             cmd.CreateKeyParameter<TIn>(key, statement.TableDescriptor, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
 
-            Trace($"{statement.Text} --> '{result}'");
+            Trace(connection, $"{statement.Text} --> '{result}'");
 
             return result;
         }
@@ -319,7 +394,7 @@ namespace cl2j.Database
 
             await using var cmd = CreateExecuteCommand(connection, sql, transaction);
             if (param is not null)
-                cmd.CreateObjectParameters(param, commandBuilder);
+                cmd.CreateObjectParameters(param, false, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
             return result;
         }
@@ -345,13 +420,17 @@ namespace cl2j.Database
         {
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
             var statement = param is null ? commandBuilder.GetQueryStatement(typeof(T)) : commandBuilder.GetQueryStatement(typeof(T), param.GetType());
-            return await Query<T>(connection, statement.Text, param, cancellationToken, transaction);
+            return await ReadRows<T>(connection, statement.Text, param, true, transaction, cancellationToken);
         }
 
         public static async Task<List<T>> Query<T>(this DbConnection connection, string sql, object? param = null)
             => await Query<T>(connection, sql, param, CancellationToken.None);
 
-        public static async Task<List<T>> Query<T>(this DbConnection connection, string sql, object? param, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task<List<T>> Query<T>(this DbConnection connection, string sql, object? param, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => ReadRows<T>(connection, sql, param, false, transaction, cancellationToken);
+
+        //isFilter: the statement is the library's, written from the properties of param.
+        internal static async Task<List<T>> ReadRows<T>(DbConnection connection, string sql, object? param, bool isFilter, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
@@ -360,11 +439,112 @@ namespace cl2j.Database
 
             await using var cmd = CreateExecuteCommand(connection, sql, transaction);
             if (param is not null)
-                cmd.CreateObjectParameters(param, commandBuilder);
+                cmd.CreateObjectParameters(param, isFilter, commandBuilder);
             await using var reader = await cmd.ExecuteReaderAsync(ReadBehavior, cancellationToken);
 
             var results = await reader.Read<T>(tableDescriptor);
             return results;
+        }
+
+        /// <summary>
+        ///     <see cref="Query{T}(DbConnection, object?)"/>, but the rows are handed over one at a
+        ///     time while the reader is still reading, instead of being collected into a list first.
+        ///     Memory stays flat whatever the size of the result, and the first rows arrive before
+        ///     the query is done.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     The command and the data reader stay open for as long as the enumeration does, and are
+        ///     disposed with it: when it reaches the end, when the caller leaves the loop early
+        ///     (<c>break</c>, <c>return</c>, an exception), or when it is cancelled. Always enumerate
+        ///     to the end or dispose the enumerator; an abandoned enumerator keeps the reader open.
+        ///     </para>
+        ///     <para>
+        ///     A reader is open on <paramref name="connection"/> meanwhile. A connection runs one
+        ///     reader at a time (unless the provider offers multiple active result sets and the
+        ///     connection string turns them on), so do not run another command on it from inside the
+        ///     loop. The connection itself is the caller's: it is opened if it was closed, as every
+        ///     <c>DbConnection</c> extension does, and never closed here.
+        ///     </para>
+        ///     <para>
+        ///     Nothing runs until the first row is requested. A column the type maps and the result
+        ///     lacks fails on that first request, as with <see cref="Query{T}(DbConnection, object?)"/>,
+        ///     except on an empty result, which never looks at the columns.
+        ///     </para>
+        /// </remarks>
+        public static IAsyncEnumerable<T> QueryStream<T>(this DbConnection connection, object? param = null)
+            => QueryStream<T>(connection, param, CancellationToken.None);
+
+        /// <inheritdoc cref="QueryStream{T}(DbConnection, object?)"/>
+        public static IAsyncEnumerable<T> QueryStream<T>(this DbConnection connection, object? param, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        {
+            var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
+            var statement = param is null ? commandBuilder.GetQueryStatement(typeof(T)) : commandBuilder.GetQueryStatement(typeof(T), param.GetType());
+            return StreamRows<T>(connection, statement.Text, param, true, transaction, cancellationToken);
+        }
+
+        /// <inheritdoc cref="QueryStream{T}(DbConnection, object?)"/>
+        public static IAsyncEnumerable<T> QueryStream<T>(this DbConnection connection, string sql, object? param = null)
+            => QueryStream<T>(connection, sql, param, CancellationToken.None);
+
+        /// <inheritdoc cref="QueryStream{T}(DbConnection, object?)"/>
+        public static IAsyncEnumerable<T> QueryStream<T>(this DbConnection connection, string sql, object? param, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => StreamRows<T>(connection, sql, param, false, transaction, cancellationToken);
+
+        //isFilter: as in ReadRows.
+        internal static async IAsyncEnumerable<T> StreamRows<T>(DbConnection connection, string sql, object? param, bool isFilter, DbTransaction? transaction, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await EnsureConnectionOpen(connection, cancellationToken);
+
+            var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
+            var tableDescriptor = TableDescriptorFactory.Create(typeof(T), commandBuilder.DatabaseFormatter);
+
+            //Disposed in reverse order when the enumeration ends, however it ends.
+            await using var cmd = CreateExecuteCommand(connection, sql, transaction);
+            if (param is not null)
+                cmd.CreateObjectParameters(param, isFilter, commandBuilder);
+
+            //Default access, not SequentialAccess: a row reader resolves each column's ordinal by name,
+            //reads the columns in the order of the type (not of the result set), and checks IsDBNull
+            //before reading a value, so a column is touched twice. A sequential reader allows none of
+            //that: it only moves forward through the columns, once each.
+            await using var reader = await cmd.ExecuteReaderAsync(ReadBehavior, cancellationToken);
+
+            if (!reader.HasRows)
+            {
+                Trace(connection, $"{sql} --> 0 rows streamed");
+                yield break;
+            }
+
+            var rowReader = DbReaderExtensions.GetRowReader<T>(tableDescriptor);
+            var ordinals = rowReader.GetOrdinals(reader);
+
+            var count = 0;
+            var completed = false;
+            try
+            {
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!await reader.ReadAsync(cancellationToken))
+                        break;
+
+                    ++count;
+                    yield return rowReader.Read(reader, ordinals);
+                }
+
+                completed = true;
+            }
+            finally
+            {
+                //Disposing a reader reads what is left of the result to move past it, which for an
+                //enumeration left early on a big result is the very cost streaming is meant to
+                //avoid. Cancelling the command first makes the server stop sending.
+                if (!completed)
+                    CancelQuietly(cmd);
+
+                Trace(connection, $"{sql} --> {count} rows streamed{(completed ? string.Empty : ", stopped early")}");
+            }
         }
 
         public static async Task<T?> QuerySingle<T>(this DbConnection connection, string sql, object? param = null)
@@ -379,7 +559,7 @@ namespace cl2j.Database
 
             await using var cmd = CreateExecuteCommand(connection, sql, transaction);
             if (param is not null)
-                cmd.CreateObjectParameters(param, commandBuilder);
+                cmd.CreateObjectParameters(param, false, commandBuilder);
             await using var reader = await cmd.ExecuteReaderAsync(ReadSingleBehavior, cancellationToken);
 
             return await reader.ReadSingle<T>(tableDescriptor);
@@ -388,13 +568,18 @@ namespace cl2j.Database
         public static async Task<T?> QuerySingle<T>(this DbConnection connection, object param)
             => await QuerySingle<T>(connection, param, CancellationToken.None);
 
-        public static async Task<T?> QuerySingle<T>(this DbConnection connection, object param, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task<T?> QuerySingle<T>(this DbConnection connection, object param, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => QuerySingle<T>(connection, null, param, transaction, cancellationToken);
+
+        internal static async Task<T?> QuerySingle<T>(DbConnection connection, ViewStatements? view, object param, DbTransaction? transaction, CancellationToken cancellationToken)
         {
+            await EnsureConnectionOpen(connection, cancellationToken);
+
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
-            var statement = commandBuilder.GetQueryStatement(typeof(T), param.GetType());
+            var statement = view?.For(commandBuilder).SelectBy(param.GetType()) ?? commandBuilder.GetQueryStatement(typeof(T), param.GetType());
 
             await using var cmd = CreateExecuteCommand(connection, statement.Text, transaction);
-            cmd.CreateObjectParameters(param, commandBuilder);
+            cmd.CreateObjectParameters(param, true, commandBuilder);
 
             await using var reader = await cmd.ExecuteReaderAsync(ReadSingleBehavior, cancellationToken);
 
@@ -404,12 +589,15 @@ namespace cl2j.Database
         public static async Task<T?> QueryKey<T>(this DbConnection connection, object key)
             => await QueryKey<T>(connection, key, CancellationToken.None);
 
-        public static async Task<T?> QueryKey<T>(this DbConnection connection, object key, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task<T?> QueryKey<T>(this DbConnection connection, object key, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => QueryKey<T>(connection, null, key, transaction, cancellationToken);
+
+        internal static async Task<T?> QueryKey<T>(DbConnection connection, ViewStatements? view, object key, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
-            var statement = commandBuilder.GetQueryByKeyStatement(typeof(T));
+            var statement = view?.For(commandBuilder).SelectByKey ?? commandBuilder.GetQueryByKeyStatement(typeof(T));
 
             await using var cmd = CreateExecuteCommand(connection, statement.Text, transaction);
             cmd.CreateKeyParameter<T>(key, statement.TableDescriptor, commandBuilder);
@@ -421,14 +609,17 @@ namespace cl2j.Database
         public static async Task<List<T>> QueryKeys<T>(this DbConnection connection, IEnumerable<object> keys)
             => await QueryKeys<T>(connection, keys, CancellationToken.None);
 
-        public static async Task<List<T>> QueryKeys<T>(this DbConnection connection, IEnumerable<object> keys, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public static Task<List<T>> QueryKeys<T>(this DbConnection connection, IEnumerable<object> keys, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => QueryKeys<T>(connection, null, keys, transaction, cancellationToken);
+
+        internal static async Task<List<T>> QueryKeys<T>(DbConnection connection, ViewStatements? view, IEnumerable<object> keys, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             await EnsureConnectionOpen(connection, cancellationToken);
 
             var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
 
             var results = new List<T>();
-            foreach (var statement in QueryKeyBatches.Build(commandBuilder, typeof(T), keys))
+            foreach (var statement in QueryKeyBatches.Build(commandBuilder, typeof(T), keys, view?.For(commandBuilder)))
             {
                 await using var cmd = CreateExecuteCommand(connection, statement.Text, transaction);
                 cmd.CreateStatementParameters(statement, commandBuilder);
@@ -445,10 +636,27 @@ namespace cl2j.Database
 
         #region Private
 
-        private static async Task EnsureConnectionOpen(DbConnection connection, CancellationToken cancellationToken)
+        internal static async Task EnsureConnectionOpen(DbConnection connection, CancellationToken cancellationToken)
         {
             if (connection.State != ConnectionState.Open)
                 await connection.OpenAsync(cancellationToken);
+        }
+
+        /// <summary>
+        ///     Asks the provider to stop a running command. Best effort: the enumeration is already
+        ///     ending, and a provider that cannot cancel (or has nothing left to cancel) must not
+        ///     replace the caller's own outcome with an exception of its own.
+        /// </summary>
+        private static void CancelQuietly(DbCommand command)
+        {
+            try
+            {
+                command.Cancel();
+            }
+            catch (Exception)
+            {
+                //Nothing to do: the reader is disposed right after, which is what releases it.
+            }
         }
 
         private static DbCommand CreateExecuteCommand(DbConnection connection, string sql, DbTransaction? transaction)
@@ -467,8 +675,16 @@ namespace cl2j.Database
         /// </summary>
         private static void Bind(DbCommand command, ICommandBuilder commandBuilder, string name, ColumnDescriptor? column, object? value, DbType? dbType = null)
         {
+            //The one place a handled value is converted, before anything declares the parameter from
+            //it. Whatever is not an instance of the handler's type passes through: a null, which never
+            //reaches a handler, and a value already of the stored type.
+            if (column?.TypeHandler is { } handler && handler.ClrType.IsInstanceOfType(value))
+                value = handler.ToStoredValue(value!);
+
             var parameter = ParameterDeclaration.Bind(command, name, column, value, dbType);
             commandBuilder.PrepareParameter(parameter, column);
+            //After the provider's own, so that a handler has the last word on its columns.
+            column?.TypeHandler?.Prepare(parameter, column);
         }
 
         private static void CreateParameters<T>(this DbCommand command, T t, TableDescriptor tableDescriptor, ICommandBuilder commandBuilder)
@@ -478,18 +694,21 @@ namespace cl2j.Database
 
         private static void CreateParameters<T, TValue>(this DbCommand command, T t, TableDescriptor tableDescriptor, string columnName, TValue? value, ICommandBuilder commandBuilder)
         {
-            var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name.Equals(columnName, StringComparison.OrdinalIgnoreCase)) ?? throw new ValidationException($"column '{columnName}' doesn't exists");
-            CreateParameter(command, column, value, commandBuilder);
+            //The column the statement sets, found as it finds it: two columns may differ by case alone.
+            var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name == columnName && c.ColumnAtribute.Key == DataAnnotations.KeyType.None) ?? throw new ValidationException($"column '{columnName}' doesn't exists");
+            CreateParameter(command, column, value, column.ParameterName, commandBuilder);
 
             //Ensure keys are also added for the where clause
             CreateKeyParameters(command, t!, tableDescriptor, commandBuilder);
         }
 
-        private static void CreateObjectParameters(this DbCommand command, object param, ICommandBuilder commandBuilder)
+        //A filter fills a statement written with the parameter names of its columns. Raw SQL was
+        //written by the caller, with the names of the properties.
+        private static void CreateObjectParameters(this DbCommand command, object param, bool isFilter, ICommandBuilder commandBuilder)
         {
-            var type = param.GetType();
-            var tableDescriptor = TableDescriptorFactory.Create(type, commandBuilder.DatabaseFormatter);
-            command.CreateParameters(param, tableDescriptor.Columns, commandBuilder);
+            var tableDescriptor = TableDescriptorFactory.Create(param.GetType(), commandBuilder.DatabaseFormatter);
+            foreach (var column in tableDescriptor.Columns)
+                command.CreateParameter(column, column.Property.GetValue(param, null), isFilter ? column.ParameterName : column.ObjectParameterName, commandBuilder);
         }
 
         private static void CreateKeyParameters<T>(this DbCommand command, T t, TableDescriptor tableDescriptor, ICommandBuilder commandBuilder)
@@ -506,7 +725,7 @@ namespace cl2j.Database
 
             var column = columns.First();
 
-            Bind(command, commandBuilder, column.Name, column, key);
+            Bind(command, commandBuilder, column.ParameterName, column, key);
         }
 
         /// <summary>
@@ -529,29 +748,51 @@ namespace cl2j.Database
         private static void CreateParameter(this DbCommand command, object t, ColumnDescriptor column, ICommandBuilder commandBuilder)
         {
             var value = column.Property.GetValue(t, null);
-            command.CreateParameter(column, value, commandBuilder);
+            command.CreateParameter(column, value, column.ParameterName, commandBuilder);
         }
 
-        private static void CreateParameter(this DbCommand command, ColumnDescriptor column, object? value, ICommandBuilder commandBuilder)
+        private static void CreateParameter(this DbCommand command, ColumnDescriptor column, object? value, string name, ICommandBuilder commandBuilder)
         {
             if (column.ColumnAtribute.Json)
-                Bind(command, commandBuilder, column.Name, column, ToJsonString(value), DbType.String);
+                Bind(command, commandBuilder, name, column, ToJsonString(value), DbType.String);
             else if (value is null && column.Property.PropertyType == Types.TypeDateTimeOffset && string.IsNullOrEmpty(column.ColumnAtribute.Default))
-                Bind(command, commandBuilder, column.Name, column, DateTimeOffset.UtcNow);
+                Bind(command, commandBuilder, name, column, DateTimeOffset.UtcNow);
             else
-                Bind(command, commandBuilder, column.Name, column, value);
+                Bind(command, commandBuilder, name, column, value);
         }
 
         private static void GenerateKeys<TIn>(TIn item, IEnumerable<ColumnDescriptor> keys, IIdentifierGenerator identifierGenerator)
         {
             foreach (var key in keys)
             {
-                if (key.ColumnAtribute.Key == DataAnnotations.KeyType.AutoGeneratedKey)
-                    key.Property.SetValue(item, identifierGenerator.GenerateKey(key));
+                if (key.ColumnAtribute.Key != DataAnnotations.KeyType.AutoGeneratedKey)
+                    continue;
+
+                //The generator returns a string, which a string property takes as it is. A key of
+                //another type stored as a string goes through its handler; on any other, SetValue
+                //refuses the string, as it does for any property it does not fit.
+                var generated = identifierGenerator.GenerateKey(key);
+                var handler = key.Property.PropertyType == Types.TypeString ? null : key.TypeHandler;
+                key.Property.SetValue(item, handler?.StoredType == Types.TypeString
+                    ? handler.FromStoredValue(generated)
+                    : generated);
             }
         }
 
-        private static void Trace(string text) => Logger?.Log(DatabaseOptions.TraceLevel, text);
+        private static void Trace(DbConnection connection, string text)
+        {
+            //A connection opened by a database from the container carries its own logger and
+            //options. Any other falls back to the static ones, which is what it always did.
+            if (connection.TryGetDatabaseContext(out var context))
+            {
+                context.Logger.Log(context.Options.TraceLevel, text);
+                return;
+            }
+
+#pragma warning disable CS0618 // The fallback for a connection with no context is the obsolete static state.
+            Logger?.Log(DatabaseOptions.TraceLevel, text);
+#pragma warning restore CS0618
+        }
 
         #endregion
     }

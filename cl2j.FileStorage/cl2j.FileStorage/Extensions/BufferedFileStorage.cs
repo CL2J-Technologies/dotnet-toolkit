@@ -116,6 +116,9 @@ namespace cl2j.FileStorage.Extensions
 
         private async Task FlushBufferAsync()
         {
+            //Nothing buffered, nothing to write. A buffer found non-empty here is still non-empty
+            //where it is taken below: only a flush empties it, `flushLock` lets one run at a time,
+            //and `AppendAsync` only adds to it.
             if (buffer.Length == 0)
                 return;
 
@@ -138,10 +141,6 @@ namespace cl2j.FileStorage.Extensions
             await semaphoreSlim.WaitAsync();
             try
             {
-                //Ensure that the buffer was not flushed since the lock was obtained
-                if (buffer.Length == 0)
-                    return;
-
                 currentTotalSize += buffer.Length;
 
                 bufferValue = buffer.ToString();

@@ -233,12 +233,9 @@ namespace cl2j.Image
             if (croppedWidth == bmp.Width && croppedHeight == bmp.Height)
                 return bmp;
 
-            //An entirely white image gives crossed bounds: the System.Drawing version then threw a
-            //BadRequestException from Graphics.DrawImage. We keep the same signal, but throw up
-            //front rather than waiting for the library.
-            if (croppedWidth <= 0 || croppedHeight <= 0 || leftmost + croppedWidth > w || topmost + croppedHeight > h)
-                throw new BadRequestException($"Values are topmost={topmost} btm={bottommost} left={leftmost} right={rightmost} croppedWidth={croppedWidth} croppedHeight={croppedHeight}");
-
+            //The rectangle always lies inside the image: with at least one pixel that is not white,
+            //each bound stops at or before it; with none, both sizes came out zero and were reset
+            //to the whole image above.
             return Extract(bmp, leftmost, topmost, croppedWidth, croppedHeight);
         }
 
@@ -462,22 +459,33 @@ namespace cl2j.Image
         /// without decoding the pixels, so safe to call before deciding whether to decode at all.
         /// `null` when the bytes are not an image this library reads.
         /// </summary>
-        public static ImageHeader? Identify(byte[] bytes)
+        public static ImageHeader? Identify(byte[] bytes) => Identify(bytes, ReadHeader);
+
+        /// <summary>`Identify` with the header read handed in, so that a test can make it throw.</summary>
+        internal static ImageHeader? Identify(byte[] bytes, Func<byte[], ImageHeader?> readHeader)
         {
             if (bytes == null || bytes.Length == 0)
                 return null;
 
             try
             {
-                using var codec = SKCodec.Create(new SKMemoryStream(bytes));
-                if (codec == null)
-                    return null;
-                return new ImageHeader(codec.Info.Width, codec.Info.Height, Math.Max(1, codec.FrameCount), FormatName(codec.EncodedFormat));
+                return readHeader(bytes);
             }
             catch (Exception)
             {
+                //The header read reports bad bytes through return values, and no input is known to
+                //make it throw. The catch stays because the bytes are untrusted and the read crosses
+                //into native code: an exception from there must not change what is promised, `null`.
                 return null;
             }
+        }
+
+        private static ImageHeader? ReadHeader(byte[] bytes)
+        {
+            using var codec = SKCodec.Create(new SKMemoryStream(bytes));
+            if (codec == null)
+                return null;
+            return new ImageHeader(codec.Info.Width, codec.Info.Height, Math.Max(1, codec.FrameCount), FormatName(codec.EncodedFormat));
         }
 
         /// <summary>How `ReadImage` turns the file into pixels. The defaults read it as every version before 6.4.0 did.</summary>

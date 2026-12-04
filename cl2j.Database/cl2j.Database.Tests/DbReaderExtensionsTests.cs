@@ -10,19 +10,20 @@ using Xunit;
 namespace cl2j.Database.Tests
 {
     /// <summary>
-    ///     The read path compiles a reader per entity type and caches it for the lifetime of the
-    ///     process. A <see cref="DataTableReader"/> is a <see cref="System.Data.Common.DbDataReader"/>,
-    ///     so the generated code can be exercised without a server. What it cannot reproduce is
-    ///     provider behaviour (SqlClient value types, DBNull on a typed getter); that stays with
-    ///     the integration tests.
+    ///     The read path uses a reader per entity type, cached for the lifetime of the process: the
+    ///     one the source generator wrote for the entities below, which this project runs it on. A
+    ///     <see cref="DataTableReader"/> is a <see cref="System.Data.Common.DbDataReader"/>, so the
+    ///     readers can be exercised without a server. What it cannot reproduce is provider behaviour
+    ///     (SqlClient value types, DBNull on a typed getter); that stays with the integration tests.
+    ///     <see cref="RowReaderParityTests"/> runs the same scenarios through the reader built at run time.
     ///
-    ///     Every scenario uses its own entity type, because the compiled reader is cached by type.
+    ///     Every scenario uses its own entity type, because the reader is cached by type.
     /// </summary>
     public class DbReaderExtensionsTests
     {
         private static TableDescriptor Describe(Type type)
         {
-            cl2j.Database.SqlServer.SqlServer.Register();
+            TestProviders.RegisterSqlServer();
             var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
             return TableDescriptorFactory.Create(type, formatter);
         }
@@ -158,15 +159,17 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public async Task Read_refuses_a_type_that_is_not_public()
+        public async Task Read_accepts_a_type_that_is_not_public()
         {
+            //Refused while the reader was compiled in an assembly of its own, which could not see an
+            //internal type. The generated reader lives in the entity's assembly.
             var table = Table(("Id", typeof(string)));
             table.Rows.Add("a");
 
-            var ex = await Assert.ThrowsAsync<DatabaseException>(
-                () => table.CreateDataReader().Read<InternalRow>(Describe(typeof(InternalRow))));
+            var rows = await table.CreateDataReader().Read<InternalRow>(Describe(typeof(InternalRow)));
 
-            Assert.Contains("must be public", ex.Message, StringComparison.Ordinal);
+            Assert.Equal("a", Assert.Single(rows).Id);
+            Assert.True(DbReaderExtensions.GetRowReader<InternalRow>(Describe(typeof(InternalRow))).IsGenerated);
         }
 
         [Fact]

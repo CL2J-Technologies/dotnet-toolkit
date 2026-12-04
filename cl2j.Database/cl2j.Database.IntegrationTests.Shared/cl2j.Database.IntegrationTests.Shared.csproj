@@ -19,10 +19,24 @@
          Assert class. Same version as the test projects, which reference the xunit.v3 metapackage. -->
     <PackageReference Include="xunit.v3.extensibility.core" Version="4.0.3" />
     <PackageReference Include="xunit.v3.assert" Version="4.0.3" />
+    <!-- HostBuilder, for the dependency injection tests that start a host the way an application does. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\cl2j.Database\cl2j.Database.csproj" />
+  </ItemGroup>
+
+  <!-- The types made at run time, for column names that no source can spell out. -->
+  <ItemGroup>
+    <Compile Include="..\cl2j.Database.Tests\NamedColumn.cs" Link="NamedColumn.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The source generator the cl2j.Database package brings to its consumers, so the shared entities
+         are read on every provider by generated readers. The provider-only entities in each provider
+         project are not: those projects do not run it, which keeps the run-time reader on a server too. -->
+    <ProjectReference Include="..\cl2j.Database.Generators\cl2j.Database.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

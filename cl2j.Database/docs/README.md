@@ -7,14 +7,17 @@ An attribute-driven micro-ORM for .NET, on SQL Server, MySQL and PostgreSQL. Sta
 | [Getting started](getting-started.md) | Install, the four registration steps, a first CRUD, running without a host. |
 | [Entities and attributes](entities-and-attributes.md) | `[Table]`, `[Column]`, `[ForeignKey]`, `[Ignore]` and the rules a class must follow. |
 | [Keys](keys.md) | Identity, `NEWID()`, string keys, generated keys, identifier generators. |
-| [Queries](queries.md) | By example, by key, raw SQL, `Exists`, `BuildSelectStatement`. |
+| [Queries](queries.md) | By example, by key, raw SQL, `Exists`, `BuildSelectStatement`, streaming. |
 | [Insert, update and delete](insert-update-delete.md) | Writes, `UpdateColumn`, what `Update` sends. |
 | [Bulk insert](bulk-insert.md) | `SqlBulkCopy`, key handling, timeout, numbers. |
 | [JSON columns](json-columns.md) | `Json = true` and its pitfalls. |
+| [Extending cl2j.Database](extending.md) | What can be replaced or added, with a complete example and the cost of each. |
+| [Type handlers](type-handlers.md) | Properties of your own types (`Email`, `Money`, `OrderId`), or another storage rule for a mapped type. |
 | [Transactions](transactions.md) | `DbTransaction` on a connection. |
 | [Schema](schema.md) | `CreateTable`, `DropTable`, foreign keys, defaults. |
 | [Type mapping](type-mapping.md) | The 18 tested types and what each keeps or loses. |
 | [Parameters and the plan cache](parameters-and-plan-cache.md) | How parameters are declared and why. |
+| [How rows are read](row-reader.md) | The reader generated at build time, the run-time fallback, Native AOT and trimming. |
 | [Errors and diagnostics](errors-and-diagnostics.md) | Exceptions, logging, what reaches the logs. |
 | [Edge cases](edge-cases.md) | The non-obvious behaviour, with its proof. |
 | [SQL Server provider](providers/sqlserver.md) | SQL Server specifics. |

@@ -4,6 +4,14 @@ namespace cl2j.Database.Databases
 {
     public class DatabaseOptions
     {
+        /// <summary>
+        ///     The connection string of the database. Required by the dependency injection
+        ///     registrations (<c>AddSqlServerDatabase</c> and its siblings), which check it when the
+        ///     host starts. The static entry points never read it: they take the connection string
+        ///     as a constructor argument.
+        /// </summary>
+        public string? ConnectionString { get; set; }
+
         public LogLevel TraceLevel { get; set; } = LogLevel.Trace;
         public LogLevel ExceptionLevel { get; set; } = LogLevel.Debug;
 

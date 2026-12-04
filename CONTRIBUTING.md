@@ -58,6 +58,13 @@ that picking up newer rules is a deliberate bump of that number, in a pull reque
 New behaviour and bug fixes come with tests, and the test is written before the fix. A test written
 afterwards passes immediately, which proves that it runs — not that it would have caught anything.
 
+For a bug, run the new test against the unfixed code and see it fail for the reason the bug
+describes; then fix, and see the whole suite pass. The pull request says what failed before.
+
+Every line a change adds or modifies is covered, 100%, in every library. Code the change does not
+touch is left as it is, and a gap it already had gets an issue of its own (see
+[Coverage](#coverage)).
+
 Every project must be registered in `dotnet-toolkit.slnx`. A test project outside the solution is
 never built and never run — `cl2j.Scripting.Tests` and `cl2j.FileStorage.Tests` were in exactly
 that state and had never executed in CI.
@@ -99,14 +106,21 @@ comparable where Docker is available. Generated source under an `obj/` directory
 `[GeneratedRegex]`, for instance) is skipped: nobody wrote those lines, so no test of ours can be
 asked to cover them.
 
-Each package has a **floor** in `.github/coverage/floors.json`, about one point under what it
-measured when the floor was set. `.github/coverage/check-coverage.mjs` fails the job when a package
-falls under its floor, when a floor names a package that was not reported, and when a package has
-no floor. To see the numbers locally, run `dotnet test dotnet-toolkit.slnx -c Release
+Each package has a **floor** in `.github/coverage/floors.json`. Every package reached 100 (#107),
+so one uncovered line fails the job, which names it; a line that runs only when a race goes one way
+needs a test that decides the order. `.github/coverage/check-coverage.mjs` fails the job when a
+package falls under its floor, when a floor names a package that was not reported, and when a
+package has no floor; its own tests are in `check-coverage.test.mjs` (`node --test`). To see the
+numbers locally, run `dotnet test dotnet-toolkit.slnx -c Release
 --collect:"Code Coverage;Format=cobertura" --results-directory ./coverage`, then
 `node .github/coverage/check-coverage.mjs ./coverage --print`. Do not use
 `--collect:"XPlat Code Coverage"`: that is the coverlet collector, no test project references it,
 and it produces nothing without saying so.
+
+**The target is 100% for every package.** New and modified lines reach it in the pull request that
+brings them. Lines that were uncovered before are left alone and tracked by issues under the
+coverage Feature; a line that cannot be reached is simplified away, or listed in the pull request
+with the reason.
 
 **The rule is a ratchet.** Raise a floor in the pull request that raises the number, not as a target
 to reach later. Never lower one to make a build pass: if coverage fell, add the tests that bring it
@@ -115,8 +129,7 @@ ignored.
 
 **Coverage says which lines ran, not whether the assertions are any good.** A package
 also scores for code that another suite merely runs: the `cl2j.Database` tests execute
-`cl2j.Scripting` to compile their readers, which counts those lines whether or not anything asserts
-how the scripting behaves. A floor stops ground being lost; it does not find defects. Those come from tests that
+`cl2j.Tooling` helpers, which counts those lines whether or not anything asserts how they behave. A floor stops ground being lost; it does not find defects. Those come from tests that
 assert something new, and a high number is not a reason to skip writing one.
 
 ## Versioning
@@ -130,9 +143,10 @@ assert something new, and a high number is not a reason to skip writing one.
 | Toolkit | the eleven other packages | `Directory.Build.props` (root) |
 | Database family | `cl2j.Database`, `.SqlServer`, `.MySql`, `.PostgreSql` | `cl2j.Database/Directory.Build.props` |
 
-Both lines are 6.6.2 for that release. To release: bump the number of each line that changed,
-commit to `main`, and the workflow publishes. `--skip-duplicate` makes a family number that did not
-move a no-op, so a toolkit-only release does not republish the Database packages.
+The toolkit line is 6.7.0 and the Database family 6.7.0 for that release. To release: bump the
+number of each line that changed, commit to `main`, and the workflow publishes. `--skip-duplicate`
+makes a family number that did not move a no-op, so a toolkit-only release does not republish the
+Database packages.
 
 **No `.csproj` declares its own `<Version>`.** A local override is not a shortcut, it is the bug —
 see below. The family file is not an override: it sets one number for the whole family, so the
@@ -140,15 +154,16 @@ packages inside it still cannot drift from each other.
 
 ### The dependency rule
 
-`cl2j.Database` references `cl2j.Tooling` and `cl2j.Scripting`, and `dotnet pack` pins them at the
-version they carry when the Database packages are packed. **A change to `cl2j.Tooling` or
-`cl2j.Scripting` therefore also bumps the Database family version, by at least a patch.** Without
-that, the Database packages keep resolving the old dependency — the stale floor described below.
+`cl2j.Database` references `cl2j.Tooling`, and `dotnet pack` pins it at the version it carries when
+the Database packages are packed. **A change to `cl2j.Tooling` therefore also bumps the Database
+family version, by at least a patch.** Without that, the Database packages keep resolving the old
+dependency — the stale floor described below. (`cl2j.Scripting` was the second such dependency
+until 6.7.0, when the row readers stopped compiling at run time.)
 
 `ci.yml` enforces this on pull requests into `main`
-(`.github/scripts/check-database-version.sh`): if a file under `cl2j.Tooling/cl2j.Tooling` or
-`cl2j.Scripting/cl2j.Scripting` changed and the family version did not, the job fails. It does not
-run on pull requests into a release branch, where the family number is settled in the release PR.
+(`.github/scripts/check-database-version.sh`): if a file under `cl2j.Tooling/cl2j.Tooling` changed
+and the family version did not, the job fails. It does not run on pull requests into a release
+branch, where the family number is settled in the release PR.
 It only compares the family number with the base branch's; it cannot know whether the bump is the
 right size, which stays the reviewer's call.
 

@@ -1,6 +1,8 @@
 using System.Data.Common;
+using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
 using cl2j.Database.IntegrationTests;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MySqlConnector;
 using Testcontainers.MySql;
@@ -49,9 +51,21 @@ namespace cl2j.Database.MySql.IntegrationTests
         public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
             => new MySqlDatabase(ConnectionString, options, logger);
 
+        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+            => AddMySqlDatabase(services, name, configure, identifierGenerator);
+
+        internal static IDatabaseBuilder AddMySqlDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator)
+            => name is null
+                ? services.AddMySqlDatabase(configure, identifierGenerator)
+                : services.AddMySqlDatabase(name, configure, identifierGenerator);
+
         public async ValueTask InitializeAsync()
         {
+            //The tests open raw connections, which resolve their builder from the static registry:
+            //that path is the one this call keeps covered. The dependency injection path has its own tests.
+#pragma warning disable CS0618
             cl2j.Database.MySql.MySql.Register();
+#pragma warning restore CS0618
 
             await container.StartAsync();
             ConnectionString = container.GetConnectionString();
@@ -60,6 +74,20 @@ namespace cl2j.Database.MySql.IntegrationTests
         }
 
         public async ValueTask DisposeAsync() => await container.DisposeAsync();
+
+        /// <summary>
+        ///     Makes a second database and lets the user of the connection string work in it. That user
+        ///     owns one database only, so this is done as root, which shares its password.
+        /// </summary>
+        public async Task EnsureDatabase(string name)
+        {
+            var root = new MySqlConnectionStringBuilder(ConnectionString) { UserID = "root" };
+            await using var connection = await OpenAsync(root.ConnectionString);
+            await using var command = connection.CreateCommand();
+            var user = new MySqlConnectionStringBuilder(ConnectionString).UserID;
+            command.CommandText = $"CREATE DATABASE IF NOT EXISTS `{name}`; GRANT ALL ON `{name}`.* TO '{user}'@'%'";
+            await command.ExecuteNonQueryAsync();
+        }
 
         /// <summary>A new open connection, so a test that leaves a transaction open cannot poison the next.</summary>
         public Task<DbConnection> OpenAsync() => OpenAsync(ConnectionString);
@@ -81,6 +109,9 @@ namespace cl2j.Database.MySql.IntegrationTests
 
             public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
                 => new MySqlDatabase(inner.BulkCopyConnectionString, options, logger);
+
+            public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+                => MySqlFixture.AddMySqlDatabase(services, name, configure, identifierGenerator);
 
             public Type ConnectionType => inner.ConnectionType;
 

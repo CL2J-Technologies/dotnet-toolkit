@@ -1,5 +1,6 @@
 ﻿using System.Data.Common;
 using System.Diagnostics;
+using cl2j.Database.CommandBuilders;
 using Microsoft.Extensions.Logging;
 
 namespace cl2j.Database.Databases
@@ -7,6 +8,35 @@ namespace cl2j.Database.Databases
     public abstract class BaseDatabase(DatabaseOptions options, ILogger logger) : IDatabase
     {
         protected readonly ILogger logger = logger;
+
+        private readonly DatabaseContext? context;
+
+        /// <summary>
+        ///     A database that carries its own command builder, options and logger, which is how the
+        ///     dependency injection registrations build it. The connections it opens carry them
+        ///     too (see <see cref="Attach"/>), so the <c>DbConnection</c> extensions called on them
+        ///     use this database's configuration rather than the process-wide static one.
+        /// </summary>
+        protected BaseDatabase(ICommandBuilder commandBuilder, DatabaseOptions options, ILogger logger)
+            : this(options, logger)
+        {
+            ArgumentNullException.ThrowIfNull(commandBuilder);
+            context = new DatabaseContext(commandBuilder, options, logger);
+        }
+
+        /// <summary>
+        ///     Ties this database's command builder, options and logger to a connection it has just
+        ///     created. A provider's <see cref="CreateConnection"/> calls it on the connection it
+        ///     returns. Does nothing for a database built without a command builder, whose
+        ///     connections keep using the static configuration.
+        /// </summary>
+        protected DbConnection Attach(DbConnection connection)
+        {
+            if (context is not null)
+                DatabaseConnectionContext.Attach(connection, context);
+
+            return connection;
+        }
 
         public abstract Task<DbConnection> CreateConnection();
 
@@ -66,6 +96,24 @@ namespace cl2j.Database.Databases
                     logger.Log(options.ExceptionLevel, ex, $"Database.Get<{typeof(T).Name}> - Exception thrown\n\tparameters={param}\n\tException={ex.Message}");
                 throw;
             }
+        }
+
+        public IAsyncEnumerable<T> QueryStream<T>(CancellationToken cancellationToken = default)
+            => Stream(connection => connection.QueryStream<T>((object?)null, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", string.Empty, cancellationToken);
+
+        public IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
+            => Stream(connection => connection.QueryStream<T>(sql, param, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}", cancellationToken);
+
+        public IAsyncEnumerable<T> QueryStream<T>(object? param, CancellationToken cancellationToken = default)
+            => Stream(connection => connection.QueryStream<T>(param, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tparameters={param}", cancellationToken);
+
+        private IAsyncEnumerable<T> Stream<T>(Func<DbConnection, IAsyncEnumerable<T>> query, string operation, string details, CancellationToken cancellationToken)
+            => DatabaseStream.Over(CreateConnection, query, ex => LogFailure(ex, operation, details), cancellationToken);
+
+        internal void LogFailure(Exception ex, string operation, string details)
+        {
+            if (logger.IsEnabled(options.ExceptionLevel))
+                logger.Log(options.ExceptionLevel, ex, $"{operation} - Exception thrown{details}\n\tException={ex.Message}");
         }
 
         public async Task<T?> QuerySingle<T>(string sql, object? param = null)

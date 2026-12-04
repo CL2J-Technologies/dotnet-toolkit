@@ -14,7 +14,7 @@ namespace cl2j.Database.Tests
     {
         private static ICommandBuilder Builder()
         {
-            cl2j.Database.SqlServer.SqlServer.Register();
+            TestProviders.RegisterSqlServer();
             return CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
         }
 

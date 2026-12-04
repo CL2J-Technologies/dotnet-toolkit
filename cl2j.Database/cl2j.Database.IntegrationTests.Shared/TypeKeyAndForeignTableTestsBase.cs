@@ -5,7 +5,7 @@ namespace cl2j.Database.IntegrationTests
 {
     /// <summary>
     ///     Keys of each type that makes sense as one, read by key, by keys and by example; and a
-    ///     nested public class, which the generated reader has to resolve by a name that is not
+    ///     nested public class, which a reader has to name as <c>Outer.Inner</c>, not
     ///     <c>Namespace.Name</c>.
     ///
     ///     <para>
@@ -138,8 +138,8 @@ namespace cl2j.Database.IntegrationTests
         [Fact]
         public async Task A_nested_public_class_is_read_like_any_other()
         {
-            //The generated reader resolves the entity by its name, and a nested class is not
-            //Namespace.Name: this is the case that failed while KeyAndJsonFixTests was written.
+            //A reader names the entity, and a nested class is not Namespace.Name: this is the case
+            //that failed while KeyAndJsonFixTests was written, when the reader was compiled at run time.
             await using var connection = await fixture.OpenAsync();
             await connection.DropTableIfExists(typeof(NestedRow), CancellationToken.None);
             await connection.CreateTable<NestedRow>();

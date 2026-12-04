@@ -1,6 +1,8 @@
 ﻿using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -16,6 +18,16 @@ namespace cl2j.Database.SqlServer
             return connection is SqlConnection;
         }
 
+        //The server compares parameter names by its collation, which takes more for one than case:
+        //a width, a kana, a character that weighs nothing. Not everything a collation folds is here
+        //(ß and ss stay apart): a database that folds names so refuses two columns named that way.
+        private static readonly StringComparer ParameterNames = StringComparer.Create(CultureInfo.InvariantCulture,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreKanaType | CompareOptions.IgnoreWidth);
+
+        protected override bool IsParameterName(string name) => SqlServerParameterNames.IsValid(name);
+
+        protected override StringComparer ParameterNameComparer => ParameterNames;
+
         //dbo is what SQL Server puts a table in when the type names no schema.
         protected override string? DefaultSchemaName => "dbo";
 
@@ -23,7 +35,7 @@ namespace cl2j.Database.SqlServer
         {
             //SCOPE_IDENTITY returns numeric(38,0); cast it back to the type the caller declared
             //so ExecuteScalar hands over an int rather than a decimal.
-            var cast = identity.Property.PropertyType == Types.TypeLong ? "bigint" : "int";
+            var cast = identity.StoredType == Types.TypeLong ? "bigint" : "int";
             return $";SELECT CAST(SCOPE_IDENTITY() AS {cast})";
         }
 
@@ -38,13 +50,14 @@ namespace cl2j.Database.SqlServer
             foreach (var column in rows.Columns)
                 bulkCopy.ColumnMappings.Add(column.ToString(), column.ToString());
 
-            bulkCopy.BulkCopyTimeout = ConnectionExtensions.DatabaseOptions.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
+            bulkCopy.BulkCopyTimeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
             await bulkCopy.WriteToServerAsync(rows, cancellationToken);
         }
 
         protected override string QuoteIdentifier(string name)
         {
-            return "[" + name + "]";
+            //As QUOTENAME does: a closing bracket is the only character that can end the identifier.
+            return "[" + name.Replace("]", "]]", StringComparison.Ordinal) + "]";
         }
 
         protected override string GetJsonColumnType(ColumnAttribute attribute)

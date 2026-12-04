@@ -36,7 +36,7 @@ public class Sample
 
 | Attribute | Properties |
 |---|---|
-| `[Table(name)]` | `Name`, `Schema`. Without the attribute the table name is the class name. The schema is optional; see [Schema](schema.md). |
+| `[Table(name)]` | `Name`, `Schema` of the default table; a view or `MapTable` can name [another](extending.md#another-table). Without the attribute the table name is the class name. The schema is optional; see [Schema](schema.md). |
 | `[Column]` | `Name`, `TypeName`, `Length`, `Decimals`, `Key`, `Required`, `Json`, `Default`, `KeyPrefix` |
 | `[ForeignKey(name, referenceTable, referenceField, referenceSchema)]` | A constraint emitted by `CreateTable`. `referenceSchema` is optional. See [Schema](schema.md#foreign-keys). |
 | `[Ignore]` | The property is not a column. |
@@ -57,11 +57,11 @@ public class Sample
 
 ## Rules for an entity
 
-- **A public class**, with a public parameterless constructor. A public nested class works; an
-  `internal` one is refused (`Type X must be public`).
+- **A class with a public parameterless constructor** (or a struct). It may be `public` or `internal`,
+  nested or not; before 6.7.0 it had to be `public` (`Type X must be public`).
 - **Properties, not fields.** Only public instance properties with a getter are columns, inherited ones
   included. A field carrying `[Column]` is not mapped.
-- **Every mapped property needs a public setter** (`init` works). The mapper builds the object with an
+- **Every mapped property needs a public setter** (`init` works). The reader builds the object with an
   object initializer, so a get-only property that is not marked `[Ignore]` makes the first read throw a
   `DatabaseException` that names the type and the property (`X.Y has no public setter ... Mark it [Ignore] ... or give
   it a setter`); before 6.6.0 it was a Roslyn compile error (`CS0200`). `Insert` still writes such a property.

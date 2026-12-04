@@ -17,7 +17,9 @@ public abstract class SqlBenchmarkBase
 
     protected async Task PrepareTable(int rowCount)
     {
+#pragma warning disable CS0618 // The benchmarks open bare connections, which resolve their builder from the static registry.
         cl2j.Database.SqlServer.SqlServer.Register();
+#pragma warning restore CS0618
         EfOptions = new DbContextOptionsBuilder<BenchContext>().UseSqlServer(BenchmarkSettings.GetConnectionString()).Options;
 
         // The table is dropped and rebuilt, so a run always starts from the same state.

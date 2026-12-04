@@ -13,7 +13,7 @@ namespace cl2j.Database.Tests
     ///     are given. Nothing in it is meant to look like a real database; it is distinguishable from
     ///     SQL Server on every axis the base class lets a provider vary.
     /// </summary>
-    internal sealed class TestProviderCommandBuilder(string? defaultSchemaName = null, bool providesCurrentSchema = true, int maxKeysPerStatement = TestProviderCommandBuilder.KeysPerStatement) : RelationalCommandBuilder(null)
+    internal class TestProviderCommandBuilder(string? defaultSchemaName = null, bool providesCurrentSchema = true, int maxKeysPerStatement = TestProviderCommandBuilder.KeysPerStatement) : RelationalCommandBuilder(null)
     {
         private readonly string? defaultSchemaName = defaultSchemaName;
         private readonly bool providesCurrentSchema = providesCurrentSchema;

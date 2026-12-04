@@ -160,15 +160,45 @@ namespace cl2j.Tooling.Tests
             //WaitAsync used to spin on Thread.Sleep(100), which cost two things: a thread pool
             //thread held for the whole wait, and up to a tenth of a second of latency after the
             //load had already finished. It waits on the load itself now. See #35.
-            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var loader = new CacheLoader("gated", NoRefresh, async () => await release.Task, new RecordingLogger());
+            //
+            //The delay measured is also at the mercy of the scheduler: a busy machine can take more
+            //than the limit to resume a caller, with nothing wrong in the loader. So the fastest of
+            //several attempts is judged. A poll cannot get lucky: each of its attempts waits a
+            //whole step of 100ms.
+            var limit = TimeSpan.FromMilliseconds(60);
+            var fastest = TimeSpan.MaxValue;
+            for (var attempt = 0; attempt < 20 && fastest >= limit; attempt++)
+            {
+                var delay = await DelayAfterTheLoadAsync();
+                if (delay < fastest)
+                    fastest = delay;
+            }
 
+            Assert.True(fastest < limit, $"waited at least {fastest.TotalMilliseconds:F0}ms after the load finished, every time");
+        }
+
+        /// <summary>How long a caller already waiting stays blocked once a load under way ends.</summary>
+        private static async Task<TimeSpan> DelayAfterTheLoadAsync()
+        {
+            var inside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var loader = new CacheLoader("gated", NoRefresh, async () =>
+            {
+                inside.TrySetResult();
+                await release.Task;
+            }, new RecordingLogger());
+
+            //The load is under way before anything is timed: how long the loader's first tick takes
+            //to be dispatched is not part of the measure.
+            await inside.Task;
             var waiting = loader.WaitAsync();
+            //A WaitAsync that blocked its caller would come back already completed, having given up.
+            Assert.False(waiting.IsCompleted);
+
             var started = Stopwatch.StartNew();
             release.SetResult();
-
             Assert.True(await waiting);
-            Assert.True(started.ElapsedMilliseconds < 60, $"waited {started.ElapsedMilliseconds}ms after the load finished");
+            return started.Elapsed;
         }
 
         [Fact]

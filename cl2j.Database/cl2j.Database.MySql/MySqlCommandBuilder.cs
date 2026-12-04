@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Text;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -38,6 +39,12 @@ namespace cl2j.Database.MySql
         {
             return connection is MySqlConnection;
         }
+
+        //What MySqlConnector reads after the @: of ASCII, letters, digits, _ $ and the dot; any
+        //other character, except white space in first place.
+        protected override bool IsParameterName(string name)
+            => name.Length > 0 && !char.IsWhiteSpace(name[0])
+                && name.All(c => !char.IsAscii(c) || char.IsAsciiLetterOrDigit(c) || c is '_' or '$' or '.');
 
         //MySQL calls a database what SQL Server calls a schema: a type that names no schema lives in
         //the database of the connection.
@@ -180,7 +187,7 @@ namespace cl2j.Database.MySql
             var bulkCopy = new MySqlBulkCopy(connection, transaction)
             {
                 DestinationTableName = table.NameFormatted,
-                BulkCopyTimeout = ConnectionExtensions.DatabaseOptions.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout),
+                BulkCopyTimeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout),
             };
 
             //By name: without mappings MySqlBulkCopy maps by ordinal against the table, which is off
@@ -205,7 +212,7 @@ namespace cl2j.Database.MySql
         {
             var head = $"INSERT INTO {table.NameFormatted} ({string.Join(',', columns.Select(c => c.NameFormatted))}) VALUES ";
             var ordinals = columns.Select(c => rows.Columns[c.Name]!.Ordinal).ToArray();
-            var timeout = ConnectionExtensions.DatabaseOptions.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
+            var timeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
 
             for (var start = 0; start < rows.Rows.Count; start += InsertBatchRows)
             {

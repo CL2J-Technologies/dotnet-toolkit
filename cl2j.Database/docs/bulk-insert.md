@@ -12,15 +12,18 @@ var rows = Enumerable.Range(0, 100_000)
 await connection.BulkInsert(rows);
 ```
 
+`connection.Table<Reading>("ReadingStaging").BulkInsert(rows)` writes the same way into
+[another table](extending.md#another-table), in the transaction of the view.
+
 ## Speed
 
 From [`benchmarks/README.md`](../../benchmarks/README.md), 1,000,000 rows into SQL Server:
 
 | | Time |
 |---|---|
-| cl2j.Database `BulkInsert` | 1.53 s |
-| Hand-written `SqlBulkCopy` | 1.48 s |
-| EF Core | 34.4 s |
+| cl2j.Database `BulkInsert` | 1.62 s |
+| Hand-written `SqlBulkCopy` | 1.57 s |
+| EF Core | 37.0 s |
 
 Dapper has no bulk API of its own (Dapper Plus is a commercial add-on), so there is no like-for-like Dapper
 row. The benchmark used `Connection Timeout=300`.
@@ -49,8 +52,10 @@ harmless. The sequence is still read fully into memory before the bulk copy star
 
 ## Timeout
 
-The timeout is read from the **static** `ConnectionExtensions.DatabaseOptions` (set by
-`host.UseDatabase()`), not from the `DatabaseOptions` instance given to `SqlServerDatabase`:
+The timeout is read from the `DatabaseOptions` of the database that opened the connection (the registration's
+`BulkInsertTimeout`), so `IDatabase` and the extensions agree. A connection that was not opened by a database
+falls back to the **static** `ConnectionExtensions.DatabaseOptions` of the legacy path (set by the obsolete
+`host.UseDatabase()`), not to the `DatabaseOptions` instance given to the `SqlServerDatabase` constructor:
 
 | `BulkInsertTimeout` | Timeout used |
 |---|---|

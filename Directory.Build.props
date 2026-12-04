@@ -302,8 +302,15 @@
 
          6.6.0 is a minor bump: it adds two packages, cl2j.Database.MySql and
          cl2j.Database.PostgreSql, on a provider base shared with cl2j.Database.SqlServer. Nothing
-         that was already here changes for a caller that does not reference them. -->
-    <Version>6.6.2</Version>
+         that was already here changes for a caller that does not reference them.
+
+         6.7.0 is a minor bump: it adds API. cl2j.Scripting's `ScriptOptions` gains
+         `AssemblyLoadFailed`, called with a message and the exception when an assembly or its
+         references cannot be added; it defaults to the console line written before, so nothing
+         changes for a caller that does not set it. The rest of the toolkit changes no signature
+         and no result a caller relied on: paths no test could reach were covered or removed, and
+         the French identifiers left in cl2j.FileStorage were translated. -->
+    <Version>6.7.0</Version>
         
   
     <Authors>CL2J Technologies</Authors>

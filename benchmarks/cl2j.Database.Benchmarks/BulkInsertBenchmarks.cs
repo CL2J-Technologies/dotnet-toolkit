@@ -28,7 +28,9 @@ public abstract class BulkBenchmarkBase
     [GlobalSetup]
     public async Task Setup()
     {
+#pragma warning disable CS0618 // The benchmarks open bare connections, which resolve their builder from the static registry.
         cl2j.Database.SqlServer.SqlServer.Register();
+#pragma warning restore CS0618
         EfOptions = new DbContextOptionsBuilder<BenchContext>().UseSqlServer(GetConnectionString()).Options;
 
         await using var connection = await OpenAsync();

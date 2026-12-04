@@ -9,20 +9,24 @@ specifics live, and the other pages describe the behaviour that is common to the
 ## Registration
 
 ```cs
-cl2j.Database.SqlServer.SqlServer.Register();                          // default Guid generator
-cl2j.Database.SqlServer.SqlServer.Register(new MyIdentifierGenerator()); // see Keys
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);                          // default Guid generator
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString, new MyIdentifierGenerator()); // see Keys
+services.AddSqlServerDatabase("orders", o => o.ConnectionString = ordersConnectionString);           // a named configuration
 ```
 
-`Register` is static and process-wide, and calling it again replaces the previous registration. The
-connection you give the library has to be a `SqlConnection`
-(`SqlConnection required. 'X' received.` otherwise). `SqlServerDatabase(connectionString, options, logger)`
-opens a new connection per call.
+`AddSqlServerDatabase` registers the command builder, the `DatabaseOptions` and `IDatabase` (a
+`SqlServerDatabase`, which opens a new connection per call), and validates the options when the host starts. See
+[Getting started](../getting-started.md#3-wire-it-up). The connection you give the library has to be a
+`SqlConnection` (`SqlConnection required. 'X' received.` otherwise).
+
+The earlier `SqlServer.Register()` is static and process-wide, still works and is obsolete: it is replaced by the
+call above and removed in the next major version.
 
 ## What is specific to SQL Server
 
 | Area | Behaviour |
 |---|---|
-| Identifiers | Wrapped in `[...]`, not escaped. Never build them from user input. |
+| Identifiers | Wrapped in `[...]`, a `]` in the name doubled. Any column name works: see [how its parameter is named](../schema.md). Names that differ only by case, width or kana count as one parameter name, so the second column is bound under another. The collation takes some other pairs for one, such as `ß` and `ss`: it then refuses them as two columns of a table. |
 | Default schema | `dbo`. Other schemas must already exist. |
 | Keys | `int`/`long` `Key` is `IDENTITY(1,1)`; `Guid` `Key` is `DEFAULT NEWID()`; the string key constraint is `CONSTRAINT [PK_<Table>] PRIMARY KEY CLUSTERED`. |
 | Identity back | `Insert<TIn, TOut>` appends `SELECT CAST(SCOPE_IDENTITY() ...)`. |

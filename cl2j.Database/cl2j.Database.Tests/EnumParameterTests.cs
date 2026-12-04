@@ -20,7 +20,7 @@ namespace cl2j.Database.Tests
     {
         private static ColumnDescriptor Column(Type type, string name)
         {
-            cl2j.Database.SqlServer.SqlServer.Register();
+            TestProviders.RegisterSqlServer();
             var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
             return TableDescriptorFactory.Create(type, formatter).Columns.Single(c => c.Name == name);
         }

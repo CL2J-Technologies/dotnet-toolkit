@@ -16,11 +16,16 @@ await connection.DropTableIfExists<Customer>();
 Each also has a `Type`-based overload taking a `CancellationToken` and an optional `DbTransaction`:
 `connection.CreateTable(typeof(Customer), cancellationToken, transaction)`.
 
+The same operations work on another table than the class declares, through a view:
+`connection.Table<Customer>("CustomerArchive").CreateTable()`. A table mapped with `MapTable` is
+followed by the operations above. See [Another table](extending.md#another-table).
+
 - `TableExists` asks `INFORMATION_SCHEMA.TABLES` for the table name and schema (`dbo` when none is given).
   Errors (lost connection, timeout, no permission) propagate: they are never reported as "does not exist".
   (`ExistenceTests`.)
 - `DropTable` on a missing table throws; use `DropTableIfExists`.
-- **`CreateTable` does not create the schema.** A `[Table(Schema = "billing")]` fails with
+- **`CreateTable` does not create the schema**, wherever its name comes from (`[Table]`, a view,
+  `MapTable`). A `[Table(Schema = "billing")]` fails with
   `The specified schema name "billing" either does not exist...` until you run `CREATE SCHEMA billing`
   yourself.
 - Nothing is altered or compared for an existing table. A changed class does not change its table.
@@ -62,8 +67,14 @@ CREATE TABLE [billing].[Invoice]
   read.
 - `Default` is appended as `DEFAULT <expression>` (raw SQL, e.g. `Default = "SYSUTCDATETIME()"`).
   See [Edge cases](edge-cases.md#default-is-ddl-only): the library's own `Insert` never relies on it.
-- Names are wrapped in `[...]` **but not escaped**. Table, schema, column and constraint names must come from your
-  code, never from user input.
+- Names are quoted for the server (`[...]` on SQL Server, with a `]` in the name doubled). Quoting keeps a name
+  from being read as SQL, not from choosing a table: see [Another table](extending.md#another-table).
+- A column also names a parameter. A name the server reads as one, such as `Name`, `Café` or `a_1`, is used as it
+  is. Otherwise (a space, a bracket, a quote) the parameter name keeps the ASCII letters and digits and turns every
+  other character into `_`, and a suffix such as `_2` keeps two columns of a table apart: `a b` is bound as `@a_b`,
+  or as `@a_b_2` next to a column `a_b`. `ColumnDescriptor.ParameterName` gives the name. The parameter object of
+  raw SQL keeps its names (the property, or `Column(Name = ...)`); only one that is no parameter name is replaced
+  the same way.
 
 ## Foreign keys
 
@@ -73,10 +84,14 @@ CREATE TABLE [billing].[Invoice]
 - The referenced table must exist first: create tables in dependency order, drop them in reverse.
 - The referencing column must have the same type and length as the referenced one (a server rule): a
   `varchar(50)` column cannot reference a `varchar(36)` key.
-- The constraint text is proven by unit tests (`StatementGenerationTests`, `DescriptorTests`). Creating the
-  table and having SQL Server enforce the constraint was **observed** against SQL Server 2022 while writing
-  these docs; no integration test covers it. The library does not read or follow foreign keys in queries:
-  there are no joins or navigation properties.
+- In a table with another name than the declared one (a view or `MapTable`), the constraint still references
+  the table of the attribute, and is named after the attribute's name and a hash of the table's, within 63
+  bytes: a server takes a constraint name once.
+- A referenced table given without a schema is looked for as the server does it: SQL Server and PostgreSQL in
+  the default schema, MySQL in the database of the table being created.
+- The constraint text is proven by unit tests (`StatementGenerationTests`, `DescriptorTests`), and the three
+  servers create and enforce it (`TableViewTestsBase`). The library does not read or follow foreign keys in
+  queries: there are no joins or navigation properties.
 
 ## Not generated
 

@@ -60,6 +60,8 @@ namespace cl2j.Image
                         SKEncodedOrigin.RightTop => (h - 1 - y, x),            // 6: rotated 90 clockwise
                         SKEncodedOrigin.RightBottom => (h - 1 - y, w - 1 - x), // 7: transversed
                         SKEncodedOrigin.LeftBottom => (y, w - 1 - x),          // 8: rotated 90 counter-clockwise
+                        //Required by the compiler. No file gets here: the decoder reports TopLeft for
+                        //a tag outside 1 to 8. A value that did would leave the pixels where they are.
                         _ => (x, y),
                     };
                     var s = (y * w + x) * 4;

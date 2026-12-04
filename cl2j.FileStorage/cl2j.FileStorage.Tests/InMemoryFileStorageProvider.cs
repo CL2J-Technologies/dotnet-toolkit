@@ -22,7 +22,7 @@ namespace cl2j.FileStorage.Tests
 
         public Task<bool> ExistsAsync(string name) => Task.FromResult(Files.ContainsKey(Normalize(name)));
 
-        public Task<FileStoreFileInfo?> GetInfoAsync(string name) =>
+        public virtual Task<FileStoreFileInfo?> GetInfoAsync(string name) =>
             Task.FromResult(Files.TryGetValue(Normalize(name), out var bytes) ? new FileStoreFileInfo { Size = bytes.Length } : null);
 
         public Task<IEnumerable<string>> ListFilesAsync(string path)

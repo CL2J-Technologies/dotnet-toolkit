@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -29,6 +30,11 @@ namespace cl2j.Database.PostgreSql
         {
             return connection is NpgsqlConnection;
         }
+
+        //What Npgsql reads after the @. It compares parameter names without case, which the base
+        //does too.
+        protected override bool IsParameterName(string name)
+            => name.Length > 0 && name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.');
 
         //A table whose type names no schema lives in the first schema of the search path, which
         //current_schema() reports.
@@ -187,7 +193,7 @@ namespace cl2j.Database.PostgreSql
         ///
         ///     <para>
         ///     Binary COPY is strict: each value must be written with the type of its column, or the
-        ///     server refuses the stream. The type is therefore chosen per column from the property
+        ///     server refuses the stream. The type is therefore chosen per column from the stored
         ///     type, mirroring <see cref="MapClrType"/>. Npgsql has no per-importer transaction: the
         ///     COPY runs in the connection's current one, which is why the transaction given must be
         ///     the connection's own.
@@ -213,8 +219,10 @@ namespace cl2j.Database.PostgreSql
 
             var copy = $"COPY {table.NameFormatted} ({string.Join(',', columns.Select(c => c.NameFormatted))}) FROM STDIN (FORMAT BINARY)";
 
+            var typeNames = columns.Select(WrittenTypeName).ToArray();
+
             await using var writer = await npgsqlConnection.BeginBinaryImportAsync(copy, cancellationToken);
-            writer.Timeout = TimeSpan.FromSeconds(ConnectionExtensions.DatabaseOptions.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout));
+            writer.Timeout = TimeSpan.FromSeconds(connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout));
 
             foreach (DataRow row in rows.Rows)
             {
@@ -227,22 +235,33 @@ namespace cl2j.Database.PostgreSql
                     if (value is DBNull)
                         await writer.WriteNullAsync(cancellationToken);
                     else
-                        await WriteValue(writer, columns[c], value, cancellationToken);
+                        await WriteValue(writer, columns[c], typeNames[c], value, cancellationToken);
                 }
             }
 
             await writer.CompleteAsync(cancellationToken);
         }
 
-        private static async Task WriteValue(NpgsqlBinaryImporter writer, ColumnDescriptor column, object value, CancellationToken cancellationToken)
+        //The name a column is written under when its declared type decides it: a handled column that
+        //names its type, and a column whose type mapper names it. The stored type does not say it
+        //then, and COPY refuses a value written as anything else. Worked out once per column.
+        private static string? WrittenTypeName(ColumnDescriptor column)
+            => column.DeclaredType is { Length: > 0 } declared && (column.TypeHandler is not null || string.IsNullOrEmpty(column.ColumnAtribute.TypeName))
+                ? DataTypeName(declared)
+                : null;
+
+        private static async Task WriteValue(NpgsqlBinaryImporter writer, ColumnDescriptor column, string? typeName, object value, CancellationToken cancellationToken)
         {
             var attribute = column.ColumnAtribute;
-            var type = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
+            //The stored type: the rows already hold what a handler turned the values into.
+            var type = Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
 
             if (JsonType(column) is { } jsonType)
                 await writer.WriteAsync((string)value, jsonType, cancellationToken);
             else if (attribute.Json)
                 await writer.WriteAsync((string)value, NpgsqlDbType.Varchar, cancellationToken);
+            else if (typeName is not null)
+                await writer.WriteAsync(Normalize(value is Enum ? Convert.ToInt32(value, CultureInfo.InvariantCulture) : value), typeName, cancellationToken);
             //A declared type name leaves the choice to Npgsql, with the two corrections below.
             else if (!string.IsNullOrEmpty(attribute.TypeName))
                 await writer.WriteAsync(Normalize(value), cancellationToken);
@@ -285,6 +304,23 @@ namespace cl2j.Database.PostgreSql
                 await writer.WriteAsync((TimeSpan)value, NpgsqlDbType.Interval, cancellationToken);
             else
                 await writer.WriteAsync(value, cancellationToken);
+        }
+
+        //The name Npgsql looks a declared column type up by: without length or precision, and in the
+        //lower case the server folds an unquoted name to.
+        private static string DataTypeName(string declared)
+        {
+            var open = declared.IndexOf('(', StringComparison.Ordinal);
+            var close = declared.IndexOf(')', StringComparison.Ordinal);
+            if (open >= 0 && close > open)
+                declared = declared.Remove(open, close - open + 1);
+
+            declared = declared.Trim();
+            if (!declared.Contains('"', StringComparison.Ordinal))
+                declared = declared.ToLowerInvariant();
+
+            //SQL's char is character; unquoted, Npgsql takes "char" for the internal one-byte type.
+            return declared == "char" ? "character" : declared;
         }
 
         //A value written without a type: a DateTimeOffset has to be UTC for Npgsql. (A DateTime of

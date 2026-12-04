@@ -12,6 +12,12 @@ Features:
 
 Targets .NET 10 (`net10.0`). It compiles with Roslyn (`Microsoft.CodeAnalysis.CSharp`).
 
+**Roslyn is a run-time dependency.** The compiler runs inside your application, so its assemblies
+(about 17 MB, with their localized resources) are deployed with it and loaded on the first
+`Script.Create`. A deployment that leaves them out fails there, not at startup. Native AOT cannot
+compile code at run time, so this package does not work in an AOT application.
+`cl2j.Database` used this package for its row readers until 6.6.x; since 6.7.0 it no longer does.
+
 ```powershell
 dotnet add package cl2j.Scripting
 ```
@@ -106,6 +112,14 @@ The `Create` methods of `ScriptOptions` call `AddDefault()` so you don't have to
 - Assemblies : the assemblies loaded in the current application domain, and the assemblies they reference
 
 `AddDefault()` also writes one summary line to the console.
+
+An assembly that cannot be added is left out without throwing, and reported to `AssemblyLoadFailed`. By default it writes to the console; set your own action to send it to your logger, or `null` to ignore it. The `Create` methods add the defaults before you can set it, so add them yourself:
+
+```cs
+var options = ScriptOptions.Create<int>("return 1;", addDefault: false);
+options.AssemblyLoadFailed = (message, exception) => logger.LogWarning(exception, "{Message}", message);
+options.AddDefault();
+```
 
 ### Change the default namespace and assemblies
 

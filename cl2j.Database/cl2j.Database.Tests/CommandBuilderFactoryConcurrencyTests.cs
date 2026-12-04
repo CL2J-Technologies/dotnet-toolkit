@@ -56,7 +56,7 @@ namespace cl2j.Database.Tests
             })).ToArray();
 
             for (var i = 0; i < 20_000; i++)
-                cl2j.Database.SqlServer.SqlServer.Register();
+                TestProviders.RegisterSqlServer();
 
             Volatile.Write(ref stop, true);
             await Task.WhenAll(resolvers).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
