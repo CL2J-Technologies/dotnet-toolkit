@@ -55,7 +55,10 @@ namespace cl2j.Database.Helpers
         /// <param name="value">The value to send; null is sent as a database null.</param>
         /// <param name="dbType">A type the caller insists on. Without one, <see cref="ParameterTyping"/>
         ///     decides, and a null takes the type of its property.</param>
-        internal static DbParameter Bind(DbCommand command, string name, ColumnDescriptor? column, object? value, DbType? dbType = null)
+        /// <param name="valueType">The type of a value that comes from no property, such as the
+        ///     static type of a hole of <c>Sql(...)</c>: a null of it takes that type. Ignored when
+        ///     there is a column.</param>
+        internal static DbParameter Bind(DbCommand command, string name, ColumnDescriptor? column, object? value, DbType? dbType = null, Type? valueType = null)
         {
             var parameter = command.CreateParameter();
             parameter.ParameterName = name;
@@ -66,7 +69,7 @@ namespace cl2j.Database.Helpers
             parameter.Value = isEnum ? Convert.ToInt32(value, CultureInfo.InvariantCulture) : value ?? DBNull.Value;
 
             //The stored type: a handled property is declared as what its handler turns it into.
-            var declaredType = column is null ? null : Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
+            var declaredType = column is null ? valueType : Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
 
             var type = dbType ?? (isEnum ? (DbType?)DbType.Int32 : null) ?? ParameterTyping.DbTypeFor(column, value) ?? (value is null ? NullType(command, column, declaredType) : null);
             if (type is not null)
@@ -116,10 +119,11 @@ namespace cl2j.Database.Helpers
                 probe.Value = Activator.CreateInstance(declaredType)!;
                 return probe.DbType;
             }
-            catch (ArgumentException) when (column?.TypeHandler is not null)
+            catch (ArgumentException) when (column is null || column.TypeHandler is not null)
             {
                 //A stored type the provider infers nothing from, as SqlClient says by throwing. The
-                //parameter keeps the provider's default, and the handler may still declare it.
+                //parameter keeps the provider's default, and the handler may still declare it. A value
+                //with no column (a hole of Sql(...)) of a type no provider knows keeps it too.
                 return null;
             }
         }

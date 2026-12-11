@@ -128,11 +128,18 @@ namespace cl2j.Database.Databases
         ///     <see cref="SqlInterpolatedStringHandler"/> for the holes it refuses.
         ///     </para>
         ///     <para>
+        ///     Never quote a hole: <c>'{x}'</c> is refused, the value being already a parameter. For
+        ///     <c>LIKE</c>, put the <c>%</c> in the value: <c>LIKE {"%" + term + "%"}</c>.
+        ///     </para>
+        ///     <para>
         ///     The default implementation throws <see cref="NotSupportedException"/>, as for
         ///     <see cref="OpenSession"/>; <see cref="BaseDatabase"/> implements it.
         ///     </para>
         /// </remarks>
-        /// <exception cref="ArgumentException">A hole has a format specifier or an alignment, or holds a collection.</exception>
+        /// <exception cref="ArgumentException">
+        ///     A hole has a format specifier or an alignment, holds a collection, is quoted, or is
+        ///     followed right away by another hole or by text that would continue its parameter name.
+        /// </exception>
         /// <exception cref="NotSupportedException">The implementation does not offer it.</exception>
         SqlStatement Sql(ref SqlInterpolatedStringHandler sql)
             => throw SessionsNotSupported(nameof(Sql));

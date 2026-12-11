@@ -22,7 +22,10 @@ namespace cl2j.Database.IntegrationTests
         private ServiceProvider provider = null!;
         private IDatabase database = null!;
 
-        private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+        /// <summary>The database under test, for a provider's own tests.</summary>
+        protected IDatabase Database => database;
+
+        protected static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
         public async ValueTask InitializeAsync()
         {
@@ -48,7 +51,7 @@ namespace cl2j.Database.IntegrationTests
             GC.SuppressFinalize(this);
         }
 
-        private static List<string> Ids(IEnumerable<SqlRow> rows) => [.. rows.Select(r => r.Id).Order(StringComparer.Ordinal)];
+        protected static List<string> Ids(IEnumerable<SqlRow> rows) => [.. rows.Select(r => r.Id).Order(StringComparer.Ordinal)];
 
         [Fact]
         [Exercises("SqlStatement.Query<T>(CancellationToken)")]
@@ -109,6 +112,34 @@ namespace cl2j.Database.IntegrationTests
             var row = await database.Table<SqlRow>().QueryKey("d", Cancel);
             Assert.Null(row!.Label);
             Assert.Equal(3, row.Quantity);
+        }
+
+        //The optional filter: a null hole is declared as its type, so the server knows the type of
+        //{x} IS NULL. PostgreSQL refuses a parameter whose type it cannot determine (42P18).
+        [Fact]
+        public async Task An_optional_filter_on_a_nullable_int_reads_every_row_when_null_and_filters_when_set()
+        {
+            int? none = null;
+            int? five = 5;
+
+            var all = await database.Sql($"SELECT id, label, quantity FROM sql_rows WHERE ({none} IS NULL OR quantity = {none})").Query<SqlRow>(Cancel);
+            var filtered = await database.Sql($"SELECT id, label, quantity FROM sql_rows WHERE ({five} IS NULL OR quantity = {five})").Query<SqlRow>(Cancel);
+
+            Assert.Equal(["a", "b", "c"], Ids(all));
+            Assert.Equal(["b"], Ids(filtered));
+        }
+
+        [Fact]
+        public async Task An_optional_filter_on_a_nullable_string_reads_every_row_when_null_and_filters_when_set()
+        {
+            string? none = null;
+            string? cherry = "cherry";
+
+            var all = await database.Sql($"SELECT id, label, quantity FROM sql_rows WHERE ({none} IS NULL OR label = {none})").Query<SqlRow>(Cancel);
+            var filtered = await database.Sql($"SELECT id, label, quantity FROM sql_rows WHERE ({cherry} IS NULL OR label = {cherry})").Query<SqlRow>(Cancel);
+
+            Assert.Equal(["a", "b", "c"], Ids(all));
+            Assert.Equal(["c"], Ids(filtered));
         }
 
         [Fact]

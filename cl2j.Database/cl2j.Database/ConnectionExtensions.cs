@@ -739,7 +739,7 @@ namespace cl2j.Database
         ///     here, so the provider's <see cref="ICommandBuilder.PrepareParameter"/> sees all of them
         ///     and none can slip past it.
         /// </summary>
-        private static void Bind(DbCommand command, ICommandBuilder commandBuilder, string name, ColumnDescriptor? column, object? value, DbType? dbType = null)
+        private static void Bind(DbCommand command, ICommandBuilder commandBuilder, string name, ColumnDescriptor? column, object? value, DbType? dbType = null, Type? valueType = null)
         {
             //The one place a handled value is converted, before anything declares the parameter from
             //it. Whatever is not an instance of the handler's type passes through: a null, which never
@@ -747,7 +747,7 @@ namespace cl2j.Database
             if (column?.TypeHandler is { } handler && handler.ClrType.IsInstanceOfType(value))
                 value = handler.ToStoredValue(value!);
 
-            var parameter = ParameterDeclaration.Bind(command, name, column, value, dbType);
+            var parameter = ParameterDeclaration.Bind(command, name, column, value, dbType, valueType);
             commandBuilder.PrepareParameter(parameter, column);
             //After the provider's own, so that a handler has the last word on its columns.
             column?.TypeHandler?.Prepare(parameter, column);
@@ -770,13 +770,14 @@ namespace cl2j.Database
 
         //A filter fills a statement written with the parameter names of its columns. Raw SQL was
         //written by the caller, with the names of the properties. A Sql(...) statement was rendered
-        //with the names of its parameters, whose values are bound as they are.
+        //with the names of its parameters, whose values are bound as they are, and a null declared
+        //from the type of its hole.
         private static void CreateObjectParameters(this DbCommand command, object param, bool isFilter, ICommandBuilder commandBuilder)
         {
             if (param is RenderedSql rendered)
             {
-                foreach (var (name, value) in rendered.Parameters)
-                    Bind(command, commandBuilder, name, null, value);
+                foreach (var (name, value, type) in rendered.Parameters)
+                    Bind(command, commandBuilder, name, null, value, valueType: type);
                 return;
             }
 

@@ -6,6 +6,8 @@ using cl2j.Database.Domain;
 using cl2j.Database.MySql;
 using cl2j.Database.PostgreSql;
 using cl2j.Database.SqlServer;
+using cl2j.Database.TypeHandlers;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -65,30 +67,30 @@ namespace cl2j.Database.Tests
             Assert.Equal(["crate", 3, 9, "crate"], rendered.Parameters.Select(p => p.Value));
         }
 
-        public static TheoryData<string, object> HoleValues => new()
+        public static TheoryData<Type, object> HoleValues => new()
         {
-            { "string", "text" },
-            { "int", 7 },
-            { "long", 7L },
-            { "short", (short)7 },
-            { "byte", (byte)7 },
-            { "bool", true },
-            { "decimal", 12.5m },
-            { "double", 1.25d },
-            { "float", 1.5f },
-            { "char", 'c' },
-            { "Guid", Guid.Parse("6f0c2a0e-6c4f-4b1e-9a4c-2a5b1f1d9c11") },
-            { "DateTime", new DateTime(2026, 12, 11, 10, 30, 0, DateTimeKind.Utc) },
-            { "DateTimeOffset", new DateTimeOffset(2026, 12, 11, 10, 30, 0, TimeSpan.FromHours(-5)) },
-            { "TimeSpan", TimeSpan.FromMinutes(90) },
-            { "DateOnly", new DateOnly(2026, 12, 11) },
-            { "TimeOnly", new TimeOnly(10, 30) },
-            { "byte[]", new byte[] { 1, 2, 3 } },
+            { typeof(string), "text" },
+            { typeof(int), 7 },
+            { typeof(long), 7L },
+            { typeof(short), (short)7 },
+            { typeof(byte), (byte)7 },
+            { typeof(bool), true },
+            { typeof(decimal), 12.5m },
+            { typeof(double), 1.25d },
+            { typeof(float), 1.5f },
+            { typeof(char), 'c' },
+            { typeof(Guid), Guid.Parse("6f0c2a0e-6c4f-4b1e-9a4c-2a5b1f1d9c11") },
+            { typeof(DateTime), new DateTime(2026, 12, 11, 10, 30, 0, DateTimeKind.Utc) },
+            { typeof(DateTimeOffset), new DateTimeOffset(2026, 12, 11, 10, 30, 0, TimeSpan.FromHours(-5)) },
+            { typeof(TimeSpan), TimeSpan.FromMinutes(90) },
+            { typeof(DateOnly), new DateOnly(2026, 12, 11) },
+            { typeof(TimeOnly), new TimeOnly(10, 30) },
+            { typeof(byte[]), new byte[] { 1, 2, 3 } },
         };
 
         [Theory]
         [MemberData(nameof(HoleValues))]
-        public async Task A_hole_of_each_supported_type_is_bound_as_a_parameter_holding_the_value(string type, object value)
+        public async Task A_hole_of_each_supported_type_is_bound_as_a_parameter_holding_the_value_of_that_type(Type type, object value)
         {
             var database = NewDatabase();
 
@@ -99,7 +101,7 @@ namespace cl2j.Database.Tests
             var parameter = Assert.Single(command.Parameters.Cast<DbParameter>());
             Assert.Equal("p0", parameter.ParameterName);
             Assert.Equal(value, parameter.Value);
-            Assert.NotEmpty(type);
+            Assert.IsType(type, parameter.Value);
         }
 
         [Fact]
@@ -295,22 +297,22 @@ namespace cl2j.Database.Tests
 
         public static TheoryData<string, object> Collections => new()
         {
-            { "array", Enumerable.Range(1, 3).ToArray() },
-            { "list", new List<string> { "a", "b" } },
-            { "sequence", Enumerable.Range(1, 3) },
-            { "char[]", "ab".ToCharArray() },
+            { "Int32[]", Enumerable.Range(1, 3).ToArray() },
+            { "List`1", new List<string> { "a", "b" } },
+            { "Char[]", "ab".ToCharArray() },
+            { "HashSet`1", new HashSet<int> { 1, 2 } },
         };
 
         [Theory]
         [MemberData(nameof(Collections))]
-        public void A_collection_hole_is_refused_naming_QueryKeys(string kind, object values)
+        public void A_collection_hole_is_refused_naming_its_type_and_QueryKeys(string typeName, object values)
         {
             var database = NewDatabase();
 
             var thrown = Assert.Throws<ArgumentException>(() => database.Sql($"SELECT 1 WHERE `Id` IN ({values})"));
 
             Assert.Contains("Table<T>().QueryKeys", thrown.Message, StringComparison.Ordinal);
-            Assert.NotEmpty(kind);
+            Assert.Contains($"('{typeName}')", thrown.Message, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -331,6 +333,197 @@ namespace cl2j.Database.Tests
             }
 
             Assert.NotNull(thrown);
+        }
+
+        //What follows a hole on the same line would be read as the rest of its parameter name on at
+        //least one provider: letters and digits everywhere, _ $ @ # . on one driver or another.
+        [Fact]
+        public void A_hole_followed_by_a_character_that_continues_its_parameter_name_is_refused()
+        {
+            var database = NewDatabase();
+            var a = 1;
+            var cases = new (string Text, Func<SqlStatement> Build)[]
+            {
+                ("1", () => database.Sql($"SELECT {a}1")),
+                ("x", () => database.Sql($"SELECT {a}x")),
+                ("_", () => database.Sql($"SELECT {a}_")),
+                ("$", () => database.Sql($"SELECT {a}$")),
+                ("@", () => database.Sql($"SELECT {a}@")),
+                ("#", () => database.Sql($"SELECT {a}#")),
+                (".", () => database.Sql($"SELECT {a}.")),
+                ("é", () => database.Sql($"SELECT {a}é")),
+            };
+
+            Assert.All(cases, @case =>
+            {
+                var thrown = Assert.Throws<ArgumentException>(@case.Build);
+                Assert.Contains("hole 0", thrown.Message, StringComparison.Ordinal);
+                Assert.Contains($"'{@case.Text}'", thrown.Message, StringComparison.Ordinal);
+                Assert.Contains("add a space or an operator", thrown.Message, StringComparison.Ordinal);
+            });
+        }
+
+        [Fact]
+        public void A_digit_after_the_second_of_eleven_holes_is_refused_rather_than_read_as_the_eleventh()
+        {
+            //@p1 followed by 0 would be @p10, the name of the eleventh hole: another value, silently.
+            var database = NewDatabase();
+            int v0 = 0, v1 = 1, v2 = 2, v3 = 3, v4 = 4, v5 = 5, v6 = 6, v7 = 7, v8 = 8, v9 = 9, v10 = 10;
+
+            var thrown = Assert.Throws<ArgumentException>(() => database.Sql($"VALUES ({v0}, {v1}0, {v2}, {v3}, {v4}, {v5}, {v6}, {v7}, {v8}, {v9}, {v10})"));
+
+            Assert.Contains("hole 1", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains("'0'", thrown.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Two_adjacent_holes_are_refused()
+        {
+            //@p0@p1 is one name to SQL Server, which reads @ inside a name.
+            var database = NewDatabase();
+            var a = 1;
+            var b = 2;
+
+            var thrown = Assert.Throws<ArgumentException>(() => database.Sql($"SELECT {a}{b}"));
+
+            Assert.Contains("hole 1", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains("add a space or an operator", thrown.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_hole_followed_by_a_space_a_parenthesis_a_comma_an_operator_a_cast_or_nothing_is_accepted()
+        {
+            var database = NewDatabase();
+            var a = 1;
+            var builder = new SqlBuilder();
+
+            Assert.Equal("IN (@p0)", database.Sql($"IN ({a})").Render(builder).Text);
+            Assert.Equal("VALUES (@p0, 2)", database.Sql($"VALUES ({a}, 2)").Render(builder).Text);
+            Assert.Equal("= @p0 AND", database.Sql($"= {a} AND").Render(builder).Text);
+            Assert.Equal("= @p0", database.Sql($"= {a}").Render(builder).Text);
+            Assert.Equal("= @p0::int", database.Sql($"= {a}::int").Render(builder).Text);
+            Assert.Equal("= @p0+1;", database.Sql($"= {a}+1;").Render(builder).Text);
+            Assert.Equal("= @p0\nAND", database.Sql($"= {a}\nAND").Render(builder).Text);
+        }
+
+        [Fact]
+        public void A_hole_enclosed_in_quotes_is_refused()
+        {
+            //'@p0' would be the text of the placeholder, never the value.
+            var database = NewDatabase();
+            var name = "crate";
+
+            var thrown = Assert.Throws<ArgumentException>(() => database.Sql($"SELECT 1 WHERE `Label` = '{name}'"));
+
+            Assert.Contains("hole 0", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains("already a parameter", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains("drop the quotes", thrown.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void An_apostrophe_elsewhere_in_the_text_is_accepted()
+        {
+            //Only the literals right beside the hole are looked at: no quote is tracked across the text.
+            var database = NewDatabase();
+            var x = 1;
+            var builder = new SqlBuilder();
+
+            var commented = database.Sql($"-- don't\nSELECT 1 WHERE `Id` = {x}").Render(builder);
+            var escaped = database.Sql($"SELECT 1 WHERE `Label` = 'it''s' AND `Id` = {x}").Render(builder);
+            var after = database.Sql($"SELECT 1 WHERE `Id` = {x} AND `Label` = 'it''s'").Render(builder);
+
+            Assert.Equal("-- don't\nSELECT 1 WHERE `Id` = @p0", commented.Text);
+            Assert.Equal("SELECT 1 WHERE `Label` = 'it''s' AND `Id` = @p0", escaped.Text);
+            Assert.Equal("SELECT 1 WHERE `Id` = @p0 AND `Label` = 'it''s'", after.Text);
+        }
+
+        #endregion
+
+        #region Typed nulls
+
+        //A null hole is declared as a value of its static type would be, so that one text serves
+        //with and without a value: one plan on SQL Server, and a type PostgreSQL can read.
+        private static async Task<(SqlParameter WithValue, SqlParameter WithNull)> Declared<T>(ICommandBuilder builder, T value, T none)
+        {
+            var database = new SqlDatabase(builder) { ParameterFactory = () => new SqlParameter() };
+
+            await database.Sql($"UPDATE `x` SET `a` = {value}").Execute(Token);
+            await database.Sql($"UPDATE `x` SET `a` = {none}").Execute(Token);
+
+            var parameters = database.Connections.Select(c => (SqlParameter)Assert.Single(c.Commands).Parameters[0]).ToList();
+            Assert.Equal(DBNull.Value, parameters[1].Value);
+            return (parameters[0], parameters[1]);
+        }
+
+        private static void SameDeclaration((SqlParameter WithValue, SqlParameter WithNull) pair)
+        {
+            Assert.Equal(pair.WithValue.SqlDbType, pair.WithNull.SqlDbType);
+            Assert.Equal(pair.WithValue.Size, pair.WithNull.Size);
+            Assert.Equal(pair.WithValue.Precision, pair.WithNull.Precision);
+            Assert.Equal(pair.WithValue.Scale, pair.WithNull.Scale);
+        }
+
+        [Fact]
+        public async Task A_null_hole_of_a_value_type_is_declared_as_a_value_of_its_type()
+        {
+            var builder = new SqlBuilder();
+
+            SameDeclaration(await Declared<int?>(builder, 5, null));
+            SameDeclaration(await Declared<long?>(builder, 5L, null));
+            SameDeclaration(await Declared<bool?>(builder, true, null));
+            SameDeclaration(await Declared<decimal?>(builder, 12.5m, null));
+            SameDeclaration(await Declared<Guid?>(builder, Guid.NewGuid(), null));
+            SameDeclaration(await Declared<DateTime?>(builder, new DateTime(2026, 12, 11, 0, 0, 0, DateTimeKind.Utc), null));
+            SameDeclaration(await Declared<DayOfWeek?>(builder, DayOfWeek.Friday, null));
+            Assert.Equal(SqlDbType.Int, (await Declared<int?>(builder, 5, null)).WithNull.SqlDbType);
+        }
+
+        [Fact]
+        public async Task A_null_hole_of_a_reference_type_is_declared_as_a_value_of_its_type()
+        {
+            var builder = new SqlBuilder();
+
+            var text = await Declared<string?>(builder, "a", null);
+            var bytes = await Declared<byte[]?>(builder, [1, 2], null);
+
+            SameDeclaration(text);
+            Assert.Equal(SqlDbType.NVarChar, text.WithNull.SqlDbType);
+            Assert.Equal(SqlDbType.VarBinary, bytes.WithNull.SqlDbType);
+        }
+
+        [Fact]
+        public async Task A_null_hole_of_a_type_with_a_handler_is_declared_as_what_the_handler_stores()
+        {
+            var pair = await Declared<Email?>(TypeHandlerHarness.SqlServer(), new Email("a@example.com"), null);
+
+            SameDeclaration(pair);
+            Assert.Equal(SqlDbType.NVarChar, pair.WithNull.SqlDbType);
+        }
+
+        [Fact]
+        public async Task A_null_hole_of_a_type_the_provider_cannot_declare_keeps_the_default_of_the_provider()
+        {
+            //SqlClient infers nothing from a struct of the application: the null is sent as before,
+            //with the provider's default type, rather than failing on the declaration.
+            var database = new SqlDatabase(new SqlBuilder()) { ParameterFactory = () => new SqlParameter() };
+            Spot? none = null;
+
+            await database.Sql($"UPDATE `x` SET `a` = {none}").Execute(Token);
+
+            var parameter = (SqlParameter)Assert.Single(Assert.Single(database.Connections).Commands).Parameters[0];
+            Assert.Equal(DBNull.Value, parameter.Value);
+        }
+
+        [Fact]
+        public async Task An_untyped_null_hole_keeps_the_default_of_the_provider()
+        {
+            var database = new SqlDatabase(new SqlBuilder()) { ParameterFactory = () => new SqlParameter() };
+
+            await database.Sql($"UPDATE `x` SET `a` = {null}").Execute(Token);
+
+            var parameter = (SqlParameter)Assert.Single(Assert.Single(database.Connections).Commands).Parameters[0];
+            Assert.Equal(DBNull.Value, parameter.Value);
+            Assert.Equal(new SqlParameter().SqlDbType, parameter.SqlDbType);
         }
 
         #endregion
@@ -627,6 +820,30 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
+        public async Task A_stream_renders_its_statement_when_enumerated_and_logs_a_rendering_failure_on_a_session_and_on_a_database()
+        {
+            //A handler that throws is called while rendering: the call to QueryStream renders nothing,
+            //the first read does, and the failure is logged there, as any failure of the stream.
+            var logger = new SessionLogger();
+            var database = new SqlDatabase(TypeHandlerHarness.SqlServer(b => b.AddTypeHandler(new FailingHandler())), new DatabaseOptions { ExceptionLevel = LogLevel.Warning }, logger);
+            await using var session = await database.OpenSession(Token);
+            var failing = new Failing();
+
+            var fromSession = session.Sql($"SELECT `Id`, `Label` FROM `sales`.`Parcels` WHERE `Id` = {failing}").QueryStream<Parcel>(Token);
+            var fromDatabase = database.Sql($"SELECT `Id`, `Label` FROM `sales`.`Parcels` WHERE `Id` = {failing}").QueryStream<Parcel>(Token);
+            Assert.Empty(logger.Entries);
+
+            var thrownBySession = await Assert.ThrowsAsync<InvalidOperationException>(() => Read(fromSession));
+            var thrownByDatabase = await Assert.ThrowsAsync<InvalidOperationException>(() => Read(fromDatabase));
+
+            Assert.Equal(FailingHandler.Message, thrownBySession.Message);
+            Assert.Collection(logger.Entries,
+                entry => Assert.Same(thrownBySession, entry.Exception),
+                entry => Assert.Same(thrownByDatabase, entry.Exception));
+            Assert.Empty(Assert.Single(database.Connections).Commands);
+        }
+
+        [Fact]
         public async Task Sql_on_a_disposed_session_throws_ObjectDisposedException()
         {
             var database = NewDatabase();
@@ -753,6 +970,9 @@ namespace cl2j.Database.Tests
 
             public Exception? CreateFailure { get; init; }
 
+            /// <summary>Makes the parameters of the commands, for a test that needs a provider's own declaration.</summary>
+            public Func<DbParameter>? ParameterFactory { get; init; }
+
             public override Task<DbConnection> CreateConnection()
             {
                 if (CreateFailure is not null)
@@ -760,9 +980,25 @@ namespace cl2j.Database.Tests
 
                 var connection = new SessionConnection();
                 connection.Inner.ReaderShape = Rows;
+                connection.Inner.ParameterFactory = ParameterFactory;
                 Connections.Add(connection);
                 return Task.FromResult(Attach(connection));
             }
+        }
+
+        /// <summary>A type of the application no provider knows, and no handler serves.</summary>
+        private readonly record struct Spot(int X);
+
+        /// <summary>A type whose handler fails to convert it.</summary>
+        internal sealed class Failing;
+
+        internal sealed class FailingHandler : TypeHandler<Failing, string>
+        {
+            public const string Message = "cannot be stored";
+
+            public override string ToStored(Failing value) => throw new InvalidOperationException(Message);
+
+            public override Failing FromStored(string value) => new();
         }
 
         /// <summary>A database built without a command builder, on the static configuration.</summary>

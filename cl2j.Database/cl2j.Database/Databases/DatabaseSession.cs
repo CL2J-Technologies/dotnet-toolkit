@@ -135,12 +135,19 @@ namespace cl2j.Database.Databases
             }
         }
 
-        //Rendering sends nothing: the stream still runs nothing, the session's check included, until
-        //the first row is requested.
+        //Nothing runs until the first row is requested, rendering included, as from a database: a
+        //failure to render is raised there, and logged as any failure of the stream.
         IAsyncEnumerable<T> ISqlTarget.Stream<T>(SqlStatement statement, string operation, Func<OperationContext, RenderedSql, IAsyncEnumerable<T>> rows, CancellationToken cancellationToken)
         {
-            var rendered = statement.Render(Context.CommandBuilder);
-            return DatabaseStream.Logged(rows(Context, rendered), ex => Database.LogFailure(ex, $"Database.Session.Sql.{operation}", RenderedSql.Details(rendered)), cancellationToken);
+            RenderedSql? rendered = null;
+            return DatabaseStream.Logged(Rendered(), ex => Database.LogFailure(ex, $"Database.Session.Sql.{operation}", RenderedSql.Details(rendered)), cancellationToken);
+
+            async IAsyncEnumerable<T> Rendered()
+            {
+                rendered = statement.Render(Context.CommandBuilder);
+                await foreach (var row in rows(Context, rendered))
+                    yield return row;
+            }
         }
 
         public Task Commit(CancellationToken cancellationToken = default)

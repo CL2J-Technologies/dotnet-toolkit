@@ -16,8 +16,14 @@ namespace cl2j.Database
     ///     Each value becomes a parameter named by the convention of the command builder of the
     ///     database: <c>@p0</c>, <c>@p1</c>, ... on SQL Server, MySQL and PostgreSQL. A name the text
     ///     already uses is never generated (the names take an underscore more, <c>@p_0</c>, until none
-    ///     appears in the text). <c>null</c> is sent as <see cref="DBNull"/>. A value of a type the
-    ///     database has a type handler for is sent as what the handler stores.
+    ///     appears in the text). <c>null</c> is sent as <see cref="DBNull"/>, declared as a value of
+    ///     the static type of its hole would be. A value of a type the database has a type handler for
+    ///     is sent as what the handler stores.
+    ///     </para>
+    ///     <para>
+    ///     Never quote a hole: <c>'{x}'</c> is refused, the value being already a parameter. For
+    ///     <c>LIKE</c>, put the <c>%</c> in the value: <c>LIKE {"%" + term + "%"}</c>. See
+    ///     <see cref="SqlInterpolatedStringHandler"/> for the other holes refused.
     ///     </para>
     ///     <para>
     ///     From a database, each operation opens a connection from the pool and closes it, as
@@ -33,12 +39,14 @@ namespace cl2j.Database
         private readonly ISqlTarget target;
         private readonly string[] segments;
         private readonly object?[] values;
+        private readonly Type?[] types;
 
-        private SqlStatement(ISqlTarget target, string[] segments, object?[] values)
+        private SqlStatement(ISqlTarget target, string[] segments, object?[] values, Type?[] types)
         {
             this.target = target;
             this.segments = segments;
             this.values = values;
+            this.types = types;
         }
 
         /// <summary>The statement <paramref name="sql"/> holds, to run on <paramref name="target"/>.</summary>
@@ -47,7 +55,7 @@ namespace cl2j.Database
             if (sql.Segments is not { } segments)
                 throw new ArgumentException("This handler was not built from an interpolated string: pass Sql(...) an interpolated string, $\"...\".", nameof(sql));
 
-            return new SqlStatement(target, [.. segments], [.. sql.Values]);
+            return new SqlStatement(target, [.. segments], [.. sql.Values], [.. sql.Types]);
         }
 
         /// <summary>The rows of the query.</summary>
@@ -99,12 +107,13 @@ namespace cl2j.Database
             var prefix = NamePrefix(formatter);
 
             var text = new StringBuilder(segments[0]);
-            var parameters = new (string Name, object? Value)[values.Length];
+            var parameters = new (string Name, object? Value, Type? Type)[values.Length];
             for (var i = 0; i < values.Length; ++i)
             {
                 var name = prefix + i.ToString(CultureInfo.InvariantCulture);
                 text.Append(formatter.FormatParameterName(name)).Append(segments[i + 1]);
-                parameters[i] = (name, Stored(formatter, values[i]));
+                var (value, type) = Stored(formatter, values[i], types[i]);
+                parameters[i] = (name, value, type);
             }
 
             return new RenderedSql(text.ToString(), parameters);
@@ -125,17 +134,24 @@ namespace cl2j.Database
         private bool Collides(string marker, string prefix)
             => marker.Contains(prefix, StringComparison.Ordinal) && segments.Any(segment => segment.Contains(marker, StringComparison.OrdinalIgnoreCase));
 
-        //As a property of the type would be: a value whose type has a handler is sent as what it stores.
-        private static object? Stored(IDatabaseFormatter formatter, object? value)
-            => value is not null && formatter.TypeHandlers?.Find(value.GetType()) is { } handler ? handler.ToStoredValue(value) : value;
+        //As a property of the type would be: a value whose type has a handler is sent as what it
+        //stores, and a null of that type is declared as the stored type.
+        private static (object? Value, Type? Type) Stored(IDatabaseFormatter formatter, object? value, Type? type)
+        {
+            if ((value?.GetType() ?? type) is not { } served || formatter.TypeHandlers?.Find(served) is not { } handler)
+                return (value, type);
+
+            var stored = Nullable.GetUnderlyingType(handler.StoredType) ?? handler.StoredType;
+            return (value is null ? null : handler.ToStoredValue(value), stored);
+        }
     }
 
     /// <summary>
     ///     A <see cref="SqlStatement"/> rendered for a command builder: its text, with placeholders,
     ///     and its parameters, named. It travels to the raw SQL operations in place of a parameter
-    ///     object, and its parameters are bound as they are.
+    ///     object, and its parameters are bound as they are, a null declared from its type.
     /// </summary>
-    internal sealed record RenderedSql(string Text, IReadOnlyList<(string Name, object? Value)> Parameters)
+    internal sealed record RenderedSql(string Text, IReadOnlyList<(string Name, object? Value, Type? Type)> Parameters)
     {
         /// <summary>What a failure log says of the statement: its text, never its values.</summary>
         public static string Details(RenderedSql? rendered) => rendered is null ? string.Empty : $"\n\tsql={rendered.Text}";
