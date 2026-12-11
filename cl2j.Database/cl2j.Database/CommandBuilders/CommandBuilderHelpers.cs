@@ -43,21 +43,28 @@ namespace cl2j.Database.CommandBuilders
                 var isKey = tableDescriptor.IsKey(column);
                 var required = column.Required || column.StoredType.IsEnum;
 
-                //Primary Key
-                var keyDeclaration = string.Empty;
+                //Primary Key. Whether the declaration already says NOT NULL is read from the key, not
+                //from the text, which a provider's GetColumnKeyType may extend: a single key the
+                //server does not supply is declared NOT NULL, and so is every part of a composite
+                //key.
+                var keyDeclaredNotNull = false;
                 if (isKey && !compositeKey)
-                    keyDeclaration = formatter.GetColumnKeyType(column);
-                else if (isKey && !required)
+                {
+                    sbLine.Append(formatter.GetColumnKeyType(column));
+                    keyDeclaredNotNull = column.KeySource != KeySource.Server;
+                }
+                else if (isKey)
+                {
                     //A column of a composite key is plain: the caller supplies it, so it has no
                     //identity and no server default, and it cannot be NULL. The constraint that
                     //joins the columns is written once, after the last column.
-                    keyDeclaration = " NOT NULL";
-                sbLine.Append(keyDeclaration);
+                    sbLine.Append(" NOT NULL");
+                    keyDeclaredNotNull = true;
+                }
 
-                //Required, unless the key declaration already says it: a key the server does not
-                //supply is declared NOT NULL, and SQL Server refuses a second one ("Multiple NULL
-                //constraints were specified").
-                if (required && !keyDeclaration.EndsWith(" NOT NULL", StringComparison.OrdinalIgnoreCase))
+                //Required, unless the key declaration already says it: SQL Server refuses a second
+                //NOT NULL ("Multiple NULL constraints were specified").
+                if (required && !keyDeclaredNotNull)
                     sbLine.Append(" NOT NULL");
 
                 lines.Add(sbLine.ToString());
