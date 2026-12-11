@@ -37,13 +37,12 @@ namespace cl2j.Database.Tests
         private static string Normalise(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
         //A SQL Server command builder made through dependency injection, with the handler of
-        //CustomerId. The container stays alive: it is the database's service provider.
-        private static (ServiceProvider Provider, ICommandBuilder Builder) Container(Action<IServiceCollection>? register = null, IIdentifierGenerator? identifierGenerator = null)
+        //CustomerId. The caller disposes the container.
+        private static (ServiceProvider Provider, ICommandBuilder Builder) Container(IIdentifierGenerator? identifierGenerator = null)
         {
             var services = new ServiceCollection();
             services.AddSqlServerDatabase(o => o.ConnectionString = "Server=localhost;Database=Test", identifierGenerator)
                 .AddTypeHandler(new CustomerIdHandler());
-            register?.Invoke(services);
             var provider = services.BuildServiceProvider();
             return (provider, provider.GetRequiredService<ICommandBuilder>());
         }
@@ -177,19 +176,6 @@ namespace cl2j.Database.Tests
             Assert.True(column.IsKey);
             Assert.Equal(KeySource.Generator, column.KeySource);
             Assert.IsType(generator, column.KeyGenerator);
-        }
-
-        [Fact]
-        public void A_generator_registered_in_the_service_provider_of_the_database_is_taken_from_it()
-        {
-            var registered = new PrefixOnlyGenerator("di_");
-            var counting = new CountingLongGenerator();
-            var (provider, builder) = Container(services => services.AddSingleton(registered).AddSingleton(counting));
-            using (provider)
-            {
-                Assert.Same(registered, TableDescriptorFactory.Create(typeof(NoConstructorRow), builder.DatabaseFormatter).Keys.Single().KeyGenerator);
-                Assert.Same(counting, TableDescriptorFactory.Create(typeof(GeneratedExplicitRow), builder.DatabaseFormatter).Keys.Single().KeyGenerator);
-            }
         }
 
         [Fact]
@@ -580,7 +566,7 @@ namespace cl2j.Database.Tests
             public override long NewKey(ColumnDescriptor column) => Interlocked.Increment(ref last);
         }
 
-        //No parameterless constructor: only a service provider can make one.
+        //No parameterless constructor: an attribute cannot name it.
         public sealed class PrefixOnlyGenerator(string prefix) : KeyGenerator<string>
         {
             public override string NewKey(ColumnDescriptor column) => prefix + "x";

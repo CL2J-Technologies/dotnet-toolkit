@@ -65,8 +65,10 @@ namespace cl2j.Database.Configuration
         ///     <see cref="Generated(IKeyGenerator{TKey})"/> with a generator of type
         ///     <typeparamref name="TGenerator"/>: the one registered in the service provider of the
         ///     database, else one made with its services (<c>ActivatorUtilities</c>). It is resolved
-        ///     once per entity and database, when the database is created, and is then used from
-        ///     several threads at once: it must be thread-safe.
+        ///     once per database, when the database is created, and kept: every entity of the database
+        ///     that names the type shares it, also after the provider is disposed, from several
+        ///     threads at once: it must be thread-safe. This is the way to take a key generator from
+        ///     the service provider; one named on <c>[Column(KeyGenerator = ...)]</c> never is.
         /// </summary>
         /// <typeparam name="TGenerator">The type of the generator.</typeparam>
         /// <returns>This builder.</returns>

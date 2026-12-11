@@ -4,6 +4,7 @@ using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
+using cl2j.Database.Keys;
 using cl2j.Database.TypeHandlers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -303,17 +304,14 @@ namespace cl2j.Database
         }
 
         /// <summary>
-        ///     Hands a new command builder the service provider of its database, and the table
-        ///     mappings, handlers, type mappers and entity configurations registered on it. The
-        ///     descriptor of every configured entity is built here, so that an invalid model fails
-        ///     when the database is created rather than on its first query.
+        ///     Hands a new command builder the table mappings, handlers, type mappers and entity
+        ///     configurations registered on its database, and the key generators the configurations
+        ///     name, resolved from the service provider now. The descriptor of every configured entity
+        ///     is built here, so that an invalid model fails when the database is created rather than
+        ///     on its first query. The builder keeps no reference to the provider.
         /// </summary>
         private static ICommandBuilder WithMapping(ICommandBuilder commandBuilder, IServiceProvider provider, string? name, Dictionary<Type, TableName> tables, List<TypeHandler> handlers, List<Func<TypeMapper, TypeMapper>> mappers, List<EntityConfiguration> entities)
         {
-            //Whatever else is registered: the key generators of its entities may be.
-            if (commandBuilder is RelationalCommandBuilder withProvider)
-                withProvider.ServiceProvider = provider;
-
             if (tables.Count == 0 && handlers.Count == 0 && mappers.Count == 0 && entities.Count == 0)
                 return commandBuilder;
 
@@ -335,7 +333,10 @@ namespace cl2j.Database
                 relational.TypeHandlers = new TypeHandlerCollection(handlers);
 
             if (entities.Count > 0)
+            {
                 relational.EntityConfigurations = entities.ToDictionary(e => e.Type);
+                relational.ConfiguredKeyGenerators = ResolveKeyGenerators(entities, provider);
+            }
 
             //After the handlers: the mapper of the provider serves them.
             relational.UseTypeMappers(mappers, database);
@@ -345,6 +346,43 @@ namespace cl2j.Database
                 TableDescriptorFactory.Create(entity.Type, relational);
 
             return relational;
+        }
+
+        /// <summary>
+        ///     The generator of each type <c>Entity&lt;T&gt;().Key(...).Generated&lt;TGenerator&gt;()</c>
+        ///     names on a database, resolved once, when it is created: the one registered in its service
+        ///     provider, else one made with its services. Every entity and every operation of the
+        ///     database then uses that instance, even after the provider is disposed.
+        /// </summary>
+        private static Dictionary<Type, IKeyGenerator> ResolveKeyGenerators(List<EntityConfiguration> entities, IServiceProvider provider)
+        {
+            var generators = new Dictionary<Type, IKeyGenerator>();
+            foreach (var entity in entities)
+            {
+                foreach (var (property, column) in entity.Columns)
+                {
+                    //Given as an instance, ignored afterwards, or already resolved for another one.
+                    if (column.KeyGenerator is not null || !column.Included || column.KeyGeneratorType is not { } type || generators.ContainsKey(type))
+                        continue;
+
+                    generators.Add(type, (IKeyGenerator?)provider.GetService(type) ?? Activate(type, provider, $"{entity.Type.Name}.{property}"));
+                }
+            }
+            return generators;
+        }
+
+        //A generator named in code that the container does not hold: its constructor is given the
+        //services of the database.
+        private static IKeyGenerator Activate(Type type, IServiceProvider services, string name)
+        {
+            try
+            {
+                return (IKeyGenerator)ActivatorUtilities.CreateInstance(services, type);
+            }
+            catch (InvalidOperationException exception)
+            {
+                throw new DatabaseException($"{name}: the KeyGenerator '{type.Name}' is not registered in the service provider of the database, and cannot be made from its services: {exception.Message}", exception);
+            }
         }
 
         /// <summary>Marks a name as taken, so that registering it twice fails with a clear message.</summary>

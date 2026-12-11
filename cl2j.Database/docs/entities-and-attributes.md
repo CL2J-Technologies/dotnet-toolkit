@@ -54,7 +54,7 @@ public class Sample
 | `Json` | The property is serialized as JSON text. See [JSON columns](json-columns.md). |
 | `Default` | A raw SQL expression appended to the DDL as `DEFAULT <value>`. See [Edge cases](edge-cases.md#default-is-ddl-only). |
 | `KeySource` | Who supplies the value of the key: `Server`, `Generator` or `Caller`. Setting it makes the column a key. See [Keys](keys.md#who-supplies-the-value). |
-| `KeyGenerator` | The type of the key generator that makes the values of the key, of any type. Setting it makes the column a key. See [Key generators](keys.md#key-generators). |
+| `KeyGenerator` | The type of the key generator that makes the values of the key, of any type. Setting it makes the column a key. The type is made with its public parameterless constructor, once per database and generator type, and is never taken from the service provider: a generator that needs services is named in code, with `Entity<T>().Key(...).Generated<TGenerator>()`. See [Key generators](keys.md#key-generators). |
 | `KeyPrefix` | The prefix of a generated string key (6.7 declarations). |
 
 The table, the keys and the column settings can also be given in code, per database, for a class that

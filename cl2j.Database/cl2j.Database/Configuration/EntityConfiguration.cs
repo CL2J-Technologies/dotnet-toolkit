@@ -32,6 +32,9 @@ namespace cl2j.Database.Configuration
 
         /// <summary>The settings of a property, or <c>null</c> when the code never named it.</summary>
         public ColumnConfiguration? Find(string property) => columns.GetValueOrDefault(property);
+
+        /// <summary>The settings of every property the code named, by property name.</summary>
+        public IEnumerable<KeyValuePair<string, ColumnConfiguration>> Columns => columns;
     }
 
     /// <summary>

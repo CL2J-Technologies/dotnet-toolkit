@@ -7,7 +7,6 @@ using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
 using cl2j.Database.Keys;
 using cl2j.Database.TypeHandlers;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace cl2j.Database.Descriptors
 {
@@ -89,8 +88,9 @@ namespace cl2j.Database.Descriptors
         ///     <para>
         ///     A key configured in code is read from the same attribute: the code's declaration has
         ///     replaced the attribute's there (<see cref="ColumnConfiguration.Over"/>). Only its
-        ///     generator comes from <paramref name="code"/>, given as it is or made with the services
-        ///     of the database.
+        ///     generator comes from <paramref name="code"/>: given as it is, or resolved from the
+        ///     service provider of the database when the database was created. A generator an
+        ///     attribute names is made with its parameterless constructor, once per database.
         ///     </para>
         /// </summary>
         /// <exception cref="DatabaseException">The declaration cannot be served, or mixes the 6.7 and 7.0 declarations.</exception>
@@ -149,24 +149,20 @@ namespace cl2j.Database.Descriptors
             return type == Types.TypeInt || type == Types.TypeLong || type == Types.TypeGuid;
         }
 
-        //The generator code gave, as it is. Else from the database's service provider when it is
-        //registered there; else, for a generator code named, made with the services of the database;
-        //else, for one an attribute named, its parameterless constructor. The static registration
-        //and a test formatter have no service provider.
+        //The generator code gave, as it is, or the one the database resolved, when it was created,
+        //for the type code named. Else, for a type an attribute named, the instance the database
+        //holds of it, made with its parameterless constructor: never taken from a service provider.
         private static IKeyGenerator CreateGenerator(Type type, ColumnDescriptor column, IDatabaseFormatter formatter, ColumnConfiguration? code)
         {
             var name = NameOf(column.Property);
             if (!typeof(IKeyGenerator).IsAssignableFrom(type))
                 throw new DatabaseException($"{name}: the KeyGenerator '{type.Name}' is not an {nameof(IKeyGenerator)}.");
 
-            var services = (formatter as RelationalCommandBuilder)?.ServiceProvider;
-            var generator = code?.KeyGenerator
-                ?? (IKeyGenerator?)services?.GetService(type)
-                //A configuration only reaches a command builder that WithMapping gave its services.
-                ?? (code?.KeyGeneratorType is not null ? Activate(type, services!, name) : null)
-                ?? (type.GetConstructor(Type.EmptyTypes) is { } constructor
-                    ? (IKeyGenerator)constructor.Invoke(null)
-                    : throw new DatabaseException($"{name}: the KeyGenerator '{type.Name}' is not registered in the service provider of the database and has no parameterless constructor."));
+            var generator = code?.KeyGeneratorType is not null
+                //A configuration only reaches a command builder that WithMapping gave it, with the
+                //generators it names.
+                ? code.KeyGenerator ?? ((RelationalCommandBuilder)formatter).ConfiguredKeyGenerators![type]
+                : AttributeGenerator(type, formatter, name);
 
             var property = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
             if (generator.KeyType != property && generator.KeyType != column.TypeHandler?.StoredType)
@@ -175,18 +171,15 @@ namespace cl2j.Database.Descriptors
             return generator;
         }
 
-        //A generator named in code that the container does not hold: its constructor is given the
-        //services of the database.
-        private static IKeyGenerator Activate(Type type, IServiceProvider services, string name)
+        //One instance of the type per command builder, whatever the entity: two could hand out the
+        //same key twice. A formatter that is not a command builder has nowhere to keep one.
+        private static IKeyGenerator AttributeGenerator(Type type, IDatabaseFormatter formatter, string name)
         {
-            try
-            {
-                return (IKeyGenerator)ActivatorUtilities.CreateInstance(services, type);
-            }
-            catch (InvalidOperationException exception)
-            {
-                throw new DatabaseException($"{name}: the KeyGenerator '{type.Name}' is not registered in the service provider of the database, and cannot be made from its services: {exception.Message}", exception);
-            }
+            var constructor = type.GetConstructor(Type.EmptyTypes)
+                ?? throw new DatabaseException($"{name}: the KeyGenerator '{type.Name}' has no public parameterless constructor, which a generator named on [Column] is made with. Give it one, or name it in code with Entity<T>().Key(...).Generated<TGenerator>() to resolve it from the service provider of the database.");
+
+            IKeyGenerator Make() => (IKeyGenerator)constructor.Invoke(null);
+            return formatter is RelationalCommandBuilder builder ? builder.AttributeKeyGenerator(type, Make) : Make();
         }
 
         private static TableDescriptor InternalCreate(Type type, IDatabaseFormatter formatter)

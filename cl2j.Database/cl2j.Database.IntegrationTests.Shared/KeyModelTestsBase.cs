@@ -11,8 +11,11 @@ namespace cl2j.Database.IntegrationTests
     /// <summary>
     ///     Keys of any type, with the value supplied by the server, a key generator or the caller,
     ///     against a real server: every value is read back. The database is registered in a container,
-    ///     which holds the handler of <see cref="CustomerId"/> and the generator of
-    ///     <see cref="KmLongRow"/>, made with a start value only the container knows.
+    ///     which holds the generator of <see cref="KmLongRow"/>, made with a start value only the
+    ///     container knows: the key of that entity names it in code
+    ///     (<c>Entity&lt;T&gt;().Key(...).Generated&lt;TGenerator&gt;()</c>), the only way to take a
+    ///     generator from the service provider of the database. The database also has the handler
+    ///     of <see cref="CustomerId"/>.
     /// </summary>
     public abstract class KeyModelTestsBase(IDatabaseFixture fixture) : IAsyncLifetime
     {
@@ -33,7 +36,8 @@ namespace cl2j.Database.IntegrationTests
         {
             var services = new ServiceCollection();
             fixture.AddDatabase(services, null, o => o.ConnectionString = fixture.ConnectionString)
-                .AddTypeHandler(new CustomerIdHandler());
+                .AddTypeHandler(new CustomerIdHandler())
+                .Entity<KmLongRow>(e => e.Key(o => o.Id).Generated<IncreasingLongKeyGenerator>());
             services.AddSingleton(new IncreasingLongKeyGenerator(FirstLong));
             provider = services.BuildServiceProvider();
             database = provider.GetRequiredService<IDatabase>();
@@ -195,7 +199,10 @@ namespace cl2j.Database.IntegrationTests
         }
     }
 
-    /// <summary>Increasing values from a start the container gives it: it has no parameterless constructor.</summary>
+    /// <summary>
+    ///     Increasing values from a start the container gives it: it has no parameterless constructor,
+    ///     so only code can name it, with <c>Generated&lt;TGenerator&gt;()</c>.
+    /// </summary>
     public sealed class IncreasingLongKeyGenerator(long start) : KeyGenerator<long>
     {
         private long last = start;
@@ -216,7 +223,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("KmLong")]
     public sealed class KmLongRow
     {
-        [Column(KeyGenerator = typeof(IncreasingLongKeyGenerator))]
+        //Its generator is named in code, on the database: see KeyModelTestsBase.InitializeAsync.
         public long Id { get; set; }
 
         [Column(Length = 50)]

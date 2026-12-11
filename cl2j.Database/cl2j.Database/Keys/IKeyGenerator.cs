@@ -8,16 +8,17 @@ namespace cl2j.Database.Keys
     ///     than implement this directly.
     ///
     ///     <para>
-    ///     A generator is resolved once per entity and database, when the descriptor of the entity is
-    ///     built, and that one instance then serves every operation on the entity in that database,
-    ///     from several threads at once: it must be thread-safe.
+    ///     A database holds one instance per generator type, which serves every entity of the
+    ///     database whose key names that type and every operation on them, from several threads at
+    ///     once: it must be thread-safe.
     ///     </para>
     ///
     ///     <para>
-    ///     A generator an attribute names by type, made with its parameterless constructor when the
-    ///     service provider of the database does not hold one, may be made more than once when the
-    ///     entity is first described on several threads at once; one instance is kept. Its
-    ///     constructor must have no side effects.
+    ///     A generator an attribute names by type is made with its public parameterless constructor,
+    ///     exactly once per database, on its first use there; it is never taken from the service
+    ///     provider. A generator that needs services is named in code, with
+    ///     <c>Entity&lt;T&gt;().Key(...).Generated&lt;TGenerator&gt;()</c>, which resolves it from the
+    ///     service provider of the database when the database is created.
     ///     </para>
     /// </summary>
     public interface IKeyGenerator

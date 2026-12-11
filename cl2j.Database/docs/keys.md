@@ -140,10 +140,17 @@ Proven by `KeyModelTestsBase.A_Guid_v7_key_generated_by_the_application_is_inser
 
 ### A generator of your own
 
-Derive from `KeyGenerator<TKey>`:
+Derive from `KeyGenerator<TKey>`. One with a public parameterless constructor can be named on the
+attribute, as `GuidV7KeyGenerator` is above. One that needs services, or a value only the container
+knows, is named in code, with
+[`Entity<T>().Key(...).Generated<TGenerator>()`](model-configuration.md#key-generators-from-the-container),
+which resolves it from the service provider of the database:
 
 ```cs
-/// <summary>Increasing values from a start the container gives it: it has no parameterless constructor.</summary>
+/// <summary>
+///     Increasing values from a start the container gives it: it has no parameterless constructor,
+///     so only code can name it, with <c>Generated&lt;TGenerator&gt;()</c>.
+/// </summary>
 public sealed class IncreasingLongKeyGenerator(long start) : KeyGenerator<long>
 {
     private long last = start;
@@ -154,7 +161,7 @@ public sealed class IncreasingLongKeyGenerator(long start) : KeyGenerator<long>
 [Table("KmLong")]
 public sealed class KmLongRow
 {
-    [Column(KeyGenerator = typeof(IncreasingLongKeyGenerator))]
+    //Its generator is named in code, on the database: see KeyModelTestsBase.InitializeAsync.
     public long Id { get; set; }
 
     [Column(Length = 50)]
@@ -164,7 +171,8 @@ public sealed class KmLongRow
 private const long FirstLong = 1000;         // the start only the container knows
 
 fixture.AddDatabase(services, null, o => o.ConnectionString = fixture.ConnectionString)
-    .AddTypeHandler(new CustomerIdHandler());
+    .AddTypeHandler(new CustomerIdHandler())
+    .Entity<KmLongRow>(e => e.Key(o => o.Id).Generated<IncreasingLongKeyGenerator>());
 services.AddSingleton(new IncreasingLongKeyGenerator(FirstLong));
 // the first row inserted gets 1001, the next 1002
 ```
@@ -175,20 +183,23 @@ provider; `fixture.AddDatabase` is `AddSqlServerDatabase` or its MySQL and Postg
 
 The rules:
 
-- **Where the instance comes from.** A generator named by an attribute is taken from the service
-  provider of the database when it is registered there, else made with its parameterless constructor.
-  In code, `Generated(instance)` uses the instance as it is, and `Generated<TGenerator>()` takes the
-  registered one, else makes one with the services of the database (`ActivatorUtilities`). A generator
-  neither way can make is a `DatabaseException` naming the type, the property and the generator.
-- **Once per entity and database.** The generator is resolved when the entity is first described on a
-  database, and that one instance then serves every operation on that entity there, from several
-  threads at once: **it must be thread-safe**.
-- **Its constructor must have no side effects.** When an entity is first described on several threads
-  at once, a generator made with its parameterless constructor (one an attribute names and the
-  container does not hold) may be made more than once: one instance is kept and the others are dropped.
-- **Its constructor must not read the `DatabaseOptions` of its own database.** The generator of an
-  entity configured in code is made while those options are validated at start, and reading them there
-  re-enters that validation.
+- **Where the instance comes from.** A generator named by an attribute is always made with its public
+  parameterless constructor; it is never taken from the service provider, even when one is registered
+  there. A generator type without that constructor is refused with a `DatabaseException` naming the
+  entity, the property and the generator. In code, `Generated(instance)` uses the instance as it is, and
+  `Generated<TGenerator>()` takes the one registered in the service provider of the database, else makes
+  one with its services (`ActivatorUtilities`), when the database is created. A generator it cannot
+  make is a `DatabaseException` naming the type, the property and the generator.
+- **Once per database and generator type.** Every entity of a database whose key names the same
+  generator type shares one instance, and so does every operation on them, from several threads at
+  once: **it must be thread-safe**. A generator an attribute names is made on its first use on the
+  database, exactly once even when several threads first use it at once. One code names with
+  `Generated<TGenerator>()` is resolved when the database is created and kept by the database, which
+  holds no reference to the service provider, so it is still used after the provider is disposed.
+  Another database has instances of its own.
+- **Its constructor must not read the `DatabaseOptions` of its own database.** A generator code names
+  with `Generated<TGenerator>()` is made while those options are validated at start, and reading them
+  there re-enters that validation.
 - **Its `KeyType`** (`TKey`) must be the type of the property, or the type the property's type handler
   stores ([Typed ids](#typed-ids)). Anything else is refused with a `DatabaseException` naming the
   property and the generator.
@@ -197,7 +208,10 @@ The rules:
   `KeySource = Generator` without a `KeyGenerator`, a `KeyGenerator` that is not an `IKeyGenerator`, and
   an undefined `KeySource` value are refused there with a `DatabaseException` naming the property.
 
-Proven by `KeyModelTests.A_generator_registered_in_the_service_provider_of_the_database_is_taken_from_it`,
+Proven by `KeyGeneratorInstanceTests` (one instance per database and generator type, from an attribute
+or from code; never from the service provider for an attribute; a type without a parameterless
+constructor refused; resolved once when the database is created and kept after the provider is
+disposed; two databases, two instances),
 `KeyModelTests.A_generator_the_service_provider_does_not_have_is_made_with_its_parameterless_constructor`,
 `KeyModelTests.A_generator_that_cannot_serve_the_key_is_refused_and_named`,
 `KeyModelTests.A_key_source_that_is_not_defined_is_refused`,

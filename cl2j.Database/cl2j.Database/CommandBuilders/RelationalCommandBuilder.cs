@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
@@ -70,19 +71,19 @@ namespace cl2j.Database.CommandBuilders
 
         internal EntityConfiguration? ConfigurationOf(Type type) => EntityConfigurations?.GetValueOrDefault(type);
 
-        //The container of the database, set when it is created through dependency injection; null
-        //for the static registration. A KeyGenerator registered there is taken from it when a
-        //descriptor is built. Held weakly: the static descriptor cache holds every builder, and a
-        //builder that held its container would keep every container ever built alive. Once the
-        //container is collected, this is null and the builder behaves as without one.
-        private WeakReference<IServiceProvider>? serviceProvider;
+        //The generator of each type Entity<T>().Key(...).Generated<TGenerator>() named on this
+        //database, resolved from its service provider when it is created; null when it has none.
+        //The builder keeps the generators, not the provider: the static descriptor cache holds every
+        //builder, and a builder that held its container would keep every container alive.
+        internal IReadOnlyDictionary<Type, IKeyGenerator>? ConfiguredKeyGenerators { get; set; }
 
-        internal IServiceProvider? ServiceProvider
-        {
-            get => serviceProvider is not null && serviceProvider.TryGetTarget(out var provider) ? provider : null;
-            //A null target reads back as null, as a collected one does.
-            set => serviceProvider = new WeakReference<IServiceProvider>(value!);
-        }
+        //The generator of each type [Column(KeyGenerator = ...)] named, one for this database, made
+        //on first use. Lazy: a concurrent first use makes exactly one, and two instances of one
+        //generator could hand out the same key twice.
+        private readonly ConcurrentDictionary<Type, Lazy<IKeyGenerator>> attributeKeyGenerators = new();
+
+        internal IKeyGenerator AttributeKeyGenerator(Type type, Func<IKeyGenerator> create)
+            => attributeKeyGenerators.GetOrAdd(type, _ => new Lazy<IKeyGenerator>(create)).Value;
 
         #region ICommandBuilder
 

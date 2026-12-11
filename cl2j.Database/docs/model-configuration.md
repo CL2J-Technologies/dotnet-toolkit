@@ -199,8 +199,12 @@ Proven by `EntityConfigurationTests.Each_source_of_a_key_given_in_code_reaches_t
 
 ### Key generators from the container
 
-`Generated<TGenerator>()` takes the generator registered in the service provider of the database, else
-makes one with the services of the database (`ActivatorUtilities`), so its constructor can take them:
+`Generated<TGenerator>()` is the way to take a key generator from the container. It takes the generator
+registered in the service provider of the database, else makes one with the services of the database
+(`ActivatorUtilities`), so its constructor can take them. It does so once, when the database is
+created, and the database keeps that instance. A generator an attribute names
+(`[Column(KeyGenerator = typeof(X))]`) is never taken from the container: it is made with its
+parameterless constructor.
 
 ```cs
 /// <summary>A service the container holds, which <see cref="EcSeededGenerator"/> needs.</summary>
@@ -224,13 +228,15 @@ and `EntityConfigurationTests.A_generator_type_is_taken_from_the_service_provide
 When the services cannot make it, the model is invalid, naming the property and the generator
 (`EntityConfigurationTests.A_generator_type_that_cannot_be_made_fails_when_the_database_is_created`).
 
-A generator, given or resolved, is resolved **once per entity and database** and then serves every
-operation on that entity there, from several threads at once: **it must be thread-safe**. Its
-constructor must not read the `DatabaseOptions` of its own database: it is made while those options are
-validated at start, and reading them there re-enters that validation. A generator an attribute names
-by type and the container does not hold is made with its parameterless constructor, and may be made
-more than once when the entity is first described on several threads at once (one instance is kept):
-**its constructor must have no side effects**.
+A generator type named with `Generated<TGenerator>()` is resolved **once per database**, when the
+database is created, however many entities name it, and that instance is then used after the provider
+is disposed (`KeyGeneratorInstanceTests.A_generator_type_named_in_code_is_one_instance_for_every_entity_and_insert_of_a_database`,
+`KeyGeneratorInstanceTests.A_registered_generator_type_named_in_code_is_resolved_once_when_the_database_is_created_and_kept`).
+It serves every operation on those entities there, from several threads at once: **it must be
+thread-safe**. Its constructor must not read the `DatabaseOptions` of its own database: it is made while
+those options are validated at start, and reading them there re-enters that validation. A generator
+an attribute names is made with its parameterless constructor, once per database and generator type
+([Keys](keys.md#a-generator-of-your-own)).
 
 ## Per database
 
