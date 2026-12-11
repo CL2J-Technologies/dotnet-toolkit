@@ -115,8 +115,23 @@ A key generator makes the values of one key column, of any type. It is synchrono
 
 | Generator | Values |
 |---|---|
-| `GuidV7KeyGenerator` | `Guid` version 7, ordered by the time they were made. |
+| `GuidV7KeyGenerator` | `Guid` version 7: its first bytes are the time it was made, to the millisecond. |
 | `PrefixedStringKeyGenerator(prefix)` | `prefix` + the 32 hexadecimal digits of a version 7 `Guid` (`Guid.ToString("N")`): the prefix length plus 32 characters, which must fit the column's `Length`. |
+
+**Performance: version 7 keys and the primary key's index.** Whether rows inserted one after the
+other land next to each other in the primary key's index depends on how the server sorts the column,
+not on the generator:
+
+- **PostgreSQL** (`uuid`) and **MySQL** (`char(36)`) sort a version 7 key in the order it was made
+  (to the millisecond), so new rows go to the end of the index.
+- **SQL Server** sorts a `uniqueidentifier` by its last bytes first, which are the random part of a
+  version 7 `Guid`. Its keys land anywhere in the index, as random `Guid`s do, and fragment a clustered
+  primary key (the one `CreateTable` declares). For a clustered key there, prefer an `int` or `long`
+  identity (`KeySource.Server`), or a `Guid` the server supplies from a sequential default
+  (`NEWSEQUENTIALID()`) in a table you create yourself: `CreateTable` declares `NEWID()`, which is
+  random too.
+
+No benchmark of this library measures the difference; the effect is the server's own.
 
 Name one on the column:
 
