@@ -77,9 +77,8 @@ An `IDatabase` operation opens a connection from the pool, runs one command and 
 session opens one connection and runs every operation on it. So:
 
 - Several operations on a session **reuse one connection** instead of paying one pooled open per call. The
-  structure shows it (one open for the session, one per call on `IDatabase`); no time is quoted here because
-  none was measured. A pooled open is cheap; the saving is real for a request that runs many small
-  operations in a row, and nil for a single call.
+  structure shows it: one open for the session, against one open per call on `IDatabase`, so N operations cost
+  one open instead of N. No time is quoted here because none was measured.
 - Several writes can **succeed or fail together** (`BeginTransaction`), which `IDatabase` cannot offer.
 - The session **holds its connection** until it is disposed, so keep it for the span of one piece of work,
   not for the life of a service, and do not leave it waiting on something slow: the pool has a limit.
@@ -117,12 +116,17 @@ with different `Entity<T>` configurations, can each `Use` their own connections 
 table and column names.
 
 `Use` refuses what it cannot run: a `null` connection (`ArgumentNullException`), a connection of a type the
-command builder of the database does not support, a transaction that belongs to another connection, and a
-transaction that has already ended (all `ArgumentException`).
+command builder of the database does not support, a transaction that belongs to another connection (all `ArgumentException`), and, **on
+SQL Server and MySQL**, a transaction that has already ended, because those providers clear `Transaction.Connection`
+and `Use` sees that it is no longer the connection's. **On PostgreSQL** a committed transaction keeps its
+`Connection`, so `Use` accepts it, and the end is caught at the first operation with a `DatabaseException`, as in the
+[table below](#when-another-library-closes-the-connection-or-ends-the-transaction).
 
 Proven by `A_use_session_never_closes_commits_or_rolls_back_what_it_was_given`, `Disposing_a_use_session_only_marks_it_disposed`,
 `Use_does_not_attach_the_database_to_the_connection` and the three `Use_refuses_...` tests
-(`DatabaseSessionTests`), and by `Use_runs_in_the_transaction_the_caller_opened_which_the_caller_then_commits`,
+(`DatabaseSessionTests`; `Use_refuses_a_transaction_that_has_already_ended` uses a double that clears `Connection`, as
+SQL Server and MySQL do, so it proves the refusal for those, not for PostgreSQL, which
+`A_transaction_committed_behind_a_use_session_gives_a_DatabaseException` covers), and by `Use_runs_in_the_transaction_the_caller_opened_which_the_caller_then_commits`,
 `Use_leaves_the_connection_open_after_dispose_and_does_not_attach_the_database_to_it` and
 `Two_databases_of_one_provider_used_over_unattached_connections_each_use_their_own_configuration` on the three
 servers (`SessionTestsBase`).
@@ -224,8 +228,8 @@ supplies the command builder, options and logger.
 
 ### Known gap: bulk insert timeout
 
-A `Use` session bulk-inserts with the default bulk timeout, or with the one of the database that opened the
-connection, **not with `BulkInsertTimeout` of the database whose `Use` you called**, unless the connection came
+A `Use` session bulk-inserts with the options of the database that opened the connection, or, over a connection no
+database opened, the static fallback options (`ConnectionExtensions.DatabaseOptions`), **not with `BulkInsertTimeout` of the database whose `Use` you called**, unless the connection came
 from that same database. Everything else of the operation (the command builder, the transaction, the logs) is the
 session's. `OpenSession` and `BeginTransaction` sessions on a provider database are not affected. Tracked in
 [#207](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/207). This was found by reading the code, and no
@@ -234,8 +238,8 @@ test pins it.
 ## A database without a command builder
 
 A database built without a command builder (the legacy constructors of the providers' databases) cannot run
-sessions: `OpenSession`, `BeginTransaction`, `Use` and `Sql(...)` throw `InvalidOperationException` naming its
-type. The only alternative would be to look the builder up from the connection, which is what a session is
+sessions: `OpenSession`, `BeginTransaction`, `Use` throw `InvalidOperationException` naming its
+type, and so does an operation of a `Sql(...)` statement (`Query`, `Execute`, ...; the failure is logged). The only alternative would be to look the builder up from the connection, which is what a session is
 designed never to do. Databases registered through dependency injection (`AddSqlServerDatabase`, and the MySQL
 and PostgreSQL siblings) have one.
 

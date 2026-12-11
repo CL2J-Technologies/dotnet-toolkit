@@ -53,7 +53,8 @@ namespace cl2j.Database.Tests.DocumentationSamples
     ///     The code of the pages <c>sessions.md</c> and <c>queries.md</c> (the sections on sessions, on
     ///     <c>Sql(...)</c> and on <c>AnsiString</c>), written as the pages show it. It is only compiled: a
     ///     sample the library no longer accepts stops the build. <see cref="DocumentationSamplesTests"/>
-    ///     runs what needs no server.
+    ///     runs what needs no server. Keep the pages and <see cref="SamplePages"/> in step: a sample changed
+    ///     in a page is changed here, and the other way round.
     /// </summary>
     public static class SamplePages
     {
