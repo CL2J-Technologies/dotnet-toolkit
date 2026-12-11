@@ -44,16 +44,20 @@ namespace cl2j.Database.CommandBuilders
                 var required = column.Required || column.StoredType.IsEnum;
 
                 //Primary Key
+                var keyDeclaration = string.Empty;
                 if (isKey && !compositeKey)
-                    sbLine.Append(formatter.GetColumnKeyType(column));
+                    keyDeclaration = formatter.GetColumnKeyType(column);
                 else if (isKey && !required)
                     //A column of a composite key is plain: the caller supplies it, so it has no
                     //identity and no server default, and it cannot be NULL. The constraint that
                     //joins the columns is written once, after the last column.
-                    sbLine.Append(" NOT NULL");
+                    keyDeclaration = " NOT NULL";
+                sbLine.Append(keyDeclaration);
 
-                //Required
-                if (required)
+                //Required, unless the key declaration already says it: a key the server does not
+                //supply is declared NOT NULL, and SQL Server refuses a second one ("Multiple NULL
+                //constraints were specified").
+                if (required && !keyDeclaration.EndsWith(" NOT NULL", StringComparison.OrdinalIgnoreCase))
                     sbLine.Append(" NOT NULL");
 
                 lines.Add(sbLine.ToString());

@@ -454,9 +454,7 @@ namespace cl2j.Database.Tests
 
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => connection.Table<TwoGeneratorsRow>().NewKey<Guid>(Token));
 
-            Assert.Contains("Batch", exception.Message, StringComparison.Ordinal);
-            Assert.Contains("Id", exception.Message, StringComparison.Ordinal);
-            Assert.Contains("2 keys", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("2 keys with a key generator (Id, Batch)", exception.Message, StringComparison.Ordinal);
         }
 
         [Fact]
