@@ -6,7 +6,8 @@ An attribute-driven micro-ORM for .NET, on SQL Server, MySQL and PostgreSQL. Sta
 |---|---|
 | [Getting started](getting-started.md) | Install, the four registration steps, a first CRUD, running without a host. |
 | [Entities and attributes](entities-and-attributes.md) | `[Table]`, `[Column]`, `[ForeignKey]`, `[Ignore]` and the rules a class must follow. |
-| [Keys](keys.md) | Identity, `NEWID()`, string keys, generated keys, identifier generators. |
+| [Model configuration](model-configuration.md) | `Entity<T>`: describing a class in code, per database; precedence over the attributes; when the model is checked. |
+| [Keys](keys.md) | Who supplies a key (server, key generator, caller), defaults by type, key generators, typed ids, composite keys, `NewKey<TKey>`, the 6.7 `KeyType` and its translation. |
 | [Queries](queries.md) | By example, by key, raw SQL, `Exists`, `BuildSelectStatement`, streaming. |
 | [Insert, update and delete](insert-update-delete.md) | Writes, `UpdateColumn`, what `Update` sends. |
 | [Bulk insert](bulk-insert.md) | `SqlBulkCopy`, key handling, timeout, numbers. |

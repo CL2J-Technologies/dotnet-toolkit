@@ -173,7 +173,8 @@ namespace cl2j.Database
         ///     database, which runs when the host starts: the command builder of the database is
         ///     created then, with the descriptor of every configured type. An invalid model, or a table
         ///     named both here and with <see cref="MapTable{T}"/>, stops the host with an
-        ///     <see cref="OptionsValidationException"/> whose failures name the type and the property.
+        ///     <see cref="OptionsValidationException"/> whose failures name the type, and the property
+        ///     when a column or a key is invalid (a table named twice names the type only).
         ///     Without a host, the same validation runs when the <see cref="IDatabase"/> or its options
         ///     are first resolved; resolving the <see cref="ICommandBuilder"/> itself throws the
         ///     <see cref="DatabaseException"/> or <see cref="InvalidOperationException"/> directly. The

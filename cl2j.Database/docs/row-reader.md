@@ -2,7 +2,9 @@
 
 Every query turns rows into objects with a **row reader**, one per entity type, cached for the life of
 the process (an entity with [type handlers](type-handlers.md) gets one per database, since each database
-has its own handlers, registered or given by a [type mapper](extending.md#extend-the-type-mapping)). Since 6.7.0 that reader is written **at build time** by a C# source generator that ships
+has its own handlers, registered or given by a [type mapper](extending.md#extend-the-type-mapping); so
+does an entity [configured in code](model-configuration.md), since each database has its own
+configuration). Since 6.7.0 that reader is written **at build time** by a C# source generator that ships
 inside the `cl2j.Database` package. Nothing is compiled at run time, and the application deploys no
 compiler.
 
@@ -26,8 +28,18 @@ can be stepped through in the debugger like any other source.
 
 Before it uses a generated reader, `cl2j.Database` compares the mapping the generator saw (property,
 column name, and whether the column is a key, required or JSON) with the one it reads from the type at
-run time. They can only differ if the entity assembly was built against another version of the
-mapping rules; if they do, the generated reader is ignored and the run-time one below is used.
+run time. They differ when the entity assembly was built against another version of the mapping
+rules, or when a [configuration in code](model-configuration.md) changes what a read maps; then the
+generated reader is ignored and the run-time one below is used.
+
+A type whose code configuration changes a column's name, `Json`, `Required` or key strictness (whether
+a column is a key, and whether that key has a generator), or the set of its columns, reads through the
+run-time reader: at parity from 100 rows, at most about 25 ns slower per call at one row (6.7.0
+benchmarks, [`benchmarks/README.md`](../../benchmarks/README.md#generated-reader-against-run-time-reader-steady-state)).
+A configuration that only changes the table, a length, a column type, a default or a foreign key keeps
+the generated reader. The decision is made per database: a type configured in code keeps its own reader
+on each database, so a database that maps it differently is never handed another one's reader
+(`EntityConfigurationTests.Two_databases_read_one_type_each_through_its_own_mapping`).
 
 A property of a type the library does not map is read through the database's
 [type handler](type-handlers.md) when it has one, and cast from what the provider returns when it has

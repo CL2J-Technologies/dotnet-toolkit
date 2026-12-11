@@ -6,6 +6,12 @@ namespace cl2j.Database.Keys
     ///     Makes the values of a key column, for <c>Insert</c> and <c>BulkInsert</c> when the column
     ///     is generated, and for <c>NewKey</c>. Derive from <see cref="KeyGenerator{TKey}"/> rather
     ///     than implement this directly.
+    ///
+    ///     <para>
+    ///     A generator is resolved once per entity and database, when the descriptor of the entity is
+    ///     built, and that one instance then serves every operation on the entity in that database,
+    ///     from several threads at once: it must be thread-safe.
+    ///     </para>
     /// </summary>
     public interface IKeyGenerator
     {
@@ -19,7 +25,10 @@ namespace cl2j.Database.Keys
         object NewKey(ColumnDescriptor column);
     }
 
-    /// <summary>An <see cref="IKeyGenerator"/> of values of <typeparamref name="TKey"/>.</summary>
+    /// <summary>
+    ///     An <see cref="IKeyGenerator"/> of values of <typeparamref name="TKey"/>. Resolved once per
+    ///     entity and database and used from several threads at once: it must be thread-safe.
+    /// </summary>
     public interface IKeyGenerator<TKey> : IKeyGenerator
     {
         /// <summary>A new value for the column.</summary>

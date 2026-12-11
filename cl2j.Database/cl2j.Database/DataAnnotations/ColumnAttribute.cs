@@ -75,7 +75,9 @@ namespace cl2j.Database.DataAnnotations
         ///     when it is registered there, else made with its parameterless constructor. Its
         ///     <c>KeyType</c> is the type of the property, or the type the property's type handler
         ///     stores. Setting it makes the column a key, generated unless <see cref="KeySource"/> is
-        ///     <see cref="Keys.KeySource.Caller"/>, where it only serves <c>NewKey</c>.
+        ///     <see cref="Keys.KeySource.Caller"/>, where it only serves <c>NewKey</c>. It is resolved
+        ///     once per entity and database, and that instance is then used from several threads at
+        ///     once: it must be thread-safe.
         /// </summary>
         public Type? KeyGenerator { get; set; }
     }
