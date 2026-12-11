@@ -69,6 +69,26 @@ Every project must be registered in `dotnet-toolkit.slnx`. A test project outsid
 never built and never run — `cl2j.Scripting.Tests` and `cl2j.FileStorage.Tests` were in exactly
 that state and had never executed in CI.
 
+### The public API of the Database packages is pinned
+
+`cl2j.Database.Tests/PublicApi` holds one list per package (`cl2j.Database.api.txt`,
+`cl2j.Database.SqlServer.api.txt`, `cl2j.Database.MySql.api.txt`,
+`cl2j.Database.PostgreSql.api.txt`): every public type and every public or protected member, one
+line each, with modifiers, parameters, default values and nullable annotations.
+`PublicApiInventoryTests` fails when a package no longer matches its list, and prints the lines
+that are new (`+`) and gone (`-`).
+
+A change that alters the public API, on purpose, regenerates the lists in the same pull request:
+
+```
+CL2J_UPDATE_PUBLIC_API=1 dotnet test cl2j.Database/cl2j.Database.Tests -c Release --filter "FullyQualifiedName~PublicApiInventoryTests"
+```
+
+then runs the tests again without the variable, and commits the lists. Their diff is the API change,
+and it is reviewed in the pull request like code: a line that changes without being meant to is a
+break for whoever calls it. The lists use `\n` line endings and an ordinal sort, so Windows and
+Linux produce the same files.
+
 ### Integration tests need Docker
 
 `cl2j.Database.IntegrationTests` starts a real SQL Server in a container, through Testcontainers.
