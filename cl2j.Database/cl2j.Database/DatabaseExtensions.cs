@@ -76,6 +76,7 @@ namespace cl2j.Database
 
             ICommandBuilder CreateCommandBuilder(IServiceProvider provider) => WithMapping(
                 commandBuilderFactory(),
+                provider,
                 name,
                 provider.GetServices<TableMapRegistration>().Where(r => r.Name == name).ToDictionary(r => r.Type, r => r.Table),
                 [.. provider.GetServices<TypeHandlerRegistration>().Where(r => r.Name == name).Select(r => r.Handler)],
@@ -233,9 +234,16 @@ namespace cl2j.Database
             return builder;
         }
 
-        /// <summary>Hands a new command builder the table mappings, handlers and type mappers registered on its database.</summary>
-        private static ICommandBuilder WithMapping(ICommandBuilder commandBuilder, string? name, Dictionary<Type, TableName> tables, List<TypeHandler> handlers, List<Func<TypeMapper, TypeMapper>> mappers)
+        /// <summary>
+        ///     Hands a new command builder the service provider of its database, and the table
+        ///     mappings, handlers and type mappers registered on it.
+        /// </summary>
+        private static ICommandBuilder WithMapping(ICommandBuilder commandBuilder, IServiceProvider provider, string? name, Dictionary<Type, TableName> tables, List<TypeHandler> handlers, List<Func<TypeMapper, TypeMapper>> mappers)
         {
+            //Whatever else is registered: the key generators of its entities may be.
+            if (commandBuilder is RelationalCommandBuilder withProvider)
+                withProvider.ServiceProvider = provider;
+
             if (tables.Count == 0 && handlers.Count == 0 && mappers.Count == 0)
                 return commandBuilder;
 

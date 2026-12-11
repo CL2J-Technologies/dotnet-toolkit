@@ -1,5 +1,6 @@
 ﻿using System.Reflection;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.Keys;
 using cl2j.Database.TypeHandlers;
 
 namespace cl2j.Database.Descriptors
@@ -80,6 +81,22 @@ namespace cl2j.Database.Descriptors
         /// </summary>
         public bool IsKey { get; internal set; }
 
+        /// <summary>
+        ///     Who supplies the value of the key: the server, the <see cref="KeyGenerator"/> or the
+        ///     caller; <c>null</c> when the column is not a key. Never <see cref="Keys.KeySource.Default"/>.
+        ///     Set once, by <see cref="TableDescriptorFactory"/>, which translates the 6.7 kinds of key
+        ///     into it.
+        /// </summary>
+        public KeySource? KeySource { get; internal set; }
+
+        /// <summary>
+        ///     What makes the values of the key: the one that <c>Insert</c> and <c>BulkInsert</c> set
+        ///     the property from when <see cref="KeySource"/> is <see cref="Keys.KeySource.Generator"/>,
+        ///     and the one <c>NewKey</c> asks; <c>null</c> when the key has none. Set once, by
+        ///     <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public IKeyGenerator? KeyGenerator { get; internal set; }
+
         private ColumnAttribute? resolvedAttribute;
 
         /// <summary>
@@ -104,8 +121,9 @@ namespace cl2j.Database.Descriptors
 
         /// <summary>
         ///     True when this column is one of several key columns of its table. Such a column is
-        ///     always supplied by the caller: a server-generated key (identity, a Guid default) only
-        ///     makes sense for a table with a single key column. Set once, by <see cref="TableDescriptorFactory"/>.
+        ///     never supplied by the server (<see cref="KeySource"/>): a server-generated key
+        ///     (identity, a Guid default) only makes sense for a table with a single key column. Set
+        ///     once, by <see cref="TableDescriptorFactory"/>.
         /// </summary>
         public bool IsPartOfCompositeKey { get; set; }
 

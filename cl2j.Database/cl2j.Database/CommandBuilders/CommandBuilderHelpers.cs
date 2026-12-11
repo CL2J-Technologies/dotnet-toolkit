@@ -1,9 +1,9 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
-using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.CommandBuilders
 {
@@ -64,8 +64,9 @@ namespace cl2j.Database.CommandBuilders
                     //Plain PRIMARY KEY, with neither CLUSTERED nor ASC: MySQL refuses the first and
                     //PostgreSQL refuses the second, and neither is needed. On SQL Server a primary key
                     //on a new table is clustered by default, and ascending is the default order, so
-                    //the table comes out the same.
-                    if (column.StoredType == Types.TypeString)
+                    //the table comes out the same. A key the server supplies declares its own
+                    //PRIMARY KEY with its identity or default.
+                    if (column.KeySource != KeySource.Server)
                         lines.Add($"CONSTRAINT {formatter.FormatColumnName($"PK_{tableDescriptor.Name}")} PRIMARY KEY ({column.NameFormatted})");
                 }
 
@@ -222,8 +223,9 @@ namespace cl2j.Database.CommandBuilders
         ///     </para>
         ///
         ///     <para>
-        ///     The CLR types listed here mirror what <c>GetColumnKeyType</c> emits. A provider that
-        ///     declares its keys differently would need this to follow.
+        ///     It is the column's <see cref="ColumnDescriptor.KeySource"/>: <c>Server</c>, which
+        ///     <c>TableDescriptorFactory</c> allows only on a single <c>int</c>, <c>long</c> or
+        ///     <c>Guid</c> key, the keys <c>GetColumnKeyType</c> declares as an identity or a default.
         ///     </para>
         ///
         ///     <para>
@@ -233,25 +235,13 @@ namespace cl2j.Database.CommandBuilders
         ///     </para>
         /// </summary>
         public static bool IsSuppliedByTheServer(ColumnDescriptor column)
-        {
-            if (column.ColumnAtribute.Key != KeyType.Key)
-                return false;
-
-            //A server-generated key only makes sense alone: each column of a composite key is
-            //supplied by the caller and declared NOT NULL with no identity and no default.
-            if (column.IsPartOfCompositeKey)
-                return false;
-
-            var type = column.StoredType;
-
-            return type == Types.TypeInt
-                || type == Types.TypeLong
-                || type == Types.TypeGuid;
-        }
+            //A single int, long or Guid key, as TableDescriptorFactory resolved it: never a part of
+            //a composite key, which is declared NOT NULL with no identity and no default.
+            => column.KeySource == KeySource.Server;
 
         /// <summary>
-        ///     True when the column is an identity key: <c>KeyType.Key</c> on an <c>int</c> or a
-        ///     <c>long</c>, which is what the DDL declares as an auto-incremented primary key.
+        ///     True when the column is an identity key: an <c>int</c> or a <c>long</c> key the server
+        ///     supplies, which is what the DDL declares as an auto-incremented primary key.
         ///
         ///     <para>
         ///     Narrower than <see cref="IsSuppliedByTheServer"/>, which also covers a <c>Guid</c> key.
@@ -260,18 +250,7 @@ namespace cl2j.Database.CommandBuilders
         ///     </para>
         /// </summary>
         public static bool IsIdentity(ColumnDescriptor column)
-        {
-            if (column.ColumnAtribute.Key != KeyType.Key)
-                return false;
-
-            //No identity inside a composite key. See IsSuppliedByTheServer.
-            if (column.IsPartOfCompositeKey)
-                return false;
-
-            var type = column.StoredType;
-
-            return type == Types.TypeInt || type == Types.TypeLong;
-        }
+            => column.KeySource == KeySource.Server && column.StoredType != Types.TypeGuid;
 
         public static TextStatement GetQueryByKeyStatement(Type type, IDatabaseFormatter formatter)
             => GetQueryByKeyStatement(TableDescriptorFactory.Create(type, formatter), formatter);
