@@ -1,0 +1,9 @@
+ctor public cl2j.Database.MySql.MySqlDatabase(string connectionString, cl2j.Database.Databases.DatabaseOptions options, Microsoft.Extensions.Logging.ILogger logger)
+ctor public cl2j.Database.MySql.MySqlDatabase(string connectionString, cl2j.Database.Databases.DatabaseOptions options, Microsoft.Extensions.Logging.ILogger logger, cl2j.Database.CommandBuilders.ICommandBuilder commandBuilder)
+method public override System.Threading.Tasks.Task<System.Data.Common.DbConnection> cl2j.Database.MySql.MySqlDatabase.CreateConnection()
+method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.MySql.MySqlDatabaseExtensions.AddMySqlDatabase(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator = null)
+method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.MySql.MySqlDatabaseExtensions.AddMySqlDatabase(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator = null)
+method public static void cl2j.Database.MySql.MySql.Register(cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator = null)
+type public class cl2j.Database.MySql.MySqlDatabase : cl2j.Database.Databases.BaseDatabase, cl2j.Database.Databases.IDatabase
+type public static class cl2j.Database.MySql.MySql
+type public static class cl2j.Database.MySql.MySqlDatabaseExtensions
