@@ -48,6 +48,7 @@ namespace cl2j.Database.IntegrationTests
             => await database.Insert(new FacadeRow { Name = name, Quantity = quantity, Moment = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) });
 
         [Fact]
+        [Exercises("IDatabase.CreateConnection()")]
         public async Task CreateConnection_hands_back_an_open_sql_connection()
         {
             var database = CreateDatabase();
@@ -59,6 +60,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.Insert<T>(T)")]
         public async Task Insert_fills_in_an_auto_generated_string_key_and_returns_the_entity()
         {
             var database = CreateDatabase();
@@ -103,6 +105,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.Query<T>()")]
         public async Task Query_without_arguments_returns_every_row()
         {
             var database = CreateDatabase();
@@ -124,6 +127,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.Query<T>(Object)")]
         public async Task Query_by_example_filters_on_the_properties_of_the_argument()
         {
             var database = CreateDatabase();
@@ -149,6 +153,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.Query<T>(String, Object)")]
         public async Task Query_with_a_statement_binds_the_parameters()
         {
             var database = CreateDatabase();
@@ -187,6 +192,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.BuildSelectStatement<T>(String)")]
         public async Task BuildSelectStatement_is_the_select_alone_or_followed_by_the_suffix()
         {
             var database = CreateDatabase();
@@ -200,6 +206,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.QuerySingle<T>(String, Object)")]
         public async Task QuerySingle_with_a_statement_returns_the_matching_row()
         {
             var database = CreateDatabase();
@@ -225,6 +232,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.QuerySingle<T>(Object)")]
         public async Task QuerySingle_by_example_returns_the_row_with_that_key()
         {
             var database = CreateDatabase();
@@ -250,6 +258,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.QueryKeys<T>(IEnumerable`1)")]
         public async Task QueryKeys_returns_exactly_the_rows_asked_for()
         {
             var database = CreateDatabase();
@@ -272,6 +281,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.Exists<T>(Object)")]
         public async Task Exists_tells_a_present_row_from_an_absent_one()
         {
             var database = CreateDatabase();
@@ -282,6 +292,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.NewKey<T>()")]
         public async Task NewKey_gives_a_fresh_value_for_a_self_generated_key()
         {
             var database = CreateDatabase();
@@ -294,6 +305,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.Update<T>(T)")]
         public async Task Update_writes_every_column_and_returns_the_entity()
         {
             var database = CreateDatabase();
@@ -315,6 +327,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.Update<T, TValue>(T, String, TValue)")]
         public async Task Update_of_one_column_leaves_the_others_alone()
         {
             var database = CreateDatabase();
@@ -328,6 +341,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.DeleteKey<T>(Object)")]
         public async Task DeleteKey_removes_that_row_and_only_that_row()
         {
             var database = CreateDatabase();
@@ -353,6 +367,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.Execute(String, Object)")]
         public async Task Execute_reports_the_rows_it_touched()
         {
             var database = CreateDatabase();

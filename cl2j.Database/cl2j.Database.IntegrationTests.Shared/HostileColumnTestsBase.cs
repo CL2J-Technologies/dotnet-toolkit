@@ -153,6 +153,16 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.BulkInsert<TIn>(DbConnection, IEnumerable`1, CancellationToken, DbTransaction)")]
+        [Exercises("ConnectionExtensions.Delete<TIn>(DbConnection, TIn, CancellationToken, DbTransaction)")]
+        [Exercises("ConnectionExtensions.DeleteKey<TIn>(DbConnection, Object, CancellationToken, DbTransaction)")]
+        [Exercises("ConnectionExtensions.Query<T>(DbConnection, Object, CancellationToken, DbTransaction)")]
+        [Exercises("ConnectionExtensions.Query<T>(DbConnection, String, Object, CancellationToken, DbTransaction)")]
+        [Exercises("ConnectionExtensions.QueryKeys<T>(DbConnection, IEnumerable`1, CancellationToken, DbTransaction)")]
+        [Exercises("ConnectionExtensions.QuerySingle<T>(DbConnection, Object, CancellationToken, DbTransaction)")]
+        [Exercises("ConnectionExtensions.QueryStream<T>(DbConnection, Object, CancellationToken, DbTransaction)")]
+        [Exercises("ConnectionExtensions.Update<TIn>(DbConnection, TIn, CancellationToken, DbTransaction)")]
+        [Exercises("ConnectionExtensions.UpdateColumn<TIn, TValue>(DbConnection, TIn, String, TValue, CancellationToken, DbTransaction)")]
         public async Task Every_operation_works_on_hostile_column_names()
         {
             await using var connection = await fixture.OpenAsync();

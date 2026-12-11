@@ -81,6 +81,27 @@ namespace cl2j.Database.IntegrationTests
         [InlineData(false, true)]
         [InlineData(true, false)]
         [InlineData(true, true)]
+        [Exercises("DatabaseTable`1.BuildSelectStatement(String, CancellationToken)")]
+        [Exercises("DatabaseTable`1.BulkInsert(IEnumerable`1, CancellationToken)")]
+        [Exercises("DatabaseTable`1.CreateTable(CancellationToken)")]
+        [Exercises("DatabaseTable`1.CreateTableIfRequired(CancellationToken)")]
+        [Exercises("DatabaseTable`1.Delete(T, CancellationToken)")]
+        [Exercises("DatabaseTable`1.DeleteKey(Object, CancellationToken)")]
+        [Exercises("DatabaseTable`1.DropTable(CancellationToken)")]
+        [Exercises("DatabaseTable`1.DropTableIfExists(CancellationToken)")]
+        [Exercises("DatabaseTable`1.Exists(Object, CancellationToken)")]
+        [Exercises("DatabaseTable`1.Insert(T, CancellationToken)")]
+        [Exercises("DatabaseTable`1.Insert<TOut>(T, CancellationToken)")]
+        [Exercises("DatabaseTable`1.Query(CancellationToken)")]
+        [Exercises("DatabaseTable`1.Query(Object, CancellationToken)")]
+        [Exercises("DatabaseTable`1.QueryKey(Object, CancellationToken)")]
+        [Exercises("DatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)")]
+        [Exercises("DatabaseTable`1.QuerySingle(Object, CancellationToken)")]
+        [Exercises("DatabaseTable`1.QueryStream(CancellationToken)")]
+        [Exercises("DatabaseTable`1.QueryStream(Object, CancellationToken)")]
+        [Exercises("DatabaseTable`1.TableExists(CancellationToken)")]
+        [Exercises("DatabaseTable`1.Update(T, CancellationToken)")]
+        [Exercises("DatabaseTable`1.UpdateColumn<TValue>(T, String, TValue, CancellationToken)")]
         public async Task Every_operation_through_a_view_reaches_its_table_and_leaves_the_default_one(bool throughDatabase, bool otherSchema)
         {
             var schema = otherSchema ? OtherSchema : null;
@@ -236,6 +257,7 @@ namespace cl2j.Database.IntegrationTests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
+        [Exercises("DatabaseTable`1.NewKey(CancellationToken)")]
         public async Task Each_kind_of_key_works_through_a_view(bool throughDatabase)
         {
             await using var connection = await Open(database);

@@ -59,6 +59,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.QueryStream<T>(DbConnection, String, Object)")]
         public async Task A_large_result_is_streamed_in_order_and_complete()
         {
             await using var connection = await OpenFilled(LargeCount);
@@ -89,6 +90,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.QueryStream<T>(DbConnection, Object)")]
         public async Task Streaming_by_example_builds_the_statement_from_the_parameter()
         {
             await using var connection = await OpenFilled(10);
@@ -113,6 +115,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.QueryStream<T>(DbConnection, String, Object, CancellationToken, DbTransaction)")]
         public async Task Parameters_are_bound_and_the_transaction_is_honoured()
         {
             await using var connection = await OpenFilled(10);
@@ -317,6 +320,9 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("IDatabase.QueryStream<T>(CancellationToken)")]
+        [Exercises("IDatabase.QueryStream<T>(Object, CancellationToken)")]
+        [Exercises("IDatabase.QueryStream<T>(String, Object, CancellationToken)")]
         public async Task The_database_streams_and_releases_its_connection_when_it_is_done()
         {
             await using var connection = await OpenFilled(LargeCount);

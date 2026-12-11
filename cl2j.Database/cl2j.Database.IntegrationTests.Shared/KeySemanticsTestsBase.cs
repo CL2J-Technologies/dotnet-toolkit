@@ -114,6 +114,7 @@ namespace cl2j.Database.IntegrationTests
         #region SelfGeneratedKey
 
         [Fact]
+        [Exercises("ConnectionExtensions.NewKey<T>(DbConnection)")]
         public async Task NewKey_gives_a_prefixed_key_for_a_self_generated_key_entity_and_two_calls_differ()
         {
             await using var connection = await fixture.OpenAsync();
