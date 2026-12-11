@@ -196,7 +196,7 @@ namespace cl2j.Database
             if (key.KeyGenerator!.KeyType != Types.TypeString)
                 throw new InvalidOperationException($"The key {typeof(T).Name}.{key.Property.Name} is made as a '{key.KeyGenerator.KeyType.Name}', not a string: use DatabaseTable<T>.NewKey<TKey>.");
 
-            return (string)key.KeyGenerator.NewKey(key);
+            return (string)NewGeneratedKey(key);
         }
 
         /// <summary>
@@ -208,8 +208,14 @@ namespace cl2j.Database
         ///     No key, or more than one, has a key generator, or the key is not a <typeparamref name="TKey"/>.
         /// </exception>
         internal static TKey NewKey<T, TKey>(DbConnection connection)
+            => NewKey<T, TKey>(CommandBuilderFactory.GetCommandBuilder(connection));
+
+        /// <summary>
+        ///     <see cref="NewKey{T, TKey}(DbConnection)"/> from the descriptor <paramref name="commandBuilder"/>
+        ///     gives: the key is made in memory, so no connection is needed.
+        /// </summary>
+        internal static TKey NewKey<T, TKey>(ICommandBuilder commandBuilder)
         {
-            var commandBuilder = CommandBuilderFactory.GetCommandBuilder(connection);
             var tableDescriptor = TableDescriptorFactory.Create(typeof(T), commandBuilder.DatabaseFormatter);
 
             var keys = tableDescriptor.Keys.Where(k => k.KeyGenerator is not null).ToList();
@@ -219,13 +225,13 @@ namespace cl2j.Database
                 throw new InvalidOperationException($"'{typeof(T).Name}' has {keys.Count} keys with a key generator ({string.Join(", ", keys.Select(k => k.Property.Name))}): NewKey makes the key of one.");
 
             var key = keys[0];
-            var value = key.KeyGenerator!.NewKey(key);
+            var value = NewGeneratedKey(key);
             if (value is TKey typed)
                 return typed;
             if (ToPropertyValue(key, value) is TKey converted)
                 return converted;
 
-            throw new InvalidOperationException($"The key {typeof(T).Name}.{key.Property.Name} is a '{key.Property.PropertyType.Name}' made as a '{key.KeyGenerator.KeyType.Name}', not a '{typeof(TKey).Name}'.");
+            throw new InvalidOperationException($"The key {typeof(T).Name}.{key.Property.Name} is a '{key.Property.PropertyType.Name}' made as a '{key.KeyGenerator!.KeyType.Name}', not a '{typeof(TKey).Name}'.");
         }
 
         public static async Task Insert<TIn>(this DbConnection connection, TIn item)
@@ -805,8 +811,17 @@ namespace cl2j.Database
                 if (key.KeySource != Keys.KeySource.Generator)
                     continue;
 
-                key.Property.SetValue(item, ToPropertyValue(key, key.KeyGenerator!.NewKey(key)));
+                key.Property.SetValue(item, ToPropertyValue(key, NewGeneratedKey(key)));
             }
+        }
+
+        //A value from the key's generator. A generator that returns null is refused here, by name:
+        //further on the value would only fail as a bare NullReferenceException.
+        private static object NewGeneratedKey(ColumnDescriptor key)
+        {
+            var generator = key.KeyGenerator!;
+            return generator.NewKey(key)
+                ?? throw new DatabaseException($"The key generator '{generator.GetType().Name}' returned null for the key {key.Property.ReflectedType!.Name}.{key.Property.Name}: a key generator must return a value.");
         }
 
         //A generated value of the property's type is set as it is. One of the type the property's

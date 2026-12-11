@@ -105,14 +105,17 @@ namespace cl2j.Database
         ///     that generator: the one <c>Insert</c> uses for a generated key, or the one a key the
         ///     caller supplies names for this. Nothing is reserved. <typeparamref name="TKey"/> is
         ///     the type the generator makes, or the type of the property when a type handler stores
-        ///     the one as the other.
+        ///     the one as the other. On a view of a database that carries its command builder, as a
+        ///     registered one does, the key is made in memory and no connection is opened.
         /// </summary>
         /// <exception cref="InvalidOperationException">
         ///     No key of <typeparamref name="T"/> has a key generator, more than one has, or the key
         ///     is not a <typeparamref name="TKey"/>.
         /// </exception>
         public Task<TKey> NewKey<TKey>(CancellationToken cancellationToken = default)
-            => Run(nameof(NewKey), c => Task.FromResult(ConnectionExtensions.NewKey<T, TKey>(c)), cancellationToken);
+            => (database as BaseDatabase)?.CommandBuilder is { } commandBuilder
+                ? InMemory(nameof(NewKey), () => ConnectionExtensions.NewKey<T, TKey>(commandBuilder), cancellationToken)
+                : Run(nameof(NewKey), c => Task.FromResult(ConnectionExtensions.NewKey<T, TKey>(c)), cancellationToken);
 
         /// <summary>
         ///     Inserts the item, setting each key a key generator supplies and writing the identity the
@@ -288,6 +291,23 @@ namespace cl2j.Database
             {
                 Log(ex, operation);
                 throw;
+            }
+        }
+
+        //Work a view of a database does without a connection: cancelled and logged as Run is.
+        private Task<TResult> InMemory<TResult>(string operation, Func<TResult> run, CancellationToken cancellationToken)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return Task.FromCanceled<TResult>(cancellationToken);
+
+            try
+            {
+                return Task.FromResult(run());
+            }
+            catch (Exception ex)
+            {
+                Log(ex, operation);
+                return Task.FromException<TResult>(ex);
             }
         }
 

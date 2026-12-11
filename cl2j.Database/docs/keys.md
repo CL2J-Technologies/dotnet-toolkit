@@ -363,6 +363,11 @@ Proven by `KeyModelTestsBase.NewKey_of_TKey_returns_a_value_from_the_key_generat
   `TKey` throws an `InvalidOperationException` naming both types.
 - It reserves nothing. On a `Generator` key, `Insert` still replaces the property; use a `Caller` key
   with a generator when you need to know the key before the insert.
+- It needs no connection: on a database registered through dependency injection, the key is made in
+  memory from the database's command builder and no connection is opened
+  (`ConnectionFreeNewKeyTests.NewKey_of_TKey_on_a_database_opens_no_connection`).
+- A generator that returns `null` is refused with a `DatabaseException` naming the generator and the
+  key, by `NewKey`, `Insert` and `BulkInsert` alike (`NullKeyGeneratorTests`).
 
 Proven by `KeyModelTests.NewKey_of_TKey_refuses_a_type_with_no_key_generator`,
 `KeyModelTests.NewKey_of_TKey_refuses_a_type_with_two_key_generators`,
