@@ -1,4 +1,5 @@
 ﻿
+using System.Data;
 using System.Data.Common;
 using System.Runtime.CompilerServices;
 
@@ -71,5 +72,50 @@ namespace cl2j.Database.Databases
         Task<List<T>> QueryKeys<T>(IEnumerable<string> keys);
 
         Task<bool> Exists<T>(object param);
+
+        /// <summary>
+        ///     A session over a connection of this database, opened from the pool, with no
+        ///     transaction. Disposing the session closes the connection.
+        /// </summary>
+        /// <remarks>
+        ///     The session members have default implementations so that a class implementing this
+        ///     interface before sessions existed keeps compiling. The default throws
+        ///     <see cref="NotSupportedException"/>; <see cref="BaseDatabase"/> implements them.
+        /// </remarks>
+        /// <exception cref="NotSupportedException">The implementation offers no sessions.</exception>
+        Task<IDatabaseSession> OpenSession(CancellationToken cancellationToken = default)
+            => throw SessionsNotSupported(nameof(OpenSession));
+
+        /// <summary>
+        ///     A session over a connection of this database, opened from the pool, and a transaction
+        ///     begun on it. <see cref="IDatabaseSession.Commit"/> commits it; disposing the session
+        ///     without a commit rolls it back, then closes the connection.
+        /// </summary>
+        /// <remarks>See <see cref="OpenSession"/> for the default implementation.</remarks>
+        /// <exception cref="NotSupportedException">The implementation offers no sessions.</exception>
+        Task<IDatabaseSession> BeginTransaction(IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
+            => throw SessionsNotSupported(nameof(BeginTransaction));
+
+        /// <summary>
+        ///     A session over a connection, and optionally a transaction, that another library opened,
+        ///     with the configuration of this database. The session never opens, closes, commits or
+        ///     rolls back what it is given, and does not tie this database to the connection: another
+        ///     holder of the connection sees no change.
+        /// </summary>
+        /// <remarks>See <see cref="OpenSession"/> for the default implementation.</remarks>
+        /// <param name="connection">An open connection of a type the command builder of this database supports.</param>
+        /// <param name="transaction">A transaction of <paramref name="connection"/> every operation runs in, or <c>null</c>.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="connection"/> is null.</exception>
+        /// <exception cref="ArgumentException">
+        ///     <paramref name="transaction"/> is not a transaction of <paramref name="connection"/>, or
+        ///     the command builder of this database does not support the type of
+        ///     <paramref name="connection"/>.
+        /// </exception>
+        /// <exception cref="NotSupportedException">The implementation offers no sessions.</exception>
+        IDatabaseSession Use(DbConnection connection, DbTransaction? transaction = null)
+            => throw SessionsNotSupported(nameof(Use));
+
+        private NotSupportedException SessionsNotSupported(string member)
+            => new($"'{GetType().Name}' does not implement {nameof(IDatabase)}.{member}: derive from {nameof(BaseDatabase)}, or implement it.");
     }
 }

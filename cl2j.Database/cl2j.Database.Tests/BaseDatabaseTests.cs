@@ -53,6 +53,8 @@ namespace cl2j.Database.Tests
             { "UpdateColumn", db => db.Update(new Customer { Id = "a" }, "Name", "b") },
             { "DeleteKey", db => db.DeleteKey<Customer>("a") },
             { "Execute", db => db.Execute("DELETE FROM Customer", new { Id = "a" }) },
+            { "OpenSession", db => db.OpenSession() },
+            { "BeginTransaction", db => db.BeginTransaction() },
         };
 
         [Theory]

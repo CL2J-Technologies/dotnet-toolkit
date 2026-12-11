@@ -19,7 +19,9 @@ namespace cl2j.Database
     ///     <para>
     ///     A view of a connection runs on that connection and in the transaction it was made with. A
     ///     view of a database opens a connection for each operation, closes it afterwards and logs a
-    ///     failure as the database does.
+    ///     failure as the database does. A view of a session runs on the session's connection, in its
+    ///     transaction, with the configuration of its database; it checks the session before each
+    ///     operation, never opens the connection, and logs a failure as the database does.
     ///     </para>
     ///     <para>
     ///     A view keeps the statements it builds, and may be used from several threads as far as its
@@ -37,6 +39,7 @@ namespace cl2j.Database
     {
         private readonly DbConnection? connection;
         private readonly IDatabase? database;
+        private readonly DatabaseSession? session;
         private readonly DbTransaction? transaction;
         private readonly TableName? table;
         private readonly ViewStatements view;
@@ -52,6 +55,13 @@ namespace cl2j.Database
         internal DatabaseTable(IDatabase database, TableName? table)
         {
             this.database = database;
+            this.table = table;
+            view = new ViewStatements(typeof(T), table);
+        }
+
+        internal DatabaseTable(DatabaseSession session, TableName? table)
+        {
+            this.session = session;
             this.table = table;
             view = new ViewStatements(typeof(T), table);
         }
@@ -250,6 +260,9 @@ namespace cl2j.Database
             if (connection is not null)
                 return Rows(Context(connection));
 
+            if (session is not null)
+                return DatabaseStream.Logged(Rows(session.Context), ex => Log(ex, nameof(QueryStream)), cancellationToken);
+
             return DatabaseStream.Over(database!.CreateConnection, c => Rows(Context(c)), ex => Log(ex, nameof(QueryStream)), cancellationToken);
 
             IAsyncEnumerable<T> Rows(OperationContext c)
@@ -281,6 +294,23 @@ namespace cl2j.Database
             {
                 await ConnectionExtensions.EnsureConnectionOpen(connection, cancellationToken);
                 return await run(Context(connection));
+            }
+
+            if (session is not null)
+            {
+                //The session's check, as each operation that sends a command runs it again: an
+                //operation that sends none (BuildSelectStatement, NewKey<TKey>) is refused too once
+                //the session is disposed or its transaction is finished.
+                try
+                {
+                    await session.Check(cancellationToken);
+                    return await run(session.Context);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    Log(ex, operation);
+                    throw;
+                }
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -321,7 +351,7 @@ namespace cl2j.Database
         }
 
         private void Log(Exception ex, string operation)
-            => (database as BaseDatabase)?.LogFailure(ex, $"Database.Table<{typeof(T).Name}>.{operation}", table is null ? string.Empty : $"\n\ttable={table.Name}\n\tschema={table.Schema}");
+            => (session?.Database ?? database as BaseDatabase)?.LogFailure(ex, $"Database.Table<{typeof(T).Name}>.{operation}", table is null ? string.Empty : $"\n\ttable={table.Name}\n\tschema={table.Schema}");
 
         #endregion
     }

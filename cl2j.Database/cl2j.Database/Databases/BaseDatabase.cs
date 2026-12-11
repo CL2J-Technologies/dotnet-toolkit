@@ -1,4 +1,5 @@
-﻿using System.Data.Common;
+﻿using System.Data;
+using System.Data.Common;
 using System.Diagnostics;
 using cl2j.Database.CommandBuilders;
 using Microsoft.Extensions.Logging;
@@ -54,6 +55,61 @@ namespace cl2j.Database.Databases
             => context is null ? null : new OperationContext(connection, null, context.CommandBuilder, context.Options, context.Logger);
 
         public abstract Task<DbConnection> CreateConnection();
+
+        /// <inheritdoc/>
+        /// <exception cref="InvalidOperationException">This database was built without a command builder.</exception>
+        public Task<IDatabaseSession> OpenSession(CancellationToken cancellationToken = default)
+            => StartSession(null, nameof(OpenSession), cancellationToken);
+
+        /// <inheritdoc/>
+        /// <exception cref="InvalidOperationException">This database was built without a command builder.</exception>
+        public Task<IDatabaseSession> BeginTransaction(IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
+            => StartSession(isolationLevel, nameof(BeginTransaction), cancellationToken);
+
+        /// <inheritdoc/>
+        /// <exception cref="InvalidOperationException">This database was built without a command builder.</exception>
+        public IDatabaseSession Use(DbConnection connection, DbTransaction? transaction = null)
+        {
+            ArgumentNullException.ThrowIfNull(connection);
+
+            var configuration = SessionConfiguration(nameof(Use));
+            if (!configuration.CommandBuilder.Support(connection))
+                throw new ArgumentException($"The command builder of this database, '{configuration.CommandBuilder.GetType().Name}', does not support a '{connection.GetType().Name}'.", nameof(connection));
+            if (transaction is not null && !ReferenceEquals(transaction.Connection, connection))
+                throw new ArgumentException("The transaction is not one of this connection, or it has already ended.", nameof(transaction));
+
+            return DatabaseSession.Using(this, configuration, connection, transaction);
+        }
+
+        private async Task<IDatabaseSession> StartSession(IsolationLevel? isolationLevel, string operation, CancellationToken cancellationToken)
+        {
+            DbConnection? connection = null;
+            try
+            {
+                var configuration = SessionConfiguration(operation);
+                connection = await CreateConnection();
+
+                //Once, as the session starts: a provider's CreateConnection hands it over open. The
+                //session never opens it again.
+                if (connection.State != ConnectionState.Open)
+                    await connection.OpenAsync(cancellationToken);
+
+                var transaction = isolationLevel is { } level ? await connection.BeginTransactionAsync(level, cancellationToken) : null;
+                return DatabaseSession.Owning(this, configuration, connection, transaction);
+            }
+            catch (Exception ex)
+            {
+                connection?.Dispose();
+                if (!cancellationToken.IsCancellationRequested)
+                    LogFailure(ex, $"Database.{operation}", string.Empty);
+                throw;
+            }
+        }
+
+        //A session takes its command builder, options and logger from its database, never from the
+        //connection, so a database built without them has none to give.
+        private DatabaseContext SessionConfiguration(string operation)
+            => context ?? throw new InvalidOperationException($"'{GetType().Name}' was built without a command builder, which {operation} needs: a session never looks one up from the connection. Build the database with its command builder, as the dependency injection registrations do.");
 
         public async Task<string> BuildSelectStatement<T>(string? sqlStatement = null)
         {

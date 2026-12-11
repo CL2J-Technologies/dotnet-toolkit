@@ -33,6 +33,7 @@ namespace cl2j.Database.Tests
             typeof(DatabaseTableExtensions),
             typeof(IDatabase),
             typeof(DatabaseTable<>),
+            typeof(IDatabaseSession),
         ];
 
         private static readonly Type[] AsyncReturnTypes =
