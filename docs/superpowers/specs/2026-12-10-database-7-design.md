@@ -53,6 +53,11 @@ Anti-goals (7.0 fails if any of these happens, even if it works)
   majors) and the toolkit (Microsoft.Extensions 11, the `cl2j.Smapper` typo).
 - Benchmarks re-run before the release PR; no regression against 6.7.0.
 - Migration notes in the package READMEs for every removal.
+- Performance notes in the library docs: wherever two ways to do the same thing differ in speed or
+  memory, the docs say which is faster and by how much, with the measured figure and where it comes
+  from. Known cases: a type configured in code or by convention reads through the run-time reader
+  (6.5), `Query` against `QueryStream` for large results, `BulkInsert` against `Insert` in a loop,
+  and anything the 7.0 benchmarks show. A new case found during the work gets its note in the same PR.
 
 ## 4. Who migrates, and what it costs
 
@@ -334,7 +339,8 @@ failing, 100% of changed lines, floors at 100%.
 3. Providers: public builders, streaming bulk insert, the external test provider.
 4. Conventions.
 5. Dependency majors (one PR each).
-6. Removal of the old surface, migration notes, docs (README, `docs/`, `extending.md`).
+6. Removal of the old surface, migration notes, docs (README, `docs/`, `extending.md`), with the
+   performance notes of section 3.
 7. Benchmarks against 6.7.0, a migration trial of Cooperius and f4f against the branch, the
    release PR.
 
