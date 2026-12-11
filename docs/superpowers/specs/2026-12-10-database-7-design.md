@@ -300,9 +300,30 @@ rows). Provider semantics are kept: all or nothing, warnings refused, declared c
 
 ### 6.9 Dependencies
 
-`Microsoft.Data.SqlClient` 7 (#104), `MySqlConnector` 3 (#136), `Npgsql` 11 (#137),
-`Microsoft.Extensions.*` 11 (#103), removal of `GetReadaleWritableProperties` from `cl2j.Smapper`
-(#105, PR #134). Each in its own PR; each one's breaking changes listed in the migration notes.
+From the dependency audit of 2026-12-10 (no vulnerability, direct or transitive; no deprecated
+shipped package), approved by the owner as tiers 1 and 2:
+
+Tier 1, every package of the toolkit:
+- `Microsoft.Extensions.*` 10.0.15 → 11.x (#103): the dependency floor of every package moves.
+- `Microsoft.Data.SqlClient` 6.1.8 → **8.0** (#104; 8, not 7, so that 7.0 does not ship a major
+  behind). Test the new defaults: `MultiSubnetFailover` on, pool waits inside the connection timeout.
+- `Npgsql` 10.0.4 → 11.0 (#137): check that nothing uses multiplexing or large objects.
+- `MySqlConnector` 2.6.2 → 3.0 (#136): check how `Guid` is stored and read (`VARBINARY(16)` is no
+  longer read as `Guid` under `GuidFormat=Binary16`).
+- Removal of `GetReadaleWritableProperties` from `cl2j.Smapper` (#105, PR #134).
+
+Tier 2:
+- Merge or close the open Dependabot PRs before cutting 7.0 (AWSSDK.S3, SkiaSharp).
+- Test tooling to its latest patch (xunit.v3, its runner, `Microsoft.NET.Test.Sdk`).
+- Migration notes: packages target .NET 10 only; consumers on .NET 8 or 9 (out of support since
+  2026-11-10) stay on 6.x.
+
+Not in 7.0: Roslyn 5 for the source generator (it must keep the lowest Roslyn it supports), the
+unpublished `Tools/` and `DataStore.Database-deprecated` projects.
+
+Each dependency in its own PR; each one's breaking changes listed in the migration notes. The
+toolkit-wide items (Extensions 11, Smapper, test tooling) do not touch `cl2j.Database` code and can
+run beside phase 1; the three Database drivers wait for phase 3, which reworks the providers.
 
 ## 7. Tests: the safety net comes first
 
