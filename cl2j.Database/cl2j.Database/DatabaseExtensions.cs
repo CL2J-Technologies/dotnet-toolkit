@@ -1,4 +1,5 @@
 ﻿using cl2j.Database.CommandBuilders;
+using cl2j.Database.Configuration;
 using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -80,7 +81,8 @@ namespace cl2j.Database
                 name,
                 provider.GetServices<TableMapRegistration>().Where(r => r.Name == name).ToDictionary(r => r.Type, r => r.Table),
                 [.. provider.GetServices<TypeHandlerRegistration>().Where(r => r.Name == name).Select(r => r.Handler)],
-                [.. provider.GetServices<TypeMapperRegistration>().Where(r => r.Name == name).Select(r => r.Mapper)]);
+                [.. provider.GetServices<TypeMapperRegistration>().Where(r => r.Name == name).Select(r => r.Mapper)],
+                [.. provider.GetServices<EntityConfigurationRegistration>().Where(r => r.Name == name).Select(r => r.Configuration)]);
 
             ICommandBuilder ResolveCommandBuilder(IServiceProvider provider) => name is null
                 ? provider.GetRequiredService<ICommandBuilder>()
@@ -144,6 +146,60 @@ namespace cl2j.Database
             }
 
             builder.Services.AddSingleton(new TableMapRegistration(builder.Name, typeof(T), table));
+            return builder;
+        }
+
+        /// <summary>
+        ///     Describes <typeparamref name="T"/> on this database in code: its table, its keys and the
+        ///     settings of its columns, for a class that cannot carry the cl2j attributes or to change
+        ///     what they say. Each setting given here wins over the attribute that gives the same one,
+        ///     which wins over the default.
+        /// </summary>
+        /// <typeparam name="T">The entity.</typeparam>
+        /// <param name="builder">The builder of the database, as <c>AddSqlServerDatabase</c> and its siblings return it.</param>
+        /// <param name="configure">
+        ///     Records the settings, run once, now: an expression that does not name a property throws
+        ///     here. Several calls for the same type and database add up, and the last one wins for a
+        ///     setting.
+        /// </param>
+        /// <returns>The builder, to configure the database further.</returns>
+        /// <remarks>
+        ///     <para>
+        ///     For this database only, and for <typeparamref name="T"/> itself: a type that derives from
+        ///     it is described by its own attributes.
+        ///     </para>
+        ///     <para>
+        ///     The model is checked when the command builder of the database is created, as the host
+        ///     starts: the descriptor of every configured type is built then, and an invalid one fails
+        ///     with a <see cref="DatabaseException"/> that names the type and the property. Naming the
+        ///     table of the type here and with <see cref="MapTable{T}"/> fails then too, with an
+        ///     <see cref="InvalidOperationException"/>. The command builder of the database must derive
+        ///     from <see cref="RelationalCommandBuilder"/>, as those of the provider packages do.
+        ///     </para>
+        ///     <para>
+        ///     The reader the source generator wrote for <typeparamref name="T"/> follows its
+        ///     attributes. When the code changes what a read maps (a column name, <c>Json</c>,
+        ///     <c>Required</c>, a key, an included or ignored property), the type is read on this
+        ///     database by the reader built at run time, which costs a little more on small results.
+        ///     </para>
+        /// </remarks>
+        /// <exception cref="ArgumentException">The configuration names something other than a public readable property of <typeparamref name="T"/>, or gives an invalid setting.</exception>
+        public static IDatabaseBuilder Entity<T>(this IDatabaseBuilder builder, Action<EntityBuilder<T>> configure) where T : class
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+            ArgumentNullException.ThrowIfNull(configure);
+
+            var registration = builder.Services
+                .Where(d => d.ServiceType == typeof(EntityConfigurationRegistration))
+                .Select(d => (EntityConfigurationRegistration)d.ImplementationInstance!)
+                .FirstOrDefault(r => r.Name == builder.Name && r.Configuration.Type == typeof(T));
+            if (registration is null)
+            {
+                registration = new EntityConfigurationRegistration(builder.Name, new EntityConfiguration(typeof(T)));
+                builder.Services.AddSingleton(registration);
+            }
+
+            configure(new EntityBuilder<T>(registration.Configuration));
             return builder;
         }
 
@@ -236,23 +292,29 @@ namespace cl2j.Database
 
         /// <summary>
         ///     Hands a new command builder the service provider of its database, and the table
-        ///     mappings, handlers and type mappers registered on it.
+        ///     mappings, handlers, type mappers and entity configurations registered on it. The
+        ///     descriptor of every configured entity is built here, so that an invalid model fails
+        ///     when the database is created rather than on its first query.
         /// </summary>
-        private static ICommandBuilder WithMapping(ICommandBuilder commandBuilder, IServiceProvider provider, string? name, Dictionary<Type, TableName> tables, List<TypeHandler> handlers, List<Func<TypeMapper, TypeMapper>> mappers)
+        private static ICommandBuilder WithMapping(ICommandBuilder commandBuilder, IServiceProvider provider, string? name, Dictionary<Type, TableName> tables, List<TypeHandler> handlers, List<Func<TypeMapper, TypeMapper>> mappers, List<EntityConfiguration> entities)
         {
             //Whatever else is registered: the key generators of its entities may be.
             if (commandBuilder is RelationalCommandBuilder withProvider)
                 withProvider.ServiceProvider = provider;
 
-            if (tables.Count == 0 && handlers.Count == 0 && mappers.Count == 0)
+            if (tables.Count == 0 && handlers.Count == 0 && mappers.Count == 0 && entities.Count == 0)
                 return commandBuilder;
 
             var database = name is null ? "the default database" : $"the database '{name}'";
             if (commandBuilder is not RelationalCommandBuilder relational)
             {
-                var registered = handlers.Count > 0 ? "Type handlers are" : mappers.Count > 0 ? "A type mapper is" : "A table mapping is";
+                var registered = handlers.Count > 0 ? "Type handlers are" : mappers.Count > 0 ? "A type mapper is" : tables.Count > 0 ? "A table mapping is" : "An entity configuration is";
                 throw new DatabaseException($"{registered} registered on {database}, but its command builder '{commandBuilder.GetType().Name}' does not derive from {nameof(RelationalCommandBuilder)}.");
             }
+
+            var twice = entities.Find(e => e.Table is not null && tables.ContainsKey(e.Type));
+            if (twice is not null)
+                throw new InvalidOperationException($"Both MapTable and Entity<{twice.Type.Name}>().Table name the table of '{twice.Type.Name}' on {database}: keep one.");
 
             if (tables.Count > 0)
                 relational.TableMappings = tables;
@@ -260,8 +322,16 @@ namespace cl2j.Database
             if (handlers.Count > 0)
                 relational.TypeHandlers = new TypeHandlerCollection(handlers);
 
+            if (entities.Count > 0)
+                relational.EntityConfigurations = entities.ToDictionary(e => e.Type);
+
             //After the handlers: the mapper of the provider serves them.
             relational.UseTypeMappers(mappers, database);
+
+            //Last: a descriptor is kept with everything it was built from.
+            foreach (var entity in entities)
+                TableDescriptorFactory.Create(entity.Type, relational);
+
             return relational;
         }
 

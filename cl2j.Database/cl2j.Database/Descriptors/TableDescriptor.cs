@@ -27,6 +27,12 @@
         internal TableDescriptor? Origin { get; private set; }
 
         /// <summary>
+        ///     True when <c>Entity&lt;T&gt;</c> configured the type on the database this descriptor was
+        ///     built for: its mapping may then differ from one database to the next.
+        /// </summary>
+        internal bool IsConfiguredInCode { get; set; }
+
+        /// <summary>
         ///     The same mapping in another table. Not kept anywhere: its name may only be known at run
         ///     time.
         /// </summary>
@@ -38,6 +44,7 @@
             Columns = Columns,
             Keys = Keys,
             DeclaredName = DeclaredName,
+            IsConfiguredInCode = IsConfiguredInCode,
             Origin = Origin ?? this
         };
 

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -62,6 +63,12 @@ namespace cl2j.Database.CommandBuilders
         internal IReadOnlyDictionary<Type, TableName>? TableMappings { get; set; }
 
         internal TableName? MappedTable(Type type) => TableMappings?.GetValueOrDefault(type);
+
+        //What Entity<T> recorded for each type on this database, set when it is created; null when
+        //it has none.
+        internal IReadOnlyDictionary<Type, EntityConfiguration>? EntityConfigurations { get; set; }
+
+        internal EntityConfiguration? ConfigurationOf(Type type) => EntityConfigurations?.GetValueOrDefault(type);
 
         //The container of the database, set when it is created through dependency injection; null
         //for the static registration. A KeyGenerator registered there is taken from it.

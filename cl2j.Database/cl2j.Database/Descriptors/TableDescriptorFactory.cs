@@ -1,11 +1,13 @@
 ﻿using System.Collections.Concurrent;
 using System.Reflection;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
 using cl2j.Database.Keys;
 using cl2j.Database.TypeHandlers;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace cl2j.Database.Descriptors
 {
@@ -83,9 +85,16 @@ namespace cl2j.Database.Descriptors
         ///     generated, unless it is declared supplied by the caller. Each part of a composite key
         ///     resolves on its own, and none comes from the server.
         ///     </para>
+        ///
+        ///     <para>
+        ///     A key configured in code is read from the same attribute: the code's declaration has
+        ///     replaced the attribute's there (<see cref="ColumnConfiguration.Over"/>). Only its
+        ///     generator comes from <paramref name="code"/>, given as it is or made with the services
+        ///     of the database.
+        ///     </para>
         /// </summary>
         /// <exception cref="DatabaseException">The declaration cannot be served, or mixes the 6.7 and 7.0 declarations.</exception>
-        private static void ResolveKey(ColumnDescriptor column, bool composite, IDatabaseFormatter formatter)
+        private static void ResolveKey(ColumnDescriptor column, bool composite, IDatabaseFormatter formatter, ColumnConfiguration? code)
         {
             var attribute = column.ColumnAtribute;
             var name = NameOf(column.Property);
@@ -110,12 +119,12 @@ namespace cl2j.Database.Descriptors
                 case KeySource.Default:
                 case KeySource.Generator:
                     column.KeySource = KeySource.Generator;
-                    column.KeyGenerator = CreateGenerator(attribute.KeyGenerator ?? throw new DatabaseException($"{name}: KeySource = Generator needs a KeyGenerator."), column, formatter);
+                    column.KeyGenerator = CreateGenerator(attribute.KeyGenerator ?? throw new DatabaseException($"{name}: KeySource = Generator needs a KeyGenerator."), column, formatter, code);
                     break;
 
                 case KeySource.Caller:
                     column.KeySource = KeySource.Caller;
-                    column.KeyGenerator = attribute.KeyGenerator is null ? null : CreateGenerator(attribute.KeyGenerator, column, formatter);
+                    column.KeyGenerator = attribute.KeyGenerator is null ? null : CreateGenerator(attribute.KeyGenerator, column, formatter, code);
                     break;
 
                 case KeySource.Server:
@@ -140,15 +149,20 @@ namespace cl2j.Database.Descriptors
             return type == Types.TypeInt || type == Types.TypeLong || type == Types.TypeGuid;
         }
 
-        //From the database's service provider when it is registered there, else its parameterless
-        //constructor; the static registration and a test formatter have no service provider.
-        private static IKeyGenerator CreateGenerator(Type type, ColumnDescriptor column, IDatabaseFormatter formatter)
+        //The generator code gave, as it is. Else from the database's service provider when it is
+        //registered there; else, for a generator code named, made with the services of the database;
+        //else its parameterless constructor. The static registration and a test formatter have no
+        //service provider.
+        private static IKeyGenerator CreateGenerator(Type type, ColumnDescriptor column, IDatabaseFormatter formatter, ColumnConfiguration? code)
         {
             var name = NameOf(column.Property);
             if (!typeof(IKeyGenerator).IsAssignableFrom(type))
                 throw new DatabaseException($"{name}: the KeyGenerator '{type.Name}' is not an {nameof(IKeyGenerator)}.");
 
-            var generator = (IKeyGenerator?)(formatter as RelationalCommandBuilder)?.ServiceProvider?.GetService(type)
+            var services = (formatter as RelationalCommandBuilder)?.ServiceProvider;
+            var generator = code?.KeyGenerator
+                ?? (IKeyGenerator?)services?.GetService(type)
+                ?? (code?.KeyGeneratorType is not null && services is not null ? Activate(type, services, name) : null)
                 ?? (type.GetConstructor(Type.EmptyTypes) is { } constructor
                     ? (IKeyGenerator)constructor.Invoke(null)
                     : throw new DatabaseException($"{name}: the KeyGenerator '{type.Name}' is not registered in the service provider of the database and has no parameterless constructor."));
@@ -160,19 +174,41 @@ namespace cl2j.Database.Descriptors
             return generator;
         }
 
+        //A generator named in code that the container does not hold: its constructor is given the
+        //services of the database.
+        private static IKeyGenerator Activate(Type type, IServiceProvider services, string name)
+        {
+            try
+            {
+                return (IKeyGenerator)ActivatorUtilities.CreateInstance(services, type);
+            }
+            catch (InvalidOperationException exception)
+            {
+                throw new DatabaseException($"{name}: the KeyGenerator '{type.Name}' is not registered in the service provider of the database, and cannot be made from its services: {exception.Message}", exception);
+            }
+        }
+
         private static TableDescriptor InternalCreate(Type type, IDatabaseFormatter formatter)
         {
-            var properties = type.GetTableProperties();
+            //What Entity<T> recorded for the type on this database: merged over the attributes, one
+            //setting at a time, before anything is derived from them.
+            var configuration = (formatter as RelationalCommandBuilder)?.ConfigurationOf(type);
+            var properties = configuration is null
+                ? type.GetTableProperties()
+                : type.GetProperties().Where(p => p.CanRead && (configuration.Find(p.Name)?.Included ?? !p.HasAttribute<IgnoreAttribute>()));
 
             var columnsDescriptors = new List<ColumnDescriptor>();
             foreach (var property in properties)
             {
-                var columnName = property.GetColumnName();
+                var code = configuration?.Find(property.Name);
                 var attribute = property.GetAttribute<ColumnAttribute>() ?? DefaultColumnAttribute;
+                if (code is not null)
+                    attribute = code.Over(attribute);
+                var columnName = code?.Name ?? property.GetColumnName();
                 var foreignKey = property.GetAttribute<ForeignKeyAttribute>();
                 columnsDescriptors.Add(new ColumnDescriptor
                 {
-                    Name = property.GetColumnName(),
+                    Name = columnName,
                     NameFormatted = formatter.FormatColumnName(columnName),
                     Property = property,
                     ColumnAtribute = attribute,
@@ -183,7 +219,7 @@ namespace cl2j.Database.Descriptors
                     Required = attribute.Required,
                     Json = attribute.Json,
                     Default = NullIfEmpty(attribute.Default),
-                    ForeignKey = foreignKey is null ? null : new ColumnForeignKey(foreignKey.Name, foreignKey.ReferenceTable, foreignKey.ReferenceField, foreignKey.ReferenceSchema),
+                    ForeignKey = code?.ForeignKey ?? (foreignKey is null ? null : new ColumnForeignKey(foreignKey.Name, foreignKey.ReferenceTable, foreignKey.ReferenceField, foreignKey.ReferenceSchema)),
                     IsKey = attribute.Key != KeyType.None || attribute.KeySource != KeySource.Default || attribute.KeyGenerator is not null
                 });
             }
@@ -212,20 +248,23 @@ namespace cl2j.Database.Descriptors
             //After the types: a key's source depends on the type it is stored as, and its generator
             //may make that type.
             foreach (var key in keys)
-                ResolveKey(key, keys.Count > 1, formatter);
+                ResolveKey(key, keys.Count > 1, formatter, configuration?.Find(key.Property.Name));
 
-            //MapTable replaces both parts: a mapping without a schema does not keep the type's.
-            var table = (formatter as RelationalCommandBuilder)?.MappedTable(type)
-                ?? new TableName(tableMetaData.Table, tableMetaData.Schema);
+            //MapTable and a table given in code replace both parts: a mapping without a schema does
+            //not keep the type's. The two are never given for the same type and database.
+            var declared = configuration?.Table ?? new TableName(tableMetaData.Table, tableMetaData.Schema);
+            var table = (formatter as RelationalCommandBuilder)?.MappedTable(type) ?? declared;
 
             var tableDescriptor = new TableDescriptor
             {
                 Name = table.Name,
                 NameFormatted = formatter.FormatTableName(table.Name, table.Schema),
                 Schema = table.Schema,
-                DeclaredName = tableMetaData.Table,
+                //A table given in code is the one the type declares on this database, as [Table] is.
+                DeclaredName = declared.Name,
                 Keys = keys,
-                Columns = columnsDescriptors
+                Columns = columnsDescriptors,
+                IsConfiguredInCode = configuration is not null
             };
             return tableDescriptor;
         }

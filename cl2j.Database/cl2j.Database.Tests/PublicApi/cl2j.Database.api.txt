@@ -144,6 +144,22 @@ method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandB
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetTableExistsStatement(System.Type type)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetUpdateColumnStatement(System.Type type, string columnName)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetUpdateStatement(System.Type type)
+method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.Decimals(int decimals)
+method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.Default(string value)
+method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.ForeignKey(string name, string referenceTable, string referenceField, string? referenceSchema = null)
+method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.Json(bool json = true)
+method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.Length(int length)
+method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.Name(string name)
+method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.Required(bool required = true)
+method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.TypeName(string typeName)
+method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.EntityBuilder<T>.Column<TProperty>(System.Linq.Expressions.Expression<System.Func<T, TProperty>> property)
+method public cl2j.Database.Configuration.EntityBuilder<T> cl2j.Database.Configuration.EntityBuilder<T>.Ignore<TProperty>(System.Linq.Expressions.Expression<System.Func<T, TProperty>> property)
+method public cl2j.Database.Configuration.EntityBuilder<T> cl2j.Database.Configuration.EntityBuilder<T>.Table(string name, string? schema = null)
+method public cl2j.Database.Configuration.KeyBuilder<T, TKey> cl2j.Database.Configuration.EntityBuilder<T>.Key<TKey>(System.Linq.Expressions.Expression<System.Func<T, TKey>> property)
+method public cl2j.Database.Configuration.KeyBuilder<T, TKey> cl2j.Database.Configuration.KeyBuilder<T, TKey>.FromCaller()
+method public cl2j.Database.Configuration.KeyBuilder<T, TKey> cl2j.Database.Configuration.KeyBuilder<T, TKey>.FromServer()
+method public cl2j.Database.Configuration.KeyBuilder<T, TKey> cl2j.Database.Configuration.KeyBuilder<T, TKey>.Generated(cl2j.Database.Keys.IKeyGenerator<TKey> generator)
+method public cl2j.Database.Configuration.KeyBuilder<T, TKey> cl2j.Database.Configuration.KeyBuilder<T, TKey>.Generated<TGenerator>() where TGenerator : cl2j.Database.Keys.IKeyGenerator<TKey>
 method public cl2j.Database.TypeHandlers.TypeHandler? cl2j.Database.TypeHandlers.TypeHandlerCollection.Find(System.Type type)
 method public int cl2j.Database.Databases.DatabaseOptions.GetBulkInsertTimeoutSeconds(int connectionTimeoutSeconds)
 method public int[] cl2j.Database.Helpers.DbRowReader<T>.GetOrdinals(System.Data.Common.DbDataReader reader)
@@ -233,6 +249,7 @@ method public static cl2j.Database.Databases.DatabaseOptions cl2j.Database.Datab
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddDatabaseProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string? name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, System.Func<cl2j.Database.CommandBuilders.ICommandBuilder> commandBuilderFactory, System.Func<cl2j.Database.Databases.DatabaseOptions, cl2j.Database.CommandBuilders.ICommandBuilder, Microsoft.Extensions.Logging.ILogger, cl2j.Database.Databases.IDatabase> databaseFactory)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddTypeHandler(this cl2j.Database.Databases.IDatabaseBuilder builder, cl2j.Database.TypeHandlers.TypeHandler handler)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddTypeHandler<T, TStored>(this cl2j.Database.Databases.IDatabaseBuilder builder, System.Func<T, TStored> toStored, System.Func<TStored, T> fromStored)
+method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.Entity<T>(this cl2j.Database.Databases.IDatabaseBuilder builder, System.Action<cl2j.Database.Configuration.EntityBuilder<T>> configure) where T : class
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.MapTable<T>(this cl2j.Database.Databases.IDatabaseBuilder builder, string name, string? schema = null)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.UseTypeMapper(this cl2j.Database.Databases.IDatabaseBuilder builder, System.Func<cl2j.Database.TypeHandlers.TypeMapper, cl2j.Database.TypeHandlers.TypeMapper> mapper)
 method public static cl2j.Database.Descriptors.TableDescriptor cl2j.Database.Descriptors.TableDescriptorFactory.Create(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
@@ -397,6 +414,9 @@ type public interface cl2j.Database.Descriptors.IDatabaseFormatter
 type public interface cl2j.Database.Keys.IKeyGenerator
 type public interface cl2j.Database.Keys.IKeyGenerator<TKey> : cl2j.Database.Keys.IKeyGenerator
 type public sealed class cl2j.Database.CommandBuilders.StatementParameter
+type public sealed class cl2j.Database.Configuration.ColumnBuilder<T> where T : class
+type public sealed class cl2j.Database.Configuration.EntityBuilder<T> where T : class
+type public sealed class cl2j.Database.Configuration.KeyBuilder<T, TKey> where T : class
 type public sealed class cl2j.Database.DatabaseTable<T>
 type public sealed class cl2j.Database.Helpers.DbRowReader<T>
 type public sealed class cl2j.Database.Keys.GuidV7KeyGenerator : cl2j.Database.Keys.KeyGenerator<System.Guid>, cl2j.Database.Keys.IKeyGenerator, cl2j.Database.Keys.IKeyGenerator<System.Guid>
