@@ -6,6 +6,7 @@ ctor protected cl2j.Database.Keys.KeyGenerator<TKey>()
 ctor protected cl2j.Database.TypeHandlers.DelegatingTypeMapper(cl2j.Database.TypeHandlers.TypeMapper inner)
 ctor protected cl2j.Database.TypeHandlers.TypeHandler<T, TStored>()
 ctor protected cl2j.Database.TypeHandlers.TypeMapper()
+ctor public cl2j.Database.AnsiString(string? Value, int? Length = null)
 ctor public cl2j.Database.CommandBuilders.CommandBuilderFactory()
 ctor public cl2j.Database.CommandBuilders.GuidIdentifierGenerator()
 ctor public cl2j.Database.CommandBuilders.StatementParameter(string name, object value, cl2j.Database.Descriptors.ColumnDescriptor? column = null)
@@ -379,6 +380,7 @@ property public int cl2j.Database.DataAnnotations.ColumnAttribute.Decimals { get
 property public int cl2j.Database.DataAnnotations.ColumnAttribute.Length { get; set; }
 property public int cl2j.Database.Descriptors.ColumnDescriptor.Decimals { get; }
 property public int cl2j.Database.Descriptors.ColumnDescriptor.Length { get; }
+property public int? cl2j.Database.AnsiString.Length { get; init; }
 property public object cl2j.Database.CommandBuilders.StatementParameter.Value { get; }
 property public required string cl2j.Database.Descriptors.TableMetaData.Table { get; set; }
 property public sealed override System.Type cl2j.Database.TypeHandlers.TypeHandler<T, TStored>.ClrType { get; }
@@ -400,6 +402,7 @@ property public string cl2j.Database.Descriptors.ColumnForeignKey.ReferenceField
 property public string cl2j.Database.Descriptors.ColumnForeignKey.ReferenceTable { get; init; }
 property public string cl2j.Database.Descriptors.TableDescriptor.Name { get; set; }
 property public string cl2j.Database.Descriptors.TableDescriptor.NameFormatted { get; set; }
+property public string? cl2j.Database.AnsiString.Value { get; init; }
 property public string? cl2j.Database.DataAnnotations.ColumnAttribute.Default { get; set; }
 property public string? cl2j.Database.DataAnnotations.ColumnAttribute.KeyPrefix { get; set; }
 property public string? cl2j.Database.DataAnnotations.ForeignKeyAttribute.ReferenceSchema { get; }
@@ -444,6 +447,7 @@ type public interface cl2j.Database.Databases.IDatabaseSession : System.IAsyncDi
 type public interface cl2j.Database.Descriptors.IDatabaseFormatter
 type public interface cl2j.Database.Keys.IKeyGenerator
 type public interface cl2j.Database.Keys.IKeyGenerator<TKey> : cl2j.Database.Keys.IKeyGenerator
+type public readonly record struct cl2j.Database.AnsiString : System.IEquatable<cl2j.Database.AnsiString>
 type public ref struct cl2j.Database.SqlInterpolatedStringHandler
 type public sealed class cl2j.Database.CommandBuilders.StatementParameter
 type public sealed class cl2j.Database.Configuration.ColumnBuilder<T> where T : class

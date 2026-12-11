@@ -31,6 +31,11 @@ namespace cl2j.Database
     ///     A null value is declared as a value of the static type of its hole would be
     ///     (<c>int? x = null</c> as an <c>int</c>), so that one text serves with and without a value.
     ///     </para>
+    ///     <para>
+    ///     A <see cref="string"/> hole is sent as <c>nvarchar</c> on SQL Server, which keeps a
+    ///     <c>varchar</c> index from being seeked. To compare with a <c>varchar</c> column, make the
+    ///     hole an <see cref="AnsiString"/>: <c>WHERE Code = {new AnsiString(code)}</c>.
+    ///     </para>
     /// </remarks>
     [InterpolatedStringHandler]
     public ref struct SqlInterpolatedStringHandler
