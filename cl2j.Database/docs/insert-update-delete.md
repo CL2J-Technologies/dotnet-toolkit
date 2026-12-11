@@ -71,4 +71,5 @@ number. See [Another table](extending.md#another-table).
 ## Concurrency and consistency
 
 There is no unit of work. Each `IDatabase` call is its own connection and its own statement. To make several
-writes succeed or fail together, use a [transaction](transactions.md) on a connection.
+writes succeed or fail together, use a [transaction](transactions.md) on a connection, or a [session](sessions.md): `database.BeginTransaction()` runs
+every `Table<T>()` write in one transaction without passing it on each call.
