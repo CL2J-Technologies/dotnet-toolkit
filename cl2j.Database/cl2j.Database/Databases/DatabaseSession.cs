@@ -12,7 +12,7 @@ namespace cl2j.Database.Databases
     ///     its database (never one looked up from the connection), whose check runs before each
     ///     operation in place of opening the connection.
     /// </summary>
-    internal sealed class DatabaseSession : IDatabaseSession
+    internal sealed class DatabaseSession : IDatabaseSession, ISqlTarget
     {
         private const string FinishedMessage = "The transaction of this session is finished: it was committed or rolled back. Begin another session for further work.";
 
@@ -112,6 +112,35 @@ namespace cl2j.Database.Databases
                 Log(ex, nameof(Execute), sql, param);
                 throw;
             }
+        }
+
+        public SqlStatement Sql(ref SqlInterpolatedStringHandler sql)
+        {
+            ThrowIfDisposed();
+            return SqlStatement.Of(ref sql, this);
+        }
+
+        async Task<TResult> ISqlTarget.Run<TResult>(SqlStatement statement, string operation, Func<OperationContext, RenderedSql, Task<TResult>> work, CancellationToken cancellationToken)
+        {
+            RenderedSql? rendered = null;
+            try
+            {
+                rendered = statement.Render(Context.CommandBuilder);
+                return await work(Context, rendered);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                Database.LogFailure(ex, $"Database.Session.Sql.{operation}", RenderedSql.Details(rendered));
+                throw;
+            }
+        }
+
+        //Rendering sends nothing: the stream still runs nothing, the session's check included, until
+        //the first row is requested.
+        IAsyncEnumerable<T> ISqlTarget.Stream<T>(SqlStatement statement, string operation, Func<OperationContext, RenderedSql, IAsyncEnumerable<T>> rows, CancellationToken cancellationToken)
+        {
+            var rendered = statement.Render(Context.CommandBuilder);
+            return DatabaseStream.Logged(rows(Context, rendered), ex => Database.LogFailure(ex, $"Database.Session.Sql.{operation}", RenderedSql.Details(rendered)), cancellationToken);
         }
 
         public Task Commit(CancellationToken cancellationToken = default)

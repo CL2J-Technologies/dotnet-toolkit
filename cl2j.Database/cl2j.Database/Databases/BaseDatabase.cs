@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace cl2j.Database.Databases
 {
-    public abstract class BaseDatabase(DatabaseOptions options, ILogger logger) : IDatabase
+    public abstract class BaseDatabase(DatabaseOptions options, ILogger logger) : IDatabase, ISqlTarget
     {
         protected readonly ILogger logger = logger;
 
@@ -72,7 +72,7 @@ namespace cl2j.Database.Databases
         {
             ArgumentNullException.ThrowIfNull(connection);
 
-            var configuration = SessionConfiguration(nameof(Use));
+            var configuration = OwnConfiguration(nameof(Use));
             if (!configuration.CommandBuilder.Support(connection))
                 throw new ArgumentException($"The command builder of this database, '{configuration.CommandBuilder.GetType().Name}', does not support a '{connection.GetType().Name}'.", nameof(connection));
             if (transaction is not null && !ReferenceEquals(transaction.Connection, connection))
@@ -81,12 +81,54 @@ namespace cl2j.Database.Databases
             return DatabaseSession.Using(this, configuration, connection, transaction);
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        ///     An operation of the statement on a database built without a command builder fails with
+        ///     <see cref="InvalidOperationException"/>, which is logged: the statement is never rendered
+        ///     with a command builder looked up from the connection.
+        /// </remarks>
+        public SqlStatement Sql(ref SqlInterpolatedStringHandler sql) => SqlStatement.Of(ref sql, this);
+
+        async Task<TResult> ISqlTarget.Run<TResult>(SqlStatement statement, string operation, Func<OperationContext, RenderedSql, Task<TResult>> work, CancellationToken cancellationToken)
+        {
+            RenderedSql? rendered = null;
+            try
+            {
+                var configuration = OwnConfiguration(nameof(Sql));
+                rendered = statement.Render(configuration.CommandBuilder);
+                using var connection = await CreateConnection();
+                return await work(new OperationContext(connection, null, configuration.CommandBuilder, configuration.Options, configuration.Logger), rendered);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogFailure(ex, $"Database.Sql.{operation}", RenderedSql.Details(rendered));
+                throw;
+            }
+        }
+
+        IAsyncEnumerable<T> ISqlTarget.Stream<T>(SqlStatement statement, string operation, Func<OperationContext, RenderedSql, IAsyncEnumerable<T>> rows, CancellationToken cancellationToken)
+        {
+            //Set when the enumeration starts, by the first step of the stream, whose failure is logged.
+            DatabaseContext? configuration = null;
+            RenderedSql? rendered = null;
+            return DatabaseStream.Over(
+                () =>
+                {
+                    configuration = OwnConfiguration(nameof(Sql));
+                    rendered = statement.Render(configuration.CommandBuilder);
+                    return CreateConnection();
+                },
+                connection => rows(new OperationContext(connection, null, configuration!.CommandBuilder, configuration.Options, configuration.Logger), rendered!),
+                ex => LogFailure(ex, $"Database.Sql.{operation}", RenderedSql.Details(rendered)),
+                cancellationToken);
+        }
+
         private async Task<IDatabaseSession> StartSession(IsolationLevel? isolationLevel, string operation, CancellationToken cancellationToken)
         {
             DbConnection? connection = null;
             try
             {
-                var configuration = SessionConfiguration(operation);
+                var configuration = OwnConfiguration(operation);
                 connection = await CreateConnection();
 
                 //Once, as the session starts: a provider's CreateConnection hands it over open. The
@@ -106,10 +148,10 @@ namespace cl2j.Database.Databases
             }
         }
 
-        //A session takes its command builder, options and logger from its database, never from the
-        //connection, so a database built without them has none to give.
-        private DatabaseContext SessionConfiguration(string operation)
-            => context ?? throw new InvalidOperationException($"'{GetType().Name}' was built without a command builder, which {operation} needs: a session never looks one up from the connection. Build the database with its command builder, as the dependency injection registrations do.");
+        //A session and a Sql(...) statement take their command builder, options and logger from their
+        //database, never from the connection, so a database built without them has none to give.
+        private DatabaseContext OwnConfiguration(string operation)
+            => context ?? throw new InvalidOperationException($"'{GetType().Name}' was built without a command builder, which {operation} needs: it never looks one up from the connection. Build the database with its command builder, as the dependency injection registrations do.");
 
         public async Task<string> BuildSelectStatement<T>(string? sqlStatement = null)
         {

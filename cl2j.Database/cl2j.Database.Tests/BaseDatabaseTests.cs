@@ -55,6 +55,10 @@ namespace cl2j.Database.Tests
             { "Execute", db => db.Execute("DELETE FROM Customer", new { Id = "a" }) },
             { "OpenSession", db => db.OpenSession() },
             { "BeginTransaction", db => db.BeginTransaction() },
+            { "Sql.Query", db => db.Sql($"SELECT 1 WHERE Id = {"a"}").Query<Customer>() },
+            { "Sql.QuerySingle", db => db.Sql($"SELECT 1 WHERE Id = {"a"}").QuerySingle<Customer>() },
+            { "Sql.QueryStream", db => db.Sql($"SELECT 1 WHERE Id = {"a"}").QueryStream<Customer>().GetAsyncEnumerator().MoveNextAsync().AsTask() },
+            { "Sql.Execute", db => db.Sql($"DELETE FROM Customer WHERE Id = {"a"}").Execute() },
         };
 
         [Theory]

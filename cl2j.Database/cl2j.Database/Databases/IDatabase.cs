@@ -115,6 +115,28 @@ namespace cl2j.Database.Databases
         IDatabaseSession Use(DbConnection connection, DbTransaction? transaction = null)
             => throw SessionsNotSupported(nameof(Use));
 
+        /// <summary>
+        ///     A statement written as an interpolated string, every hole of which is sent as a
+        ///     parameter, never as text: <c>db.Sql($"SELECT * FROM Orders WHERE Total &gt; {min}").Query&lt;Order&gt;()</c>.
+        ///     Each operation of the statement opens a connection from the pool and closes it.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     A distinct entry, not an overload of <see cref="Query{T}(string, object?)"/>: an
+        ///     interpolated string passed to the <c>string</c> members keeps its meaning, its values
+        ///     written into the text. See <see cref="SqlStatement"/> for the parameters, and
+        ///     <see cref="SqlInterpolatedStringHandler"/> for the holes it refuses.
+        ///     </para>
+        ///     <para>
+        ///     The default implementation throws <see cref="NotSupportedException"/>, as for
+        ///     <see cref="OpenSession"/>; <see cref="BaseDatabase"/> implements it.
+        ///     </para>
+        /// </remarks>
+        /// <exception cref="ArgumentException">A hole has a format specifier or an alignment, or holds a collection.</exception>
+        /// <exception cref="NotSupportedException">The implementation does not offer it.</exception>
+        SqlStatement Sql(ref SqlInterpolatedStringHandler sql)
+            => throw SessionsNotSupported(nameof(Sql));
+
         private NotSupportedException SessionsNotSupported(string member)
             => new($"'{GetType().Name}' does not implement {nameof(IDatabase)}.{member}: derive from {nameof(BaseDatabase)}, or implement it.");
     }

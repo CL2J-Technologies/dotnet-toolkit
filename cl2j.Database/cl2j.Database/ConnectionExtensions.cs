@@ -769,9 +769,17 @@ namespace cl2j.Database
         }
 
         //A filter fills a statement written with the parameter names of its columns. Raw SQL was
-        //written by the caller, with the names of the properties.
+        //written by the caller, with the names of the properties. A Sql(...) statement was rendered
+        //with the names of its parameters, whose values are bound as they are.
         private static void CreateObjectParameters(this DbCommand command, object param, bool isFilter, ICommandBuilder commandBuilder)
         {
+            if (param is RenderedSql rendered)
+            {
+                foreach (var (name, value) in rendered.Parameters)
+                    Bind(command, commandBuilder, name, null, value);
+                return;
+            }
+
             var tableDescriptor = TableDescriptorFactory.Create(param.GetType(), commandBuilder.DatabaseFormatter);
             foreach (var column in tableDescriptor.Columns)
                 command.CreateParameter(column, column.Property.GetValue(param, null), isFilter ? column.ParameterName : column.ObjectParameterName, commandBuilder);
