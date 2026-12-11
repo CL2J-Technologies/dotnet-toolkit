@@ -3,6 +3,11 @@
 Transactions live on the connection. `IDatabase` opens a connection per call, so it cannot take part in
 one.
 
+> **Since 7.0, a [session](sessions.md) does this for you:** `await using var session = await database.BeginTransaction();`
+> carries the transaction on every operation, commits with `session.Commit()` and rolls back when it is disposed
+> without a commit. `database.Use(connection, transaction)` runs the same operations inside a transaction another
+> library began. This page covers the `DbConnection` way.
+
 ```cs
 await using var connection = await database.CreateConnection();
 

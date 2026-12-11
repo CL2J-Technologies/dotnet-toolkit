@@ -38,7 +38,7 @@ anonymous parameter object such as `new { Id = id }`, nor to raw SQL. An anonymo
 library cannot know that the column is a `varchar` key, and the string is sent as `nvarchar`. The library does not
 infer it from the key columns of `T` either: the same parameter name may refer to an `nvarchar` column in the SQL you
 wrote, and binding it as ANSI would silently lose non-Latin characters. So the caller decides, in SQL, by casting to
-the column's own type and length.
+the column's own type and length, or in the parameter, by sending the string as an [`AnsiString`](queries.md#ansistring-a-varchar-parameter).
 
 On SQL Server, comparing a `varchar` column with an `nvarchar` parameter converts the column, so the index seek
 becomes a scan. It is invisible on small tables; on a million-row table a single-row lookup measured about 34,000

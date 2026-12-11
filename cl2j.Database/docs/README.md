@@ -8,13 +8,14 @@ An attribute-driven micro-ORM for .NET, on SQL Server, MySQL and PostgreSQL. Sta
 | [Entities and attributes](entities-and-attributes.md) | `[Table]`, `[Column]`, `[ForeignKey]`, `[Ignore]` and the rules a class must follow. |
 | [Model configuration](model-configuration.md) | `Entity<T>`: describing a class in code, per database; precedence over the attributes; when the model is checked. |
 | [Keys](keys.md) | Who supplies a key (server, key generator, caller), defaults by type, key generators, typed ids, composite keys, `NewKey<TKey>`, the 6.7 `KeyType` and its translation. |
-| [Queries](queries.md) | By example, by key, raw SQL, `Exists`, `BuildSelectStatement`, streaming. |
+| [Queries](queries.md) | By example, by key, raw SQL, interpolated SQL (`Sql($"...")`), `AnsiString`, `Exists`, `BuildSelectStatement`, streaming. |
 | [Insert, update and delete](insert-update-delete.md) | Writes, `UpdateColumn`, what `Update` sends. |
 | [Bulk insert](bulk-insert.md) | `SqlBulkCopy`, key handling, timeout, numbers. |
 | [JSON columns](json-columns.md) | `Json = true` and its pitfalls. |
 | [Extending cl2j.Database](extending.md) | What can be replaced or added, with a complete example and the cost of each. |
 | [Type handlers](type-handlers.md) | Properties of your own types (`Email`, `Money`, `OrderId`), or another storage rule for a mapped type. |
 | [Transactions](transactions.md) | `DbTransaction` on a connection. |
+| [Sessions](sessions.md) | One connection for several operations: `OpenSession`, `BeginTransaction`, `Use`; ownership, sharing with another library. |
 | [Schema](schema.md) | `CreateTable`, `DropTable`, foreign keys, defaults. |
 | [Type mapping](type-mapping.md) | The 18 tested types and what each keeps or loses. |
 | [Parameters and the plan cache](parameters-and-plan-cache.md) | How parameters are declared and why. |
