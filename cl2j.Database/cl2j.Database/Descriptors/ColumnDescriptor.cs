@@ -75,6 +75,12 @@ namespace cl2j.Database.Descriptors
         public ColumnForeignKey? ForeignKey { get; internal set; }
 
         /// <summary>
+        ///     True when <see cref="ForeignKey"/> was given in code for the database this descriptor
+        ///     was built for: its name is the one the constraint takes in that database's table.
+        /// </summary>
+        internal bool ForeignKeyNamedInCode { get; set; }
+
+        /// <summary>
         ///     True when the column is part of the table's primary key, declared or by the convention
         ///     of a column named <c>Id</c> in a table that declares no key. Set once, by
         ///     <see cref="TableDescriptorFactory"/>.

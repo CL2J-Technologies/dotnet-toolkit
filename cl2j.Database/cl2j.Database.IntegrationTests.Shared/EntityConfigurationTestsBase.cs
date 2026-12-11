@@ -43,13 +43,15 @@ namespace cl2j.Database.IntegrationTests
                 })
                 .Entity<EcOverriddenRow>(e => e.Column(o => o.Caption).Name("Caption").Length(60));
             fixture.AddDatabase(services, First, o => o.ConnectionString = fixture.ConnectionString)
-                .Entity<EcSharedItem>(e => e.Table("EcFirstItems"));
+                .Entity<EcSharedItem>(e => e.Table("EcFirstItems"))
+                .Entity<EcFkChild>(e => e.Table("EcFkChildFirst"));
             fixture.AddDatabase(services, Second, o => o.ConnectionString = fixture.ConnectionString)
                 .Entity<EcSharedItem>(e =>
                 {
                     e.Table("EcSecondItems");
                     e.Column(o => o.Label).Name("Caption");
-                });
+                })
+                .Entity<EcFkChild>(e => e.Table("EcFkChildSecond"));
             provider = services.BuildServiceProvider();
             database = provider.GetRequiredService<IDatabase>();
             first = provider.GetRequiredKeyedService<IDatabase>(First);
@@ -143,6 +145,83 @@ namespace cl2j.Database.IntegrationTests
             Assert.Contains("Label", (await CatalogColumns("EcFirstItems")).Keys);
             Assert.Contains("Caption", (await CatalogColumns("EcSecondItems")).Keys);
         }
+
+        //The children first: a referenced table cannot be dropped before them.
+        private async Task DropForeignKeyTables(CancellationToken cancellationToken)
+        {
+            await using (var connection = await first.CreateConnection())
+                await connection.DropTableIfExists(typeof(EcFkChild), cancellationToken);
+            await using (var connection = await second.CreateConnection())
+                await connection.DropTableIfExists(typeof(EcFkChild), cancellationToken);
+            await using (var connection = await database.CreateConnection())
+                await connection.DropTableIfExists(typeof(EcFkParent), cancellationToken);
+        }
+
+        private async Task<List<string>> ForeignKeyNames(params string[] tables)
+        {
+            await using var connection = await fixture.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"""
+                SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+                WHERE CONSTRAINT_TYPE = 'FOREIGN KEY' AND TABLE_NAME IN ({string.Join(", ", tables.Select(t => $"'{t}'"))}){fixture.CatalogScopeFilter}
+                """;
+
+            var names = new List<string>();
+            await using var reader = await command.ExecuteReaderAsync(Cancel);
+            while (await reader.ReadAsync(Cancel))
+                names.Add(reader.GetString(0));
+            return names;
+        }
+
+        [Fact]
+        public async Task Two_databases_on_one_server_map_a_type_with_a_foreign_key_to_two_tables()
+        {
+            await DropForeignKeyTables(Cancel);
+            try
+            {
+                await using (var connection = await database.CreateConnection())
+                {
+                    await connection.CreateTable(typeof(EcFkParent), Cancel);
+                    await connection.Insert(new EcFkParent { Code = "p1" }, Cancel);
+                }
+
+                //A constraint name is unique within a schema on SQL Server and MySQL: the second table
+                //made from the type must not claim the name the attribute gives.
+                await first.Table<EcFkChild>().CreateTable(Cancel);
+                await second.Table<EcFkChild>().CreateTable(Cancel);
+                await first.Table<EcFkChild>().Insert(new EcFkChild { ParentCode = "p1" }, Cancel);
+                await second.Table<EcFkChild>().Insert(new EcFkChild { ParentCode = "p1" }, Cancel);
+
+                Assert.Equal("p1", Assert.Single(await first.Table<EcFkChild>().Query(Cancel)).ParentCode);
+                Assert.Equal("p1", Assert.Single(await second.Table<EcFkChild>().Query(Cancel)).ParentCode);
+                var names = await ForeignKeyNames("EcFkChildFirst", "EcFkChildSecond");
+                Assert.Equal(2, names.Count);
+                Assert.Equal(2, names.Distinct(StringComparer.Ordinal).Count());
+                Assert.All(names, n => Assert.StartsWith("FK_EcFkChild_Parent_", n, StringComparison.Ordinal));
+            }
+            finally
+            {
+                await DropForeignKeyTables(CancellationToken.None);
+            }
+        }
+    }
+
+    /// <summary>The table the children of <see cref="EcFkChild"/> reference.</summary>
+    [Table("EcFkParents")]
+    public sealed class EcFkParent
+    {
+        [Column(Key = KeyType.Key, Length = 20)]
+        public string Code { get; set; } = string.Empty;
+    }
+
+    /// <summary>A class whose attribute names a foreign key, given a table in code on two databases.</summary>
+    public sealed class EcFkChild
+    {
+        public int Id { get; set; }
+
+        [Column(Length = 20)]
+        [ForeignKey("FK_EcFkChild_Parent", "EcFkParents", "Code")]
+        public string ParentCode { get; set; } = string.Empty;
     }
 
     /// <summary>No cl2j attribute: the default database describes it in code.</summary>

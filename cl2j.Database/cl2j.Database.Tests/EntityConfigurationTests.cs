@@ -1,4 +1,5 @@
 using System.Data;
+using System.Reflection;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
@@ -9,6 +10,8 @@ using cl2j.Database.Helpers;
 using cl2j.Database.Keys;
 using cl2j.Database.SqlServer;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -203,7 +206,7 @@ namespace cl2j.Database.Tests
         #region Table
 
         [Fact]
-        public void A_table_given_in_code_wins_over_the_attribute_and_is_the_declared_one()
+        public void A_table_given_in_code_wins_over_the_attribute_and_digests_the_name_of_an_attribute_foreign_key()
         {
             var builder = Builder(b => b.Entity<EcAttributedRow>(e => e.Table("CodeTable", "code")));
 
@@ -213,8 +216,29 @@ namespace cl2j.Database.Tests
             Assert.Equal("CodeTable", table.Name);
             Assert.Equal("code", table.Schema);
             Assert.Equal("[code].[CodeTable]", table.NameFormatted);
-            //The table the type declares on this database: a foreign key keeps the name it was given.
-            Assert.Contains("CONSTRAINT [FK_Attr] FOREIGN KEY", text, StringComparison.Ordinal);
+            //Another table than the one [Table] declares, as with MapTable: a second table made from
+            //the type on the same server must not claim the name the attribute gives.
+            Assert.Contains("CONSTRAINT [FK_Attr_", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("[FK_Attr]", text, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_foreign_key_named_in_code_is_used_as_given_in_the_table_of_its_database_and_digested_in_a_view_of_another()
+        {
+            var builder = Builder(b => b.Entity<EcAttributedRow>(e =>
+            {
+                e.Table("CodeTable");
+                e.Column(o => o.Text).ForeignKey("FK_Code", "CodeRef", "Code");
+            }));
+            var formatter = builder.DatabaseFormatter;
+            var table = TableDescriptorFactory.Create(typeof(EcAttributedRow), formatter);
+
+            var own = builder.GetCreateTableStatement(typeof(EcAttributedRow)).Text;
+            var view = ((RelationalCommandBuilder)builder).GetCreateTableStatement(table.MoveTo(new TableName("Archive", null), formatter)).Text;
+
+            Assert.Contains("CONSTRAINT [FK_Code] FOREIGN KEY", own, StringComparison.Ordinal);
+            Assert.Contains("CONSTRAINT [FK_Code_", view, StringComparison.Ordinal);
+            Assert.DoesNotContain("[FK_Code]", view, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -233,7 +257,7 @@ namespace cl2j.Database.Tests
                 .MapTable<EcPlainOrder>("Mapped")
                 .Entity<EcPlainOrder>(e => e.Table("Configured")));
 
-            var exception = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IDatabase>());
+            var exception = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<ICommandBuilder>());
 
             Assert.Contains(nameof(EcPlainOrder), exception.Message, StringComparison.Ordinal);
             Assert.Contains("MapTable", exception.Message, StringComparison.Ordinal);
@@ -373,7 +397,7 @@ namespace cl2j.Database.Tests
         {
             using var provider = Container(b => b.Entity<EcPlainOrder>(e => e.Key(o => o.Label).FromServer()));
 
-            var exception = Assert.Throws<DatabaseException>(() => provider.GetRequiredService<IDatabase>());
+            var exception = Assert.Throws<DatabaseException>(() => provider.GetRequiredService<ICommandBuilder>());
 
             Assert.Contains("EcPlainOrder.Label", exception.Message, StringComparison.Ordinal);
         }
@@ -492,6 +516,146 @@ namespace cl2j.Database.Tests
             var exception = Assert.Throws<DatabaseException>(() => provider.GetRequiredService<ICommandBuilder>());
 
             Assert.Contains("entity configuration", exception.Message, StringComparison.OrdinalIgnoreCase);
+        }
+
+        #endregion
+
+        #region Host start
+
+        private static IHost Host(Action<IServiceCollection> register) => new HostBuilder().ConfigureServices(register).Build();
+
+        [Fact]
+        public async Task An_invalid_model_stops_the_host_at_start_with_the_validation_of_the_options()
+        {
+            using var host = Host(s => s.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString)
+                .Entity<EcPlainOrder>(e => e.Key(o => o.Label).FromServer()));
+
+            var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
+
+            Assert.Contains(exception.Failures, f => f.Contains("EcPlainOrder.Label", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task An_invalid_model_of_a_named_database_and_a_table_named_twice_stop_the_host_at_start()
+        {
+            using var invalid = Host(s => s.AddSqlServerDatabase("europe", o => o.ConnectionString = ConnectionString)
+                .Entity<EcLongRow>(e => e.Key(o => o.Id).Generated<EcSeededGenerator>()));
+            using var twice = Host(s => s.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString)
+                .MapTable<EcPlainOrder>("Mapped")
+                .Entity<EcPlainOrder>(e => e.Table("Configured")));
+
+            var invalidException = await Assert.ThrowsAsync<OptionsValidationException>(() => invalid.StartAsync(TestContext.Current.CancellationToken));
+            var twiceException = await Assert.ThrowsAsync<OptionsValidationException>(() => twice.StartAsync(TestContext.Current.CancellationToken));
+
+            Assert.Contains(invalidException.Failures, f => f.Contains("EcLongRow.Id", StringComparison.Ordinal));
+            Assert.Contains(twiceException.Failures, f => f.Contains("MapTable", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task A_valid_model_lets_the_host_start_and_each_database_checks_only_its_own()
+        {
+            using var host = Host(s =>
+            {
+                s.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString);
+                s.AddSqlServerDatabase("europe", o => o.ConnectionString = ConnectionString)
+                    .Entity<EcPlainOrder>(e => e.Column(o => o.Note).Length(5));
+            });
+
+            await host.StartAsync(TestContext.Current.CancellationToken);
+            await host.StopAsync(TestContext.Current.CancellationToken);
+
+            var table = TableDescriptorFactory.Create(typeof(EcPlainOrder), host.Services.GetRequiredKeyedService<ICommandBuilder>("europe").DatabaseFormatter);
+            Assert.Equal(5, Column<EcPlainOrder>(table, nameof(EcPlainOrder.Note)).Length);
+        }
+
+        #endregion
+
+        #region The attribute a column carries
+
+        private static ColumnAttribute DefaultColumnAttribute()
+            => (ColumnAttribute)typeof(TableDescriptorFactory).GetField("DefaultColumnAttribute", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+
+        [Fact]
+        public void A_configured_column_carries_a_copy_and_the_shared_default_of_another_type_is_untouched()
+        {
+            var shared = DefaultColumnAttribute();
+            var configured = Describe<EcIntRow>(b => b.Entity<EcIntRow>(e => e.Column(o => o.Label).Name("Caption").Length(70).Required()));
+            var other = TableDescriptorFactory.Create(typeof(EcPlainOrder), Builder(_ => { }).DatabaseFormatter);
+
+            var copy = Column<EcIntRow>(configured, nameof(EcIntRow.Label)).ColumnAtribute;
+            Assert.NotSame(shared, copy);
+            Assert.Same(shared, Column<EcIntRow>(configured, nameof(EcIntRow.Number)).ColumnAtribute);
+            Assert.Same(shared, Column<EcPlainOrder>(other, nameof(EcPlainOrder.Note)).ColumnAtribute);
+            Assert.Equal(string.Empty, shared.Name);
+            Assert.Equal(0, shared.Length);
+            Assert.False(shared.Required);
+            Assert.Equal(KeyType.None, shared.Key);
+        }
+
+        [Fact]
+        public void Two_databases_configuring_one_type_differently_each_see_their_own_attribute()
+        {
+            var services = new ServiceCollection();
+            services.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString)
+                .Entity<EcAttributedRow>(e => e.Column(o => o.Text).Length(11));
+            services.AddSqlServerDatabase("europe", o => o.ConnectionString = ConnectionString)
+                .Entity<EcAttributedRow>(e => e.Column(o => o.Text).Length(22));
+            using var provider = services.BuildServiceProvider();
+
+            ColumnAttribute AttributeOf(ICommandBuilder builder)
+                => Column<EcAttributedRow>(TableDescriptorFactory.Create(typeof(EcAttributedRow), builder.DatabaseFormatter), nameof(EcAttributedRow.Text)).ColumnAtribute;
+            var first = AttributeOf(provider.GetRequiredService<ICommandBuilder>());
+            var second = AttributeOf(provider.GetRequiredKeyedService<ICommandBuilder>("europe"));
+
+            Assert.Equal(11, first.Length);
+            Assert.Equal(22, second.Length);
+            Assert.NotSame(first, second);
+            //The attribute on the property is read again, and is what it always was.
+            Assert.Equal(10, typeof(EcAttributedRow).GetProperty(nameof(EcAttributedRow.Text))!.GetCustomAttribute<ColumnAttribute>()!.Length);
+        }
+
+        [Fact]
+        public void The_copy_carries_every_member_the_code_leaves_out_the_key_prefix_included()
+        {
+            var legacy = Column<EcLegacyKeyRow>(Describe<EcLegacyKeyRow>(b => b.Entity<EcLegacyKeyRow>(e => e.Column(o => o.Id).Required())), nameof(EcLegacyKeyRow.Id)).ColumnAtribute;
+            var text = Column<EcAttributedRow>(Describe<EcAttributedRow>(b => b.Entity<EcAttributedRow>(e => e.Column(o => o.Text).Required())), nameof(EcAttributedRow.Text)).ColumnAtribute;
+            var generated = Column<EcGeneratedKeyRow>(Describe<EcGeneratedKeyRow>(b => b.Entity<EcGeneratedKeyRow>(e => e.Column(o => o.Id).Name("Key"))), nameof(EcGeneratedKeyRow.Id)).ColumnAtribute;
+
+            Assert.Equal(KeyType.AutoGeneratedKey, legacy.Key);
+            Assert.Equal("old_", legacy.KeyPrefix);
+            Assert.Equal(40, legacy.Length);
+            Assert.True(legacy.Required);
+
+            Assert.Equal("AttrText", text.Name);
+            Assert.Equal("nvarchar(10)", text.TypeName);
+            Assert.Equal(10, text.Length);
+            Assert.Equal(1, text.Decimals);
+            Assert.Equal("'a'", text.Default);
+            Assert.False(text.Json);
+            Assert.True(text.Required);
+            Assert.Equal(KeyType.None, text.Key);
+            Assert.Equal(KeySource.Default, text.KeySource);
+            Assert.Null(text.KeyGenerator);
+
+            Assert.Equal("Key", generated.Name);
+            Assert.Equal(KeySource.Caller, generated.KeySource);
+            Assert.Equal(typeof(GuidV7KeyGenerator), generated.KeyGenerator);
+            Assert.False(generated.Json);
+        }
+
+        [Fact]
+        public void A_column_the_code_does_not_configure_carries_the_attribute_of_its_property_itself()
+        {
+            //The runtime makes a new attribute object on every read, so the instance cannot be
+            //compared with one read here: a derived attribute class shows it is not a copy.
+            var configured = Describe<EcCustomAttributeRow>(b => b.Entity<EcCustomAttributeRow>(e => e.Column(o => o.Other).Length(9)));
+            var plain = Describe<EcCustomAttributeRow>(_ => { });
+
+            var fromConfigured = Assert.IsType<EcCustomColumnAttribute>(Column<EcCustomAttributeRow>(configured, nameof(EcCustomAttributeRow.Custom)).ColumnAtribute);
+            Assert.IsType<EcCustomColumnAttribute>(Column<EcCustomAttributeRow>(plain, nameof(EcCustomAttributeRow.Custom)).ColumnAtribute);
+            Assert.Equal(12, fromConfigured.Length);
+            Assert.Same(DefaultColumnAttribute(), Column<EcCustomAttributeRow>(plain, nameof(EcCustomAttributeRow.Other)).ColumnAtribute);
+            Assert.IsNotType<EcCustomColumnAttribute>(Column<EcCustomAttributeRow>(configured, nameof(EcCustomAttributeRow.Other)).ColumnAtribute);
         }
 
         #endregion
@@ -641,6 +805,35 @@ namespace cl2j.Database.Tests
     {
         [Column(Key = KeyType.AutoGeneratedKey, KeyPrefix = "old_", Length = 40)]
         public string Id { get; set; } = string.Empty;
+    }
+
+    [Table("EcGeneratedKey")]
+    public sealed class EcGeneratedKeyRow
+    {
+        [Column(KeySource = KeySource.Caller, KeyGenerator = typeof(GuidV7KeyGenerator))]
+        public Guid Id { get; set; }
+    }
+
+    /// <summary>A class derived from <see cref="ColumnAttribute"/>: a copy would be a plain one.</summary>
+    [AttributeUsage(AttributeTargets.Property)]
+    public sealed class EcCustomColumnAttribute : ColumnAttribute
+    {
+        public EcCustomColumnAttribute()
+        {
+            Length = 12;
+        }
+    }
+
+    [Table("EcCustomAttribute")]
+    public sealed class EcCustomAttributeRow
+    {
+        [Column(Key = KeyType.Key)]
+        public int Number { get; set; }
+
+        [EcCustomColumn]
+        public string Custom { get; set; } = string.Empty;
+
+        public string Other { get; set; } = string.Empty;
     }
 
     [Table("EcReadable")]

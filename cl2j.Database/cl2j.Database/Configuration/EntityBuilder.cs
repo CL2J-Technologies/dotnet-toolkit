@@ -27,7 +27,9 @@ namespace cl2j.Database.Configuration
         /// <summary>
         ///     Names the table <typeparamref name="T"/> lives in on this database, in place of the one
         ///     its <c>[Table]</c> or its own name gives. Not together with <c>MapTable</c> for the same
-        ///     type and database.
+        ///     type and database. As with <c>MapTable</c>, a foreign key a <c>[ForeignKey]</c> names
+        ///     is renamed in this table, so that another table made from the type on the same server
+        ///     can have its own; one given with <see cref="ColumnBuilder{T}.ForeignKey"/> keeps its name.
         /// </summary>
         /// <param name="name">The name of the table, as one identifier: a dot is part of it. It is quoted, whatever it holds.</param>
         /// <param name="schema">Its schema; <c>null</c> for the default one of the server. The schema of <c>[Table]</c> is not kept.</param>

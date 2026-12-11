@@ -151,8 +151,8 @@ namespace cl2j.Database.Descriptors
 
         //The generator code gave, as it is. Else from the database's service provider when it is
         //registered there; else, for a generator code named, made with the services of the database;
-        //else its parameterless constructor. The static registration and a test formatter have no
-        //service provider.
+        //else, for one an attribute named, its parameterless constructor. The static registration
+        //and a test formatter have no service provider.
         private static IKeyGenerator CreateGenerator(Type type, ColumnDescriptor column, IDatabaseFormatter formatter, ColumnConfiguration? code)
         {
             var name = NameOf(column.Property);
@@ -162,7 +162,8 @@ namespace cl2j.Database.Descriptors
             var services = (formatter as RelationalCommandBuilder)?.ServiceProvider;
             var generator = code?.KeyGenerator
                 ?? (IKeyGenerator?)services?.GetService(type)
-                ?? (code?.KeyGeneratorType is not null && services is not null ? Activate(type, services, name) : null)
+                //A configuration only reaches a command builder that WithMapping gave its services.
+                ?? (code?.KeyGeneratorType is not null ? Activate(type, services!, name) : null)
                 ?? (type.GetConstructor(Type.EmptyTypes) is { } constructor
                     ? (IKeyGenerator)constructor.Invoke(null)
                     : throw new DatabaseException($"{name}: the KeyGenerator '{type.Name}' is not registered in the service provider of the database and has no parameterless constructor."));
@@ -220,6 +221,7 @@ namespace cl2j.Database.Descriptors
                     Json = attribute.Json,
                     Default = NullIfEmpty(attribute.Default),
                     ForeignKey = code?.ForeignKey ?? (foreignKey is null ? null : new ColumnForeignKey(foreignKey.Name, foreignKey.ReferenceTable, foreignKey.ReferenceField, foreignKey.ReferenceSchema)),
+                    ForeignKeyNamedInCode = code?.ForeignKey is not null,
                     IsKey = attribute.Key != KeyType.None || attribute.KeySource != KeySource.Default || attribute.KeyGenerator is not null
                 });
             }
@@ -252,16 +254,19 @@ namespace cl2j.Database.Descriptors
 
             //MapTable and a table given in code replace both parts: a mapping without a schema does
             //not keep the type's. The two are never given for the same type and database.
-            var declared = configuration?.Table ?? new TableName(tableMetaData.Table, tableMetaData.Schema);
-            var table = (formatter as RelationalCommandBuilder)?.MappedTable(type) ?? declared;
+            var table = (formatter as RelationalCommandBuilder)?.MappedTable(type)
+                ?? configuration?.Table
+                ?? new TableName(tableMetaData.Table, tableMetaData.Schema);
 
             var tableDescriptor = new TableDescriptor
             {
                 Name = table.Name,
                 NameFormatted = formatter.FormatTableName(table.Name, table.Schema),
                 Schema = table.Schema,
-                //A table given in code is the one the type declares on this database, as [Table] is.
-                DeclaredName = declared.Name,
+                //The type's own table, whichever one the database gives it: a table given in code is
+                //another one, as a mapped table is, so the foreign keys of its attributes are renamed
+                //there and two databases on one server can each have one.
+                DeclaredName = tableMetaData.Table,
                 Keys = keys,
                 Columns = columnsDescriptors,
                 IsConfiguredInCode = configuration is not null

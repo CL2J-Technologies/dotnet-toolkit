@@ -169,12 +169,16 @@ namespace cl2j.Database
         ///     it is described by its own attributes.
         ///     </para>
         ///     <para>
-        ///     The model is checked when the command builder of the database is created, as the host
-        ///     starts: the descriptor of every configured type is built then, and an invalid one fails
-        ///     with a <see cref="DatabaseException"/> that names the type and the property. Naming the
-        ///     table of the type here and with <see cref="MapTable{T}"/> fails then too, with an
-        ///     <see cref="InvalidOperationException"/>. The command builder of the database must derive
-        ///     from <see cref="RelationalCommandBuilder"/>, as those of the provider packages do.
+        ///     The model is checked with the validation of the <see cref="DatabaseOptions"/> of the
+        ///     database, which runs when the host starts: the command builder of the database is
+        ///     created then, with the descriptor of every configured type. An invalid model, or a table
+        ///     named both here and with <see cref="MapTable{T}"/>, stops the host with an
+        ///     <see cref="OptionsValidationException"/> whose failures name the type and the property.
+        ///     Without a host, the same validation runs when the <see cref="IDatabase"/> or its options
+        ///     are first resolved; resolving the <see cref="ICommandBuilder"/> itself throws the
+        ///     <see cref="DatabaseException"/> or <see cref="InvalidOperationException"/> directly. The
+        ///     command builder of the database must derive from <see cref="RelationalCommandBuilder"/>,
+        ///     as those of the provider packages do.
         ///     </para>
         ///     <para>
         ///     The reader the source generator wrote for <typeparamref name="T"/> follows its
@@ -195,6 +199,13 @@ namespace cl2j.Database
                 .FirstOrDefault(r => r.Name == builder.Name && r.Configuration.Type == typeof(T));
             if (registration is null)
             {
+                //The first configuration of the database: its model is checked when the host starts.
+                if (!builder.Services.Any(d => d.ServiceType == typeof(EntityConfigurationRegistration) && ((EntityConfigurationRegistration)d.ImplementationInstance!).Name == builder.Name))
+                {
+                    var name = builder.Name;
+                    builder.Services.AddSingleton<IValidateOptions<DatabaseOptions>>(provider => new EntityModelValidator(name, provider));
+                }
+
                 registration = new EntityConfigurationRegistration(builder.Name, new EntityConfiguration(typeof(T)));
                 builder.Services.AddSingleton(registration);
             }

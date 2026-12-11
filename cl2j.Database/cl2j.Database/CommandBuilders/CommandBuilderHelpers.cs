@@ -72,7 +72,7 @@ namespace cl2j.Database.CommandBuilders
 
                 //Foreign Key
                 if (column.ForeignKey is { } foreignKey)
-                    lines.Add($"CONSTRAINT {formatter.FormatColumnName(ForeignKeyName(foreignKey.Name, tableDescriptor))} FOREIGN KEY ({column.NameFormatted}) REFERENCES {formatter.FormatTableName(foreignKey.ReferenceTable, foreignKey.ReferenceSchema)}({formatter.FormatColumnName(foreignKey.ReferenceField)})");
+                    lines.Add($"CONSTRAINT {formatter.FormatColumnName(ForeignKeyName(column, foreignKey.Name, tableDescriptor))} FOREIGN KEY ({column.NameFormatted}) REFERENCES {formatter.FormatTableName(foreignKey.ReferenceTable, foreignKey.ReferenceSchema)}({formatter.FormatColumnName(foreignKey.ReferenceField)})");
             }
 
             if (compositeKey)
@@ -317,11 +317,13 @@ namespace cl2j.Database.CommandBuilders
         ///     The name the attribute gives, in the table the type declares. In any other, a second
         ///     table made from the same type would claim that name again, which SQL Server and MySQL
         ///     refuse within a schema: the name is then the start of the declared one and a digest of
-        ///     it and of the table's, the same every time for the same table.
+        ///     it and of the table's, the same every time for the same table. A name given in code is
+        ///     the one of the table the database gives the type, and is kept there; a view of another
+        ///     table renames it too.
         /// </summary>
-        private static string ForeignKeyName(string declared, TableDescriptor table)
+        private static string ForeignKeyName(ColumnDescriptor column, string declared, TableDescriptor table)
         {
-            if (table.DeclaredName is null || table.Name == table.DeclaredName)
+            if (table.DeclaredName is null || table.Name == table.DeclaredName || (column.ForeignKeyNamedInCode && table.Origin is null))
                 return declared;
 
             var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{declared}\0{table.Name}")).AsSpan(0, 8));
