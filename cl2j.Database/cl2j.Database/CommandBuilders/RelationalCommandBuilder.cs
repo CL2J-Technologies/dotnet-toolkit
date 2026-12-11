@@ -476,9 +476,9 @@ namespace cl2j.Database.CommandBuilders
 
             if (!string.IsNullOrEmpty(column.TypeName))
                 propertyTypeDesc = column.TypeName;
-            //The 6.7 signature takes the attribute, which carries the same Length as the column.
+            //The 6.7 signature takes an attribute: it is given the settings the column carries.
             else if (column.Json)
-                propertyTypeDesc = GetJsonColumnType(column.ColumnAtribute);
+                propertyTypeDesc = GetJsonColumnType(column.ResolvedAttribute);
             else if (column.MappedType is { } mapped)
                 propertyTypeDesc = mapped.ForCreateTable() is { Length: > 0 } answered
                     ? answered

@@ -64,6 +64,8 @@ namespace cl2j.Database.Descriptors
                 throw new DatabaseException($"The type mapper gave {name} the handler '{handler.GetType().Name}', which stores a Nullable<>. A nullable property is served by a handler of the types it wraps.");
         }
 
+        private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
         private static TableDescriptor InternalCreate(Type type, IDatabaseFormatter formatter)
         {
             var properties = type.GetTableProperties();
@@ -80,12 +82,13 @@ namespace cl2j.Database.Descriptors
                     NameFormatted = formatter.FormatColumnName(columnName),
                     Property = property,
                     ColumnAtribute = attribute,
-                    TypeName = attribute.TypeName,
+                    //null is "not set": the attribute's empty default does not say anything.
+                    TypeName = NullIfEmpty(attribute.TypeName),
                     Length = attribute.Length,
                     Decimals = attribute.Decimals,
                     Required = attribute.Required,
                     Json = attribute.Json,
-                    Default = attribute.Default,
+                    Default = NullIfEmpty(attribute.Default),
                     ForeignKey = foreignKey is null ? null : new ColumnForeignKey(foreignKey.Name, foreignKey.ReferenceTable, foreignKey.ReferenceField, foreignKey.ReferenceSchema),
                     IsKey = attribute.Key != KeyType.None
                 });

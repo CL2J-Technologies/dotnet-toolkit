@@ -80,6 +80,28 @@ namespace cl2j.Database.Descriptors
         /// </summary>
         public bool IsKey { get; internal set; }
 
+        private ColumnAttribute? resolvedAttribute;
+
+        /// <summary>
+        ///     The settings this column carries, as the <see cref="ColumnAttribute"/> that 6.7 hooks
+        ///     such as <c>GetJsonColumnType</c> take: built from the resolved settings, not read from
+        ///     the attribute on the property. The name, the kind of key and the key prefix come from
+        ///     <see cref="ColumnAtribute"/>, which still holds them. Built on first use, once the
+        ///     descriptor is complete.
+        /// </summary>
+        internal ColumnAttribute ResolvedAttribute => resolvedAttribute ??= new ColumnAttribute
+        {
+            Name = ColumnAtribute.Name,
+            TypeName = TypeName ?? string.Empty,
+            Length = Length,
+            Decimals = Decimals,
+            Key = ColumnAtribute.Key,
+            Required = Required,
+            Json = Json,
+            Default = Default ?? string.Empty,
+            KeyPrefix = ColumnAtribute.KeyPrefix
+        };
+
         /// <summary>
         ///     True when this column is one of several key columns of its table. Such a column is
         ///     always supplied by the caller: a server-generated key (identity, a Guid default) only

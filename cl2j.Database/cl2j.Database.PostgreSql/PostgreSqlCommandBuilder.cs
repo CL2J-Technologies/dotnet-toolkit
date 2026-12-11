@@ -73,6 +73,11 @@ namespace cl2j.Database.PostgreSql
             return attribute.Length <= 0 ? "jsonb" : $"varchar({attribute.Length})";
         }
 
+        //FormatDecimal takes an attribute, its 6.7 signature: it is given the precision and scale
+        //the column carries, not the ones on the property.
+        private static ColumnAttribute DecimalSettings(ColumnDescriptor column)
+            => new() { Length = column.Length, Decimals = column.Decimals };
+
         /// <summary>
         ///     The SQL Server mapping, translated. The differences that matter to a caller:
         ///     <list type="bullet">
@@ -104,7 +109,7 @@ namespace cl2j.Database.PostgreSql
             if (type == Types.TypeFloat)
                 return "real";
             if (type == Types.TypeDecimal)
-                return FormatDecimal(column.ColumnAtribute, "numeric");
+                return FormatDecimal(DecimalSettings(column), "numeric");
             if (type == Types.TypeGuid)
                 return "uuid";
             if (type == Types.TypeString)

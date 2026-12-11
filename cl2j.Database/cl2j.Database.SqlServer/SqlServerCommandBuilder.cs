@@ -68,6 +68,11 @@ namespace cl2j.Database.SqlServer
             return $"nvarchar({length})";
         }
 
+        //FormatDecimal takes an attribute, its 6.7 signature: it is given the precision and scale
+        //the column carries, not the ones on the property.
+        private static ColumnAttribute DecimalSettings(ColumnDescriptor column)
+            => new() { Length = column.Length, Decimals = column.Decimals };
+
         protected override string? MapClrType(Type type, ColumnDescriptor column)
         {
             if (type.IsEnum)
@@ -92,7 +97,7 @@ namespace cl2j.Database.SqlServer
             if (type == Types.TypeFloat)
                 return "real";
             if (type == Types.TypeDecimal)
-                return FormatDecimal(column.ColumnAtribute);
+                return FormatDecimal(DecimalSettings(column));
             //GetColumnKeyType always knew about Guid; this did not, so a Guid that was not a
             //key fell through to the default and was stored as text.
             if (type == Types.TypeGuid)
