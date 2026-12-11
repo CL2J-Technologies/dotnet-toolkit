@@ -26,7 +26,7 @@ namespace cl2j.Database.CommandBuilders
             foreach (var key in tableDescriptor.Keys)
             {
                 var keyType = Nullable.GetUnderlyingType(key.StoredType) ?? key.StoredType;
-                if (keyType == Types.TypeString && key.ColumnAtribute.Length <= 0 && string.IsNullOrEmpty(key.DeclaredType))
+                if (keyType == Types.TypeString && key.Length <= 0 && string.IsNullOrEmpty(key.DeclaredType))
                     throw new DatabaseException($"{tableDescriptor.Name}.{key.Property.Name}: A string key needs a Length: [Column(Length = 50)]");
             }
 
@@ -41,7 +41,7 @@ namespace cl2j.Database.CommandBuilders
                 sbLine.Append(" " + dataType);
 
                 var isKey = tableDescriptor.IsKey(column);
-                var required = column.ColumnAtribute.Required || column.StoredType.IsEnum;
+                var required = column.Required || column.StoredType.IsEnum;
 
                 //Primary Key
                 if (isKey && !compositeKey)
@@ -70,9 +70,8 @@ namespace cl2j.Database.CommandBuilders
                 }
 
                 //Foreign Key
-                var foreignKeyAttr = column.Property.GetAttribute<ForeignKeyAttribute>();
-                if (foreignKeyAttr is not null)
-                    lines.Add($"CONSTRAINT {formatter.FormatColumnName(ForeignKeyName(foreignKeyAttr.Name, tableDescriptor))} FOREIGN KEY ({column.NameFormatted}) REFERENCES {formatter.FormatTableName(foreignKeyAttr.ReferenceTable, foreignKeyAttr.ReferenceSchema)}({formatter.FormatColumnName(foreignKeyAttr.ReferenceField)})");
+                if (column.ForeignKey is { } foreignKey)
+                    lines.Add($"CONSTRAINT {formatter.FormatColumnName(ForeignKeyName(foreignKey.Name, tableDescriptor))} FOREIGN KEY ({column.NameFormatted}) REFERENCES {formatter.FormatTableName(foreignKey.ReferenceTable, foreignKey.ReferenceSchema)}({formatter.FormatColumnName(foreignKey.ReferenceField)})");
             }
 
             if (compositeKey)
@@ -127,7 +126,7 @@ namespace cl2j.Database.CommandBuilders
         internal static TextStatement GetUpdateStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
             var sbSet = new StringBuilder();
-            var columnsUpdate = tableDescriptor.Columns.Where(c => c.ColumnAtribute.Key == KeyType.None);
+            var columnsUpdate = tableDescriptor.Columns.Where(c => !c.IsKey);
             foreach (var column in columnsUpdate)
             {
                 if (sbSet.Length > 0)
@@ -149,7 +148,7 @@ namespace cl2j.Database.CommandBuilders
 
         internal static TextStatement GetUpdateColumnStatement(TableDescriptor tableDescriptor, string columnName, IDatabaseFormatter formatter)
         {
-            var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name == columnName && c.ColumnAtribute.Key == KeyType.None) ?? throw new ArgumentException($"Column '{columnName}' not found or is a key column.");
+            var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name == columnName && !c.IsKey) ?? throw new ArgumentException($"Column '{columnName}' not found or is a key column.");
 
             var updateColumnSql = $"{column.NameFormatted}={formatter.FormatParameterName(column.ParameterName)}";
             var where = GetColumnWhereClause(tableDescriptor.Keys, formatter);
@@ -281,7 +280,7 @@ namespace cl2j.Database.CommandBuilders
         {
             var statement = GetQueryStatement(tableDescriptor, formatter);
 
-            var columnKeys = statement.TableDescriptor.Columns.Where(c => c.ColumnAtribute.Key != KeyType.None);
+            var columnKeys = statement.TableDescriptor.Columns.Where(c => c.IsKey);
             var sb = new StringBuilder();
             foreach (var column in columnKeys)
             {
@@ -306,7 +305,7 @@ namespace cl2j.Database.CommandBuilders
         {
             var statement = GetQueryStatement(tableDescriptor, formatter);
 
-            var columnKeys = statement.TableDescriptor.Columns.Where(c => c.ColumnAtribute.Key != KeyType.None);
+            var columnKeys = statement.TableDescriptor.Columns.Where(c => c.IsKey);
             if (columnKeys.Count() != 1)
                 throw new DatabaseException("Only one Key must be defined for QueryByKeys");
 

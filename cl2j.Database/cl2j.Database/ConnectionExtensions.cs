@@ -695,7 +695,7 @@ namespace cl2j.Database
         private static void CreateParameters<T, TValue>(this DbCommand command, T t, TableDescriptor tableDescriptor, string columnName, TValue? value, ICommandBuilder commandBuilder)
         {
             //The column the statement sets, found as it finds it: two columns may differ by case alone.
-            var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name == columnName && c.ColumnAtribute.Key == DataAnnotations.KeyType.None) ?? throw new ValidationException($"column '{columnName}' doesn't exists");
+            var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name == columnName && !c.IsKey) ?? throw new ValidationException($"column '{columnName}' doesn't exists");
             CreateParameter(command, column, value, column.ParameterName, commandBuilder);
 
             //Ensure keys are also added for the where clause
@@ -713,13 +713,13 @@ namespace cl2j.Database
 
         private static void CreateKeyParameters<T>(this DbCommand command, T t, TableDescriptor tableDescriptor, ICommandBuilder commandBuilder)
         {
-            var columns = tableDescriptor.Columns.Where(c => c.ColumnAtribute.Key != DataAnnotations.KeyType.None);
+            var columns = tableDescriptor.Columns.Where(c => c.IsKey);
             CreateParameters(command, t!, columns, commandBuilder);
         }
 
         private static void CreateKeyParameter<T>(this DbCommand command, object key, TableDescriptor tableDescriptor, ICommandBuilder commandBuilder)
         {
-            var columns = tableDescriptor.Columns.Where(c => c.ColumnAtribute.Key != DataAnnotations.KeyType.None);
+            var columns = tableDescriptor.Columns.Where(c => c.IsKey);
             if (columns.Count() != 1)
                 throw new DatabaseException($"{tableDescriptor.Name} : Must have exactly one key, found {columns.Count()}");
 
@@ -753,9 +753,9 @@ namespace cl2j.Database
 
         private static void CreateParameter(this DbCommand command, ColumnDescriptor column, object? value, string name, ICommandBuilder commandBuilder)
         {
-            if (column.ColumnAtribute.Json)
+            if (column.Json)
                 Bind(command, commandBuilder, name, column, ToJsonString(value), DbType.String);
-            else if (value is null && column.Property.PropertyType == Types.TypeDateTimeOffset && string.IsNullOrEmpty(column.ColumnAtribute.Default))
+            else if (value is null && column.Property.PropertyType == Types.TypeDateTimeOffset && string.IsNullOrEmpty(column.Default))
                 Bind(command, commandBuilder, name, column, DateTimeOffset.UtcNow);
             else
                 Bind(command, commandBuilder, name, column, value);

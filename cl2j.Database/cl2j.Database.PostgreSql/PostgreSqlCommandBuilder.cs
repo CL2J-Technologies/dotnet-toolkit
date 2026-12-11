@@ -89,8 +89,6 @@ namespace cl2j.Database.PostgreSql
         /// </summary>
         protected override string? MapClrType(Type type, ColumnDescriptor column)
         {
-            var columnAttr = column.ColumnAtribute;
-
             if (type.IsEnum)
                 return "integer";
             if (type == Types.TypeBool)
@@ -106,11 +104,11 @@ namespace cl2j.Database.PostgreSql
             if (type == Types.TypeFloat)
                 return "real";
             if (type == Types.TypeDecimal)
-                return FormatDecimal(columnAttr, "numeric");
+                return FormatDecimal(column.ColumnAtribute, "numeric");
             if (type == Types.TypeGuid)
                 return "uuid";
             if (type == Types.TypeString)
-                return columnAttr.Length > 0 ? $"varchar({columnAttr.Length})" : "text";
+                return column.Length > 0 ? $"varchar({column.Length})" : "text";
             if (type == Types.TypeByteArray)
                 return "bytea";
             if (type == Types.TypeDateTimeOffset)
@@ -163,14 +161,13 @@ namespace cl2j.Database.PostgreSql
         /// </summary>
         private static NpgsqlDbType? JsonType(ColumnDescriptor column)
         {
-            var attribute = column.ColumnAtribute;
-            if (!attribute.Json)
+            if (!column.Json)
                 return null;
 
-            if (string.IsNullOrWhiteSpace(attribute.TypeName))
-                return attribute.Length <= 0 ? NpgsqlDbType.Jsonb : null;
+            if (string.IsNullOrWhiteSpace(column.TypeName))
+                return column.Length <= 0 ? NpgsqlDbType.Jsonb : null;
 
-            var typeName = attribute.TypeName.TrimStart();
+            var typeName = column.TypeName.TrimStart();
             if (typeName.StartsWith("jsonb", StringComparison.OrdinalIgnoreCase))
                 return NpgsqlDbType.Jsonb;
             if (typeName.StartsWith("json", StringComparison.OrdinalIgnoreCase))
@@ -246,24 +243,23 @@ namespace cl2j.Database.PostgreSql
         //names its type, and a column whose type mapper names it. The stored type does not say it
         //then, and COPY refuses a value written as anything else. Worked out once per column.
         private static string? WrittenTypeName(ColumnDescriptor column)
-            => column.DeclaredType is { Length: > 0 } declared && (column.TypeHandler is not null || string.IsNullOrEmpty(column.ColumnAtribute.TypeName))
+            => column.DeclaredType is { Length: > 0 } declared && (column.TypeHandler is not null || string.IsNullOrEmpty(column.TypeName))
                 ? DataTypeName(declared)
                 : null;
 
         private static async Task WriteValue(NpgsqlBinaryImporter writer, ColumnDescriptor column, string? typeName, object value, CancellationToken cancellationToken)
         {
-            var attribute = column.ColumnAtribute;
             //The stored type: the rows already hold what a handler turned the values into.
             var type = Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
 
             if (JsonType(column) is { } jsonType)
                 await writer.WriteAsync((string)value, jsonType, cancellationToken);
-            else if (attribute.Json)
+            else if (column.Json)
                 await writer.WriteAsync((string)value, NpgsqlDbType.Varchar, cancellationToken);
             else if (typeName is not null)
                 await writer.WriteAsync(Normalize(value is Enum ? Convert.ToInt32(value, CultureInfo.InvariantCulture) : value), typeName, cancellationToken);
             //A declared type name leaves the choice to Npgsql, with the two corrections below.
-            else if (!string.IsNullOrEmpty(attribute.TypeName))
+            else if (!string.IsNullOrEmpty(column.TypeName))
                 await writer.WriteAsync(Normalize(value), cancellationToken);
             else if (type.IsEnum)
                 await writer.WriteAsync(Convert.ToInt32(value, CultureInfo.InvariantCulture), NpgsqlDbType.Integer, cancellationToken);

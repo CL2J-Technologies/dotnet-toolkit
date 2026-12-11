@@ -34,6 +34,53 @@ namespace cl2j.Database.Descriptors
         public ColumnAttribute ColumnAtribute { get; set; } = null!;
 
         /// <summary>
+        ///     The column type named for the column, written as given, length and precision included;
+        ///     <c>null</c> or empty when none is named. Set once, by <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public string? TypeName { get; internal set; }
+
+        /// <summary>
+        ///     The maximum length of the column, or the precision of a decimal; 0 when none is given.
+        ///     Set once, by <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public int Length { get; internal set; }
+
+        /// <summary>
+        ///     The scale of a decimal column. Set once, by <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public int Decimals { get; internal set; }
+
+        /// <summary>
+        ///     True when the column cannot be NULL. Set once, by <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public bool Required { get; internal set; }
+
+        /// <summary>
+        ///     True when the property is stored as its JSON text. Set once, by
+        ///     <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public bool Json { get; internal set; }
+
+        /// <summary>
+        ///     The default the column declares, as SQL; <c>null</c> or empty when it has none. Set
+        ///     once, by <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public string? Default { get; internal set; }
+
+        /// <summary>
+        ///     The foreign key the column declares, or <c>null</c> when it has none. Set once, by
+        ///     <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public ColumnForeignKey? ForeignKey { get; internal set; }
+
+        /// <summary>
+        ///     True when the column is part of the table's primary key, declared or by the convention
+        ///     of a column named <c>Id</c> in a table that declares no key. Set once, by
+        ///     <see cref="TableDescriptorFactory"/>.
+        /// </summary>
+        public bool IsKey { get; internal set; }
+
+        /// <summary>
         ///     True when this column is one of several key columns of its table. Such a column is
         ///     always supplied by the caller: a server-generated key (identity, a Guid default) only
         ///     makes sense for a table with a single key column. Set once, by <see cref="TableDescriptorFactory"/>.
@@ -68,8 +115,8 @@ namespace cl2j.Database.Descriptors
         {
             get
             {
-                if (!string.IsNullOrEmpty(ColumnAtribute.TypeName))
-                    return ColumnAtribute.TypeName;
+                if (!string.IsNullOrEmpty(TypeName))
+                    return TypeName;
 
                 return MappedType is null ? TypeHandler?.ColumnTypeOf(this) : MappedType.Named;
             }
@@ -88,7 +135,9 @@ namespace cl2j.Database.Descriptors
 
         public override string ToString()
         {
-            return $"{Name} Column[Name={ColumnAtribute.Name}, TypeName={ColumnAtribute.TypeName}, Key={ColumnAtribute.Key}, Required={ColumnAtribute.Required}, Json={ColumnAtribute.Json}, Length={ColumnAtribute.Length}, Decimals={ColumnAtribute.Decimals}, Default={ColumnAtribute.Default}]";
+            //The declared name and the kind of key have no setting of their own yet: they are read
+            //from the attribute, so the text stays what 6.7 wrote.
+            return $"{Name} Column[Name={ColumnAtribute.Name}, TypeName={TypeName}, Key={ColumnAtribute.Key}, Required={Required}, Json={Json}, Length={Length}, Decimals={Decimals}, Default={Default}]";
         }
     }
 }

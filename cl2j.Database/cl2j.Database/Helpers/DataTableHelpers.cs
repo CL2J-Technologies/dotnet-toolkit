@@ -12,7 +12,7 @@ namespace cl2j.Database.Helpers
             //Columns
             foreach (var column in columns)
             {
-                if (column.ColumnAtribute.Json)
+                if (column.Json)
                     dataTable.Columns.Add(column.Name, Types.TypeString);
                 else
                 {
@@ -35,8 +35,8 @@ namespace cl2j.Database.Helpers
                     //current time, and a value is kept. This branch used to replace every value of a
                     //DateTimeOffset property by UtcNow, whatever the caller had set, offset included.
                     if (v is null)
-                        values[i] = column.Property.PropertyType == Types.TypeDateTimeOffset && string.IsNullOrEmpty(column.ColumnAtribute.Default) ? DateTimeOffset.UtcNow : DBNull.Value;
-                    else if (column.ColumnAtribute.Json)
+                        values[i] = column.Property.PropertyType == Types.TypeDateTimeOffset && string.IsNullOrEmpty(column.Default) ? DateTimeOffset.UtcNow : DBNull.Value;
+                    else if (column.Json)
                         values[i] = ConnectionExtensions.ToJsonString(v);
                     else if (column.TypeHandler is { } handler)
                         values[i] = handler.ToStoredValue(v) ?? DBNull.Value;

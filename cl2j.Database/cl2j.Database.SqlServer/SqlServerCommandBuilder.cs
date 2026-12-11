@@ -70,8 +70,6 @@ namespace cl2j.Database.SqlServer
 
         protected override string? MapClrType(Type type, ColumnDescriptor column)
         {
-            var columnAttr = column.ColumnAtribute;
-
             if (type.IsEnum)
                 return "int";
             if (type == Types.TypeBool)
@@ -94,15 +92,15 @@ namespace cl2j.Database.SqlServer
             if (type == Types.TypeFloat)
                 return "real";
             if (type == Types.TypeDecimal)
-                return FormatDecimal(columnAttr);
+                return FormatDecimal(column.ColumnAtribute);
             //GetColumnKeyType always knew about Guid; this did not, so a Guid that was not a
             //key fell through to the default and was stored as text.
             if (type == Types.TypeGuid)
                 return "uniqueidentifier";
             if (type == Types.TypeString)
-                return columnAttr.Length > 0 ? $"varchar({columnAttr.Length})" : "varchar(max)";
+                return column.Length > 0 ? $"varchar({column.Length})" : "varchar(max)";
             if (type == Types.TypeByteArray)
-                return columnAttr.Length > 0 ? $"varbinary({columnAttr.Length})" : "varbinary(max)";
+                return column.Length > 0 ? $"varbinary({column.Length})" : "varbinary(max)";
             if (type == Types.TypeDateTimeOffset)
                 return "datetimeoffset";
             if (type == Types.TypeDateTime)

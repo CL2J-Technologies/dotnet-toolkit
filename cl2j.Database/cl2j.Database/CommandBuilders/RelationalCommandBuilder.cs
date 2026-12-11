@@ -472,14 +472,13 @@ namespace cl2j.Database.CommandBuilders
         /// </summary>
         public virtual string GetColumnDataType(ColumnDescriptor column)
         {
-            var columnAttr = column.ColumnAtribute;
-
             string propertyTypeDesc;
 
-            if (!string.IsNullOrEmpty(columnAttr.TypeName))
-                propertyTypeDesc = columnAttr.TypeName;
-            else if (columnAttr.Json)
-                propertyTypeDesc = GetJsonColumnType(columnAttr);
+            if (!string.IsNullOrEmpty(column.TypeName))
+                propertyTypeDesc = column.TypeName;
+            //The 6.7 signature takes the attribute, which carries the same Length as the column.
+            else if (column.Json)
+                propertyTypeDesc = GetJsonColumnType(column.ColumnAtribute);
             else if (column.MappedType is { } mapped)
                 propertyTypeDesc = mapped.ForCreateTable() is { Length: > 0 } answered
                     ? answered
@@ -496,8 +495,8 @@ namespace cl2j.Database.CommandBuilders
                     ?? throw NoColumnType(column, column.TypeHandler is null ? "register a handler for the type with AddTypeHandler" : "return one from GetColumnType on its type handler");
             }
 
-            if (!string.IsNullOrEmpty(columnAttr.Default))
-                propertyTypeDesc += $" DEFAULT {columnAttr.Default}";
+            if (!string.IsNullOrEmpty(column.Default))
+                propertyTypeDesc += $" DEFAULT {column.Default}";
 
             return propertyTypeDesc;
         }

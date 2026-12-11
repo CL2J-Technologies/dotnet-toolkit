@@ -15,6 +15,7 @@ ctor public cl2j.Database.DataAnnotations.IgnoreAttribute()
 ctor public cl2j.Database.DataAnnotations.TableAttribute(string name)
 ctor public cl2j.Database.Databases.DatabaseOptions()
 ctor public cl2j.Database.Descriptors.ColumnDescriptor()
+ctor public cl2j.Database.Descriptors.ColumnForeignKey(string Name, string ReferenceTable, string ReferenceField, string? ReferenceSchema)
 ctor public cl2j.Database.Descriptors.TableDescriptor()
 ctor public cl2j.Database.Descriptors.TableMetaData()
 ctor public cl2j.Database.Exceptions.DatabaseException()
@@ -290,13 +291,17 @@ property public abstract System.Type cl2j.Database.TypeHandlers.TypeHandler.ClrT
 property public abstract System.Type cl2j.Database.TypeHandlers.TypeHandler.StoredType { get; }
 property public bool cl2j.Database.DataAnnotations.ColumnAttribute.Json { get; set; }
 property public bool cl2j.Database.DataAnnotations.ColumnAttribute.Required { get; set; }
+property public bool cl2j.Database.Descriptors.ColumnDescriptor.IsKey { get; }
 property public bool cl2j.Database.Descriptors.ColumnDescriptor.IsPartOfCompositeKey { get; set; }
+property public bool cl2j.Database.Descriptors.ColumnDescriptor.Json { get; }
+property public bool cl2j.Database.Descriptors.ColumnDescriptor.Required { get; }
 property public bool cl2j.Database.Helpers.DbRowReader<T>.IsGenerated { get; }
 property public cl2j.Database.CommandBuilders.IIdentifierGenerator cl2j.Database.CommandBuilders.ICommandBuilder.IdentifierGenerator { get; }
 property public cl2j.Database.CommandBuilders.IIdentifierGenerator cl2j.Database.CommandBuilders.RelationalCommandBuilder.IdentifierGenerator { get; }
 property public cl2j.Database.DataAnnotations.ColumnAttribute cl2j.Database.Descriptors.ColumnDescriptor.ColumnAtribute { get; set; }
 property public cl2j.Database.DataAnnotations.KeyType cl2j.Database.DataAnnotations.ColumnAttribute.Key { get; set; }
 property public cl2j.Database.Descriptors.ColumnDescriptor? cl2j.Database.CommandBuilders.StatementParameter.Column { get; }
+property public cl2j.Database.Descriptors.ColumnForeignKey? cl2j.Database.Descriptors.ColumnDescriptor.ForeignKey { get; }
 property public cl2j.Database.Descriptors.IDatabaseFormatter cl2j.Database.CommandBuilders.ICommandBuilder.DatabaseFormatter { get; }
 property public cl2j.Database.Descriptors.IDatabaseFormatter cl2j.Database.CommandBuilders.RelationalCommandBuilder.DatabaseFormatter { get; }
 property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.TextStatement.TableDescriptor { get; set; }
@@ -306,6 +311,8 @@ property public cl2j.Database.TypeHandlers.TypeHandlerCollection? cl2j.Database.
 property public int cl2j.Database.CommandBuilders.ICommandBuilder.MaxKeysPerStatement { get; }
 property public int cl2j.Database.DataAnnotations.ColumnAttribute.Decimals { get; set; }
 property public int cl2j.Database.DataAnnotations.ColumnAttribute.Length { get; set; }
+property public int cl2j.Database.Descriptors.ColumnDescriptor.Decimals { get; }
+property public int cl2j.Database.Descriptors.ColumnDescriptor.Length { get; }
 property public object cl2j.Database.CommandBuilders.StatementParameter.Value { get; }
 property public required string cl2j.Database.Descriptors.TableMetaData.Table { get; set; }
 property public sealed override System.Type cl2j.Database.TypeHandlers.TypeHandler<T, TStored>.ClrType { get; }
@@ -322,6 +329,9 @@ property public string cl2j.Database.DataAnnotations.ForeignKeyAttribute.Referen
 property public string cl2j.Database.Descriptors.ColumnDescriptor.Name { get; set; }
 property public string cl2j.Database.Descriptors.ColumnDescriptor.NameFormatted { get; set; }
 property public string cl2j.Database.Descriptors.ColumnDescriptor.ParameterName { get; }
+property public string cl2j.Database.Descriptors.ColumnForeignKey.Name { get; init; }
+property public string cl2j.Database.Descriptors.ColumnForeignKey.ReferenceField { get; init; }
+property public string cl2j.Database.Descriptors.ColumnForeignKey.ReferenceTable { get; init; }
 property public string cl2j.Database.Descriptors.TableDescriptor.Name { get; set; }
 property public string cl2j.Database.Descriptors.TableDescriptor.NameFormatted { get; set; }
 property public string? cl2j.Database.DataAnnotations.ColumnAttribute.Default { get; set; }
@@ -332,6 +342,9 @@ property public string? cl2j.Database.DataAnnotations.TableAttribute.Schema { ge
 property public string? cl2j.Database.Databases.DatabaseOptions.ConnectionString { get; set; }
 property public string? cl2j.Database.Databases.IDatabaseBuilder.Name { get; }
 property public string? cl2j.Database.Descriptors.ColumnDescriptor.DeclaredType { get; }
+property public string? cl2j.Database.Descriptors.ColumnDescriptor.Default { get; }
+property public string? cl2j.Database.Descriptors.ColumnDescriptor.TypeName { get; }
+property public string? cl2j.Database.Descriptors.ColumnForeignKey.ReferenceSchema { get; init; }
 property public string? cl2j.Database.Descriptors.TableDescriptor.Schema { get; set; }
 property public string? cl2j.Database.Descriptors.TableMetaData.Schema { get; set; }
 property public virtual int cl2j.Database.CommandBuilders.RelationalCommandBuilder.MaxKeysPerStatement { get; }
@@ -364,6 +377,7 @@ type public sealed class cl2j.Database.CommandBuilders.StatementParameter
 type public sealed class cl2j.Database.DatabaseTable<T>
 type public sealed class cl2j.Database.Helpers.DbRowReader<T>
 type public sealed class cl2j.Database.TypeHandlers.TypeHandlerCollection
+type public sealed record cl2j.Database.Descriptors.ColumnForeignKey : System.IEquatable<cl2j.Database.Descriptors.ColumnForeignKey>
 type public static class cl2j.Database.ConnectionExtensions
 type public static class cl2j.Database.DatabaseExtensions
 type public static class cl2j.Database.DatabaseTableExtensions

@@ -75,7 +75,7 @@ namespace cl2j.Database.Helpers
 
         private static char Mode(ColumnDescriptor column)
         {
-            if (column.ColumnAtribute.Json)
+            if (column.Json)
                 return 'J';
             //The generator reads an enum or a built-in type itself and never asks for a handler, so a
             //reader it wrote must not match one that has a handler. Checked here, once per column, so
@@ -94,7 +94,7 @@ namespace cl2j.Database.Helpers
         //A key or required column is read through its typed getter, without a DBNull check: a NULL there
         //is a defect in the data, and it surfaces as the provider's own exception.
         private static bool IsStrict(ColumnDescriptor column)
-            => column.ColumnAtribute.Key == KeyType.Key || column.ColumnAtribute.Required;
+            => column.ColumnAtribute.Key == KeyType.Key || column.Required;
 
         public static DbRowReader<T> Create<T>(TableDescriptor tableDescriptor)
         {
@@ -143,7 +143,7 @@ namespace cl2j.Database.Helpers
         {
             var type = column.Property.PropertyType;
 
-            if (column.ColumnAtribute.Json)
+            if (column.Json)
                 return Expression.Call(Json.MakeGenericMethod(type), reader, ordinal);
 
             if (column.TypeHandler is { } handler)

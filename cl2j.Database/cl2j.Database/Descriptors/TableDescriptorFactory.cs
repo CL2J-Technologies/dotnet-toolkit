@@ -36,7 +36,7 @@ namespace cl2j.Database.Descriptors
         //Json column is stored as its serialized text, whatever its type.
         private static void MapType(ColumnDescriptor column, IDatabaseFormatter formatter)
         {
-            if (column.ColumnAtribute.Json)
+            if (column.Json)
                 return;
 
             if ((formatter as RelationalCommandBuilder)?.CustomTypeMapper is not { } mapper)
@@ -73,12 +73,21 @@ namespace cl2j.Database.Descriptors
             {
                 var columnName = property.GetColumnName();
                 var attribute = property.GetAttribute<ColumnAttribute>() ?? DefaultColumnAttribute;
+                var foreignKey = property.GetAttribute<ForeignKeyAttribute>();
                 columnsDescriptors.Add(new ColumnDescriptor
                 {
                     Name = property.GetColumnName(),
                     NameFormatted = formatter.FormatColumnName(columnName),
                     Property = property,
-                    ColumnAtribute = attribute
+                    ColumnAtribute = attribute,
+                    TypeName = attribute.TypeName,
+                    Length = attribute.Length,
+                    Decimals = attribute.Decimals,
+                    Required = attribute.Required,
+                    Json = attribute.Json,
+                    Default = attribute.Default,
+                    ForeignKey = foreignKey is null ? null : new ColumnForeignKey(foreignKey.Name, foreignKey.ReferenceTable, foreignKey.ReferenceField, foreignKey.ReferenceSchema),
+                    IsKey = attribute.Key != KeyType.None
                 });
             }
 
