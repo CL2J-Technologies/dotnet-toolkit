@@ -78,8 +78,9 @@ namespace cl2j.Database.DataAnnotations
         ///     the type of the property, or the type the property's type handler stores. Setting it
         ///     makes the column a key, generated unless <see cref="KeySource"/> is
         ///     <see cref="Keys.KeySource.Caller"/>, where it only serves <c>NewKey</c>. The instance is
-        ///     shared by every entity of the database that names the type, from several threads at
-        ///     once: it must be thread-safe.
+        ///     shared by every entity of the database that names the type on an attribute. An entity
+        ///     configured in code with <c>Generated&lt;TGenerator&gt;()</c> gets its own instance. It
+        ///     serves operations from several threads at once: it must be thread-safe.
         /// </summary>
         public Type? KeyGenerator { get; set; }
     }

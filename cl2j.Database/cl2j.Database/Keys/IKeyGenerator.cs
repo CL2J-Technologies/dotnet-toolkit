@@ -8,9 +8,11 @@ namespace cl2j.Database.Keys
     ///     than implement this directly.
     ///
     ///     <para>
-    ///     A database holds one instance per generator type, which serves every entity of the
-    ///     database whose key names that type and every operation on them, from several threads at
-    ///     once: it must be thread-safe.
+    ///     A database holds one instance per generator type and route. An attribute-named type is
+    ///     shared by every entity of the database that names it on an attribute; a type given in code
+    ///     with <c>Generated&lt;TGenerator&gt;()</c> is shared by the entities configured that way.
+    ///     The two routes do not share an instance. The instance serves every operation on those
+    ///     entities, from several threads at once: it must be thread-safe.
     ///     </para>
     ///
     ///     <para>

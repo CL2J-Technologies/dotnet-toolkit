@@ -190,9 +190,14 @@ The rules:
   `Generated<TGenerator>()` takes the one registered in the service provider of the database, else makes
   one with its services (`ActivatorUtilities`), when the database is created. A generator it cannot
   make is a `DatabaseException` naming the type, the property and the generator.
-- **Once per database and generator type.** Every entity of a database whose key names the same
-  generator type shares one instance, and so does every operation on them, from several threads at
-  once: **it must be thread-safe**. A generator an attribute names is made on its first use on the
+- **One instance per database and generator type, per route.** A generator type an attribute names
+  (`[Column(KeyGenerator = typeof(G))]`) is made once per database, and every entity of that database
+  that names it on an attribute shares that instance. A type given in code with `Generated<TGenerator>()`
+  is resolved once per database, and every entity configured that way shares it; `Generated(instance)`
+  uses that instance. The two routes do not share: naming one type both ways on one database gives two
+  instances, so a generator whose values must be unique across entities (a counter, for example) should
+  be supplied through one route only. Every operation on the instance, from several threads at once,
+  goes through it: **it must be thread-safe**. A generator an attribute names is made on its first use on the
   database, exactly once even when several threads first use it at once. One code names with
   `Generated<TGenerator>()` is resolved when the database is created and kept by the database, which
   holds no reference to the service provider, so it is still used after the provider is disposed.
