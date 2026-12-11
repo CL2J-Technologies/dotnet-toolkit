@@ -38,6 +38,12 @@ namespace cl2j.Database.Databases
             return connection;
         }
 
+        /// <summary>
+        ///     The command builder this database carries, the one its connections use; <c>null</c>
+        ///     for a database built without one.
+        /// </summary>
+        internal ICommandBuilder? CommandBuilder => context?.CommandBuilder;
+
         public abstract Task<DbConnection> CreateConnection();
 
         public async Task<string> BuildSelectStatement<T>(string? sqlStatement = null)

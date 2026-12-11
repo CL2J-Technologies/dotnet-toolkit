@@ -36,7 +36,7 @@ namespace cl2j.Database.Descriptors
 
             foreach (var column in columns)
             {
-                if (column.ColumnAtribute.Key != KeyType.None)
+                if (column.IsKey)
                     list.Add(column);
             }
 
@@ -45,6 +45,8 @@ namespace cl2j.Database.Descriptors
                 var column = columns.FirstOrDefault(c => c.Name == "Id");
                 if (column is not null)
                 {
+                    //The 6.7 translation of the convention: the attribute is rewritten as a plain
+                    //key, which the kinds of key are still read from. The settings are unchanged.
                     var attr = new ColumnAttribute
                     {
                         Name = column.ColumnAtribute.Name,
@@ -57,6 +59,7 @@ namespace cl2j.Database.Descriptors
                         Key = KeyType.Key
                     };
                     column.ColumnAtribute = attr;
+                    column.IsKey = true;
                     list.Add(column);
                 }
             }

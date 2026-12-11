@@ -74,6 +74,11 @@ namespace cl2j.Database.MySql
             return attribute.Length <= 0 ? "json" : $"varchar({attribute.Length})";
         }
 
+        //FormatDecimal takes an attribute, its 6.7 signature: it is given the precision and scale
+        //the column carries, not the ones on the property.
+        private static ColumnAttribute DecimalSettings(ColumnDescriptor column)
+            => new() { Length = column.Length, Decimals = column.Decimals };
+
         /// <summary>
         ///     The SQL Server mapping, translated. The differences that matter to a caller:
         ///     <list type="bullet">
@@ -89,8 +94,6 @@ namespace cl2j.Database.MySql
         /// </summary>
         protected override string? MapClrType(Type type, ColumnDescriptor column)
         {
-            var columnAttr = column.ColumnAtribute;
-
             if (type.IsEnum)
                 return "int";
             if (type == Types.TypeBool)
@@ -111,13 +114,13 @@ namespace cl2j.Database.MySql
             if (type == Types.TypeFloat)
                 return "double";
             if (type == Types.TypeDecimal)
-                return FormatDecimal(columnAttr);
+                return FormatDecimal(DecimalSettings(column));
             if (type == Types.TypeGuid)
                 return "char(36)";
             if (type == Types.TypeString)
-                return columnAttr.Length > 0 ? $"varchar({columnAttr.Length})" : "longtext";
+                return column.Length > 0 ? $"varchar({column.Length})" : "longtext";
             if (type == Types.TypeByteArray)
-                return columnAttr.Length > 0 ? $"varbinary({columnAttr.Length})" : "longblob";
+                return column.Length > 0 ? $"varbinary({column.Length})" : "longblob";
             if (type == Types.TypeDateTimeOffset || type == Types.TypeDateTime)
                 return "datetime(6)";
             if (type == Types.TypeDateOnly)

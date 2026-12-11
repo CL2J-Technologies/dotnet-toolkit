@@ -1,5 +1,4 @@
 ﻿using System.Data;
-using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 
 namespace cl2j.Database.Helpers
@@ -60,7 +59,7 @@ namespace cl2j.Database.Helpers
                 return null;
 
             //No column means nothing tells us the value is an identifier rather than prose.
-            if (column is null || column.ColumnAtribute.Key == KeyType.None)
+            if (column is null || !column.IsKey)
                 return null;
 
             //The same binding runs on INSERT and UPDATE, not only on reads, so a key column that

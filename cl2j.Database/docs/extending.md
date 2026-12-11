@@ -483,7 +483,7 @@ public sealed class HouseRules(TypeMapper inner) : DelegatingTypeMapper(inner)
         if (column.Property.PropertyType != typeof(string))
             return base.GetColumnType(column);
 
-        var length = column.ColumnAtribute.Length;
+        var length = column.Length;
         return length > 0 ? $"nvarchar({length})" : "nvarchar(max)";
     }
 }
@@ -599,7 +599,7 @@ public sealed class HouseTypes : TypeMapper
     public override string? GetColumnType(ColumnDescriptor column)
     {
         var type = TypeOf(column);
-        var length = column.ColumnAtribute.Length;
+        var length = column.Length;
 
         if (type == typeof(int)) return "int";
         if (type == typeof(bool)) return "char(1)";
@@ -705,7 +705,9 @@ public class Invoice
 **Cost and limits.** One call per generated key. One generator per registration. It returns a string:
 `int`, `long` and `Guid` keys are filled by the server. For a key of your own type, the property needs
 a string-stored handler, and the generated string goes through `FromStored`. More:
-[Keys](keys.md#identifier-generators).
+[Keys](keys.md#identifier-generators). For a key of any other type, or a generator per column rather
+than per registration, declare an `IKeyGenerator<TKey>` on the column instead: see
+[Key generators](keys.md#key-generators).
 
 ## Another table
 

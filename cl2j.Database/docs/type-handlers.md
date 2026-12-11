@@ -153,6 +153,10 @@ A handled key follows its stored type ([Keys](keys.md)):
 returns a string, which goes through `FromStored`. `NewKey<T>()` returns that string too, not the
 domain type. `QueryKey`, `QueryKeys` and `DeleteKey` take the domain value or the stored one.
 
+A [key generator](keys.md#typed-ids) is not limited to strings: one that makes the stored type (a
+`Guid` for a `Guid`-stored id) or the domain type itself generates a typed id, and `NewKey<TKey>()`
+returns either.
+
 ## An enum stored as text
 
 ```cs

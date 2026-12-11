@@ -57,7 +57,7 @@ it emits (`StatementGenerationTests.Create_table_declares_columns_constraints_an
 
 ```sql
 CREATE TABLE [billing].[Invoice]
-([Id] varchar(50) NOT NULL, CONSTRAINT [PK_Invoice] PRIMARY KEY CLUSTERED([Id] ASC),
+([Id] varchar(50) NOT NULL, CONSTRAINT [PK_Invoice] PRIMARY KEY ([Id]),
  [CustomerId] varchar(50), CONSTRAINT [FK_Invoice_Customer] FOREIGN KEY ([CustomerId]) REFERENCES [Customer]([Id]),
  [Amount] decimal(18,2) NOT NULL, [Metadata] varchar(max))
 ```

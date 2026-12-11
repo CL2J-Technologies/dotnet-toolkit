@@ -37,7 +37,7 @@ public class Sample
 | Attribute | Properties |
 |---|---|
 | `[Table(name)]` | `Name`, `Schema` of the default table; a view or `MapTable` can name [another](extending.md#another-table). Without the attribute the table name is the class name. The schema is optional; see [Schema](schema.md). |
-| `[Column]` | `Name`, `TypeName`, `Length`, `Decimals`, `Key`, `Required`, `Json`, `Default`, `KeyPrefix` |
+| `[Column]` | `Name`, `TypeName`, `Length`, `Decimals`, `Key`, `KeySource`, `KeyGenerator`, `Required`, `Json`, `Default`, `KeyPrefix` |
 | `[ForeignKey(name, referenceTable, referenceField, referenceSchema)]` | A constraint emitted by `CreateTable`. `referenceSchema` is optional. See [Schema](schema.md#foreign-keys). |
 | `[Ignore]` | The property is not a column. |
 
@@ -53,7 +53,12 @@ public class Sample
 | `Required` | `NOT NULL` in the DDL, and a strict read: a `NULL` in a required column throws. |
 | `Json` | The property is serialized as JSON text. See [JSON columns](json-columns.md). |
 | `Default` | A raw SQL expression appended to the DDL as `DEFAULT <value>`. See [Edge cases](edge-cases.md#default-is-ddl-only). |
-| `KeyPrefix` | The prefix of a generated string key. |
+| `KeySource` | Who supplies the value of the key: `Server`, `Generator` or `Caller`. Setting it makes the column a key. See [Keys](keys.md#who-supplies-the-value). |
+| `KeyGenerator` | The type of the key generator that makes the values of the key, of any type. Setting it makes the column a key. The type is made with its public parameterless constructor, once per database and generator type, and is never taken from the service provider: a generator that needs services is named in code, with `Entity<T>().Key(...).Generated<TGenerator>()`. See [Key generators](keys.md#key-generators). |
+| `KeyPrefix` | The prefix of a generated string key (6.7 declarations). |
+
+The table, the keys and the column settings can also be given in code, per database, for a class that
+cannot carry these attributes or to override them: see [Model configuration](model-configuration.md).
 
 ## Rules for an entity
 

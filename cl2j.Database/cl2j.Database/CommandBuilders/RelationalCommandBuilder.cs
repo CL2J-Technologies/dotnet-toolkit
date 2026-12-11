@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
+using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
+using cl2j.Database.Keys;
 using cl2j.Database.TypeHandlers;
 
 namespace cl2j.Database.CommandBuilders
@@ -61,6 +64,26 @@ namespace cl2j.Database.CommandBuilders
         internal IReadOnlyDictionary<Type, TableName>? TableMappings { get; set; }
 
         internal TableName? MappedTable(Type type) => TableMappings?.GetValueOrDefault(type);
+
+        //What Entity<T> recorded for each type on this database, set when it is created; null when
+        //it has none.
+        internal IReadOnlyDictionary<Type, EntityConfiguration>? EntityConfigurations { get; set; }
+
+        internal EntityConfiguration? ConfigurationOf(Type type) => EntityConfigurations?.GetValueOrDefault(type);
+
+        //The generator of each type Entity<T>().Key(...).Generated<TGenerator>() named on this
+        //database, resolved from its service provider when it is created; null when it has none.
+        //The builder keeps the generators, not the provider: the static descriptor cache holds every
+        //builder, and a builder that held its container would keep every container alive.
+        internal IReadOnlyDictionary<Type, IKeyGenerator>? ConfiguredKeyGenerators { get; set; }
+
+        //The generator of each type [Column(KeyGenerator = ...)] named, one for this database, made
+        //on first use. Lazy: a concurrent first use makes exactly one, and two instances of one
+        //generator could hand out the same key twice.
+        private readonly ConcurrentDictionary<Type, Lazy<IKeyGenerator>> attributeKeyGenerators = new();
+
+        internal IKeyGenerator AttributeKeyGenerator(Type type, Func<IKeyGenerator> create)
+            => attributeKeyGenerators.GetOrAdd(type, _ => new Lazy<IKeyGenerator>(create)).Value;
 
         #region ICommandBuilder
 
@@ -240,10 +263,10 @@ namespace cl2j.Database.CommandBuilders
 
         /// <summary>
         ///     The insert, followed by <see cref="GetIdentityRetrieval"/> when the table has an
-        ///     identity key (<see cref="CommandBuilderHelpers.IsIdentity"/>: <c>KeyType.Key</c> on an
+        ///     identity key (<see cref="CommandBuilderHelpers.IsIdentity"/>: a key the server supplies on an
         ///     <c>int</c> or <c>long</c>), so that executing the statement as a scalar returns the
-        ///     number the server picked. A string key travels in the insert and a Guid key comes from
-        ///     a column default, so neither gets a suffix.
+        ///     number the server picked. Any other key travels in the insert and a Guid key the server
+        ///     supplies comes from a column default, so neither gets a suffix.
         ///
         ///     <para>
         ///     <c>Insert</c> ends in <c>ExecuteScalarAsync</c> and returns what it gets, and
@@ -472,14 +495,13 @@ namespace cl2j.Database.CommandBuilders
         /// </summary>
         public virtual string GetColumnDataType(ColumnDescriptor column)
         {
-            var columnAttr = column.ColumnAtribute;
-
             string propertyTypeDesc;
 
-            if (!string.IsNullOrEmpty(columnAttr.TypeName))
-                propertyTypeDesc = columnAttr.TypeName;
-            else if (columnAttr.Json)
-                propertyTypeDesc = GetJsonColumnType(columnAttr);
+            if (!string.IsNullOrEmpty(column.TypeName))
+                propertyTypeDesc = column.TypeName;
+            //The 6.7 signature takes an attribute: it is given the settings the column carries.
+            else if (column.Json)
+                propertyTypeDesc = GetJsonColumnType(column.ResolvedAttribute);
             else if (column.MappedType is { } mapped)
                 propertyTypeDesc = mapped.ForCreateTable() is { Length: > 0 } answered
                     ? answered
@@ -496,8 +518,8 @@ namespace cl2j.Database.CommandBuilders
                     ?? throw NoColumnType(column, column.TypeHandler is null ? "register a handler for the type with AddTypeHandler" : "return one from GetColumnType on its type handler");
             }
 
-            if (!string.IsNullOrEmpty(columnAttr.Default))
-                propertyTypeDesc += $" DEFAULT {columnAttr.Default}";
+            if (!string.IsNullOrEmpty(column.Default))
+                propertyTypeDesc += $" DEFAULT {column.Default}";
 
             return propertyTypeDesc;
         }
@@ -555,10 +577,12 @@ namespace cl2j.Database.CommandBuilders
         }
 
         /// <summary>
-        ///     What follows the data type of a key column in <c>CREATE TABLE</c>: an <c>int</c> or
-        ///     <c>long</c> gets <see cref="IdentityKeyDeclaration"/>, a string gets <c>" NOT NULL"</c>
-        ///     (its primary-key constraint is a separate line), a Guid gets
-        ///     <see cref="GuidKeyDeclaration"/>, and any other type is a <see cref="DatabaseException"/>.
+        ///     What follows the data type of a key column in <c>CREATE TABLE</c>, by its
+        ///     <see cref="ColumnDescriptor.KeySource"/>: an <c>int</c> or <c>long</c> key the server
+        ///     supplies gets <see cref="IdentityKeyDeclaration"/>, a Guid one
+        ///     <see cref="GuidKeyDeclaration"/>. Any other <c>int</c>, <c>long</c>, string or Guid
+        ///     key gets <c>" NOT NULL"</c> (its primary-key constraint is a separate line), and a key
+        ///     of any other type is a <see cref="DatabaseException"/>.
         ///
         ///     <para>
         ///     Appended after the data type <see cref="GetColumnDataType"/> already wrote, so it must
@@ -572,12 +596,14 @@ namespace cl2j.Database.CommandBuilders
             //although INSERT and IsSuppliedByTheServer already treat it as an identity.
             var type = column.StoredType;
 
-            if (type == Types.TypeInt || type == Types.TypeLong)
-                return IdentityKeyDeclaration;
-            else if (type == Types.TypeString)
+            //The server supplies only a single int, long or Guid key (TableDescriptorFactory).
+            if (column.KeySource == KeySource.Server)
+                return type == Types.TypeGuid ? GuidKeyDeclaration : IdentityKeyDeclaration;
+
+            //Any other key is sent by the caller or generated by the application: plain, with the
+            //primary-key constraint as a separate line.
+            if (type == Types.TypeInt || type == Types.TypeLong || type == Types.TypeString || type == Types.TypeGuid)
                 return " NOT NULL";
-            else if (type == Types.TypeGuid)
-                return GuidKeyDeclaration;
 
             throw new DatabaseException($"Unsupported key type '{type.Name}'");
         }
