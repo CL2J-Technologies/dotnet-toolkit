@@ -6,6 +6,8 @@ using Amazon.S3.Model;
 using cl2j.FileStorage.Extensions;
 using cl2j.FileStorage.Provider.S3;
 using cl2j.Tooling.Exceptions;
+// AWSSDK.S3 4.1.4 added Amazon.S3.Model.NotFoundException: the toolkit's own is meant here.
+using NotFoundException = cl2j.Tooling.Exceptions.NotFoundException;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 

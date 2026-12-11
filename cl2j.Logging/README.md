@@ -231,3 +231,17 @@ logger.LogDebugIfEnabled("loaded {Count} items in {Ms} ms", items.Count, elapsed
 # More
 
 The unit tests in `cl2j.Logging.Tests` show each behavior above.
+
+# Upgrading to 7.0
+
+7.0 depends on `Microsoft.Extensions.*` 11 (6.x depended on 10). An application that references a
+`Microsoft.Extensions.*` package of its own needs version 11 or later of it, or NuGet reports a
+downgrade (NU1605). The package still targets `net10.0`.
+
+One change in `Microsoft.Extensions.Configuration` 11 reaches this package: an empty string in a
+configuration added with `AddConfiguration` now overrides the value of an earlier provider; before
+11 the earlier value won. Hosts chain configurations that way.
+
+With this package: an empty `cl2j:Logging:LogLevel` now means no level filter of its own, and an
+empty number, such as `cl2j:Logging:MaxSize`, fails when the options are read
+(`InvalidOperationException`). Remove the key instead, or give it the value you want.
