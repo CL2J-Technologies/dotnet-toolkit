@@ -75,8 +75,8 @@ namespace cl2j.Database.Databases
             var configuration = OwnConfiguration(nameof(Use));
             if (!configuration.CommandBuilder.Support(connection))
                 throw new ArgumentException($"The command builder of this database, '{configuration.CommandBuilder.GetType().Name}', does not support a '{connection.GetType().Name}'.", nameof(connection));
-            if (transaction is not null && !ReferenceEquals(transaction.Connection, connection))
-                throw new ArgumentException("The transaction is not one of this connection, or it has already ended.", nameof(transaction));
+            if (transaction is not null)
+                RequireTransactionOf(connection, transaction);
 
             return DatabaseSession.Using(this, configuration, connection, transaction);
         }
@@ -123,8 +123,29 @@ namespace cl2j.Database.Databases
                 cancellationToken);
         }
 
+        //A provider whose transaction has been disposed may refuse to name its connection.
+        private static void RequireTransactionOf(DbConnection connection, DbTransaction transaction)
+        {
+            const string Message = "The transaction is not one of this connection, or it has already ended.";
+            DbConnection? owner;
+            try
+            {
+                owner = transaction.Connection;
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new ArgumentException(Message, nameof(transaction), ex);
+            }
+
+            if (!ReferenceEquals(owner, connection))
+                throw new ArgumentException(Message, nameof(transaction));
+        }
+
         private async Task<IDatabaseSession> StartSession(IsolationLevel? isolationLevel, string operation, CancellationToken cancellationToken)
         {
+            //Before any connection is made: a token already cancelled gets no live session.
+            cancellationToken.ThrowIfCancellationRequested();
+
             DbConnection? connection = null;
             try
             {

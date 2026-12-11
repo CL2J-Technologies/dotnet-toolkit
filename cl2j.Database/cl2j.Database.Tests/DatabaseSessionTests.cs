@@ -198,6 +198,21 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
+        public async Task Use_refuses_a_transaction_that_refuses_to_name_its_connection_with_an_ArgumentException()
+        {
+            //A provider whose disposed transaction throws when asked its connection.
+            var database = new SessionDatabase(new SessionCommandBuilder());
+            var connection = new SessionConnection();
+            var transaction = (SessionTransaction)await connection.BeginTransactionAsync(Token);
+            transaction.ThrowWhenAskedItsConnection = true;
+
+            var thrown = Assert.Throws<ArgumentException>(() => database.Use(connection, transaction));
+
+            Assert.Equal("transaction", thrown.ParamName);
+            Assert.IsType<ObjectDisposedException>(thrown.InnerException);
+        }
+
+        [Fact]
         public void Use_refuses_a_connection_the_command_builder_of_the_database_does_not_support()
         {
             var database = new SessionDatabase(new SessionCommandBuilder());
@@ -327,6 +342,60 @@ namespace cl2j.Database.Tests
             Assert.Equal(LogLevel.Warning, entry.Level);
             Assert.Same(failure, entry.Exception);
             Assert.True(transaction.Disposed);
+            Assert.True(connection.WasDisposed);
+        }
+
+        [Fact]
+        public async Task Dispose_attempts_no_rollback_and_logs_nothing_when_the_transaction_has_already_ended()
+        {
+            //The server rolled it back (a deadlock victim), or a library committed it: the provider
+            //has cleared its Connection, a rollback would throw and be logged as a failure.
+            var logger = new SessionLogger();
+            var database = new SessionDatabase(new SessionCommandBuilder(), logger: logger);
+            var session = await database.BeginTransaction(cancellationToken: Token);
+            var connection = database.Connections.Single();
+            var transaction = connection.Begun!;
+            await transaction.CommitAsync(Token);
+
+            await session.DisposeAsync();
+
+            Assert.Equal(0, transaction.Rollbacks);
+            Assert.True(transaction.Disposed);
+            Assert.True(connection.WasDisposed);
+            Assert.Empty(logger.Entries);
+        }
+
+        [Fact]
+        public async Task Dispose_attempts_no_rollback_when_the_transaction_keeps_its_connection_but_refuses_to_answer()
+        {
+            var logger = new SessionLogger();
+            var database = new SessionDatabase(new SessionCommandBuilder(), logger: logger);
+            var session = await database.BeginTransaction(cancellationToken: Token);
+            var transaction = database.Connections.Single().Begun!;
+            transaction.KeepsItsConnectionWhenEnded = true;
+            await transaction.CommitAsync(Token);
+
+            await session.DisposeAsync();
+
+            Assert.Equal(0, transaction.Rollbacks);
+            Assert.Empty(logger.Entries);
+        }
+
+        [Fact]
+        public async Task A_transaction_dispose_that_throws_during_dispose_is_logged_and_does_not_escape()
+        {
+            var logger = new SessionLogger();
+            var database = new SessionDatabase(new SessionCommandBuilder(), new DatabaseOptions { ExceptionLevel = LogLevel.Warning }, logger);
+            var session = await database.BeginTransaction(cancellationToken: Token);
+            var connection = database.Connections.Single();
+            var failure = new InvalidOperationException("The provider cannot dispose it.");
+            connection.Begun!.DisposeFailure = failure;
+
+            await session.DisposeAsync();
+
+            var entry = Assert.Single(logger.Entries);
+            Assert.Equal(LogLevel.Warning, entry.Level);
+            Assert.Same(failure, entry.Exception);
             Assert.True(connection.WasDisposed);
         }
 
@@ -461,14 +530,29 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public async Task A_cancelled_BeginTransaction_closes_the_connection_and_logs_nothing()
+        public async Task A_BeginTransaction_cancelled_once_the_connection_is_made_closes_it_and_logs_nothing()
+        {
+            var logger = new SessionLogger();
+            using var source = new CancellationTokenSource();
+            var database = new SessionDatabase(new SessionCommandBuilder(), logger: logger) { AfterCreate = source.Cancel };
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => database.BeginTransaction(cancellationToken: source.Token));
+
+            Assert.True(database.Connections.Single().WasDisposed);
+            Assert.Empty(logger.Entries);
+        }
+
+        [Fact]
+        public async Task An_already_cancelled_token_stops_OpenSession_and_BeginTransaction_before_a_connection_is_made()
         {
             var logger = new SessionLogger();
             var database = new SessionDatabase(new SessionCommandBuilder(), logger: logger);
+            var cancelled = new CancellationToken(true);
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => database.BeginTransaction(cancellationToken: new CancellationToken(true)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => database.OpenSession(cancelled));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => database.BeginTransaction(cancellationToken: cancelled));
 
-            Assert.True(database.Connections.Single().WasDisposed);
+            Assert.Empty(database.Connections);
             Assert.Empty(logger.Entries);
         }
 
@@ -858,6 +942,7 @@ namespace cl2j.Database.Tests
             public Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
             public Task Commit(CancellationToken cancellationToken = default) => throw new NotSupportedException();
             public Task Rollback(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public SqlStatement Sql(ref SqlInterpolatedStringHandler sql) => throw new NotSupportedException();
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
 
@@ -896,6 +981,9 @@ namespace cl2j.Database.Tests
 
             public Exception? BeginFailure { get; init; }
 
+            /// <summary>Runs once the connection is made, as a caller cancelling while it waits would.</summary>
+            public Action? AfterCreate { get; init; }
+
             public override Task<DbConnection> CreateConnection()
             {
                 if (CreateFailure is not null)
@@ -905,6 +993,7 @@ namespace cl2j.Database.Tests
                 if (ReturnClosed)
                     connection.Close();
                 Connections.Add(connection);
+                AfterCreate?.Invoke();
                 return Task.FromResult(Attach(connection));
             }
         }
@@ -1022,6 +1111,8 @@ namespace cl2j.Database.Tests
 
             public Exception? RollbackFailure { get; set; }
 
+            public Exception? DisposeFailure { get; set; }
+
             /// <summary>As a provider whose disposed transaction throws when asked anything.</summary>
             public bool ThrowWhenAskedItsConnection { get; set; }
 
@@ -1060,6 +1151,9 @@ namespace cl2j.Database.Tests
             protected override void Dispose(bool disposing)
             {
                 ++Disposals;
+                if (DisposeFailure is not null)
+                    throw DisposeFailure;
+
                 base.Dispose(disposing);
             }
 

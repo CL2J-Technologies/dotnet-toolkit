@@ -7,8 +7,10 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
 {
     /// <summary>
     ///     PostgreSQL's run of the shared <see cref="SessionTestsBase"/>. <c>NpgsqlTransaction.Connection</c>
-    ///     is <c>null</c> once the transaction is committed; once it is disposed, reading it throws
-    ///     <see cref="ObjectDisposedException"/>, which the session's check wraps.
+    ///     is kept after a commit or a rollback: the session's check sees the end from
+    ///     <c>IsolationLevel</c>, which throws <see cref="InvalidOperationException"/> on a completed
+    ///     transaction, and wraps that exception. Once the transaction is disposed, reading
+    ///     <c>Connection</c> throws <see cref="ObjectDisposedException"/>, which is wrapped too.
     /// </summary>
     [Collection(PostgreSqlGroup.Name)]
     public class SessionTests(PostgreSqlFixture fixture) : SessionTestsBase(fixture)

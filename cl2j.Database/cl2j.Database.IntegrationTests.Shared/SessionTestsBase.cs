@@ -313,6 +313,27 @@ namespace cl2j.Database.IntegrationTests
             Assert.Equal(ConnectionState.Open, connection.State);
         }
 
+        //Pins the end of a transaction another library rolls back, as the commit test above pins a
+        //commit: the next operation must fail, never run in autocommit.
+        [Fact]
+        public async Task A_transaction_rolled_back_behind_a_use_session_gives_a_DatabaseException_and_writes_nothing()
+        {
+            var first = NewRow("before");
+            var late = NewRow("late");
+            await using var connection = await fixture.OpenAsync();
+            await using var transaction = await connection.BeginTransactionAsync(Cancel);
+            await using var session = database.Use(connection, transaction);
+            await session.Table<SessionRow>().Insert(first, Cancel);
+            await transaction.RollbackAsync(Cancel);
+
+            var thrown = await Assert.ThrowsAsync<DatabaseException>(() => session.Table<SessionRow>().Insert(late, Cancel));
+
+            Assert.Contains("transaction", thrown.Message, StringComparison.Ordinal);
+            Assert.Equal(ConnectionState.Open, connection.State);
+            Assert.Equal(0, await CommittedCount(first.Id));
+            Assert.Equal(0, await CommittedCount(late.Id));
+        }
+
         [Fact]
         public async Task A_transaction_disposed_behind_a_use_session_gives_a_DatabaseException()
         {

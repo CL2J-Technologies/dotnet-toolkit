@@ -900,17 +900,6 @@ namespace cl2j.Database.Tests
             Assert.Contains("IDatabase.Sql", thrown.Message, StringComparison.Ordinal);
         }
 
-        [Fact]
-        public void The_default_Sql_of_IDatabaseSession_throws_NotSupportedException_naming_the_type()
-        {
-            IDatabaseSession session = new SqllessSession();
-
-            var thrown = Assert.Throws<NotSupportedException>(() => session.Sql($"SELECT 1"));
-
-            Assert.Contains(nameof(SqllessSession), thrown.Message, StringComparison.Ordinal);
-            Assert.Contains("IDatabaseSession.Sql", thrown.Message, StringComparison.Ordinal);
-        }
-
         #endregion
 
         #region Helpers and doubles
@@ -1031,22 +1020,6 @@ namespace cl2j.Database.Tests
             public Task<T?> QuerySingle<T>(object param) => throw new NotSupportedException();
             public Task<List<T>> QueryKeys<T>(IEnumerable<string> keys) => throw new NotSupportedException();
             public Task<bool> Exists<T>(object param) => throw new NotSupportedException();
-        }
-
-        /// <summary>An implementation of <see cref="IDatabaseSession"/> written before <c>Sql</c> existed.</summary>
-        private sealed class SqllessSession : IDatabaseSession
-        {
-            public DbConnection Connection => throw new NotSupportedException();
-            public DbTransaction? Transaction => throw new NotSupportedException();
-            public DatabaseTable<T> Table<T>() => throw new NotSupportedException();
-            public DatabaseTable<T> Table<T>(string name, string? schema = null) => throw new NotSupportedException();
-            public Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-            public Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-            public IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-            public Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-            public Task Commit(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-            public Task Rollback(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
 
         #endregion

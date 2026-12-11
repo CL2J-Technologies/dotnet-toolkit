@@ -16,7 +16,7 @@ namespace cl2j.Database.Databases
     {
         private const string FinishedMessage = "The transaction of this session is finished: it was committed or rolled back. Begin another session for further work.";
 
-        private const string EndedMessage = "The transaction of this session has ended outside the session (committed, rolled back or disposed by another holder): an operation would run outside it.";
+        private const string EndedMessage = "The transaction of this session has ended outside the session (committed, rolled back or disposed by another holder, or rolled back by the server): an operation would run outside it.";
 
         private readonly DbTransaction? transaction;
 
@@ -174,9 +174,12 @@ namespace cl2j.Database.Databases
             {
                 if (transaction is not null)
                 {
-                    if (!finished)
-                        await RollbackQuietly(transaction);
-                    await transaction.DisposeAsync();
+                    //Nothing to roll back once the transaction has ended behind the session's back
+                    //(a deadlock victim, an error that aborts it, a library that committed it): the
+                    //rollback would only throw, and be logged as a failure.
+                    if (!finished && !HasEnded(transaction, out _))
+                        await Quietly("Database.Session.Rollback", () => transaction.RollbackAsync());
+                    await Quietly("Database.Session.DisposeTransaction", () => transaction.DisposeAsync().AsTask());
                 }
             }
             finally
@@ -210,20 +213,38 @@ namespace cl2j.Database.Databases
         internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, typeof(IDatabaseSession));
 
         //How a provider shows that a transaction has ended: SQL Server and MySQL clear its Connection.
-        //PostgreSQL keeps it after a commit or a rollback, and refuses then to give the isolation
-        //level; once the transaction is disposed, it refuses to give the Connection. That refusal,
-        //an InvalidOperationException (ObjectDisposedException is one), is wrapped.
+        //Npgsql keeps the Connection after a commit or a rollback, and its IsolationLevel throws
+        //InvalidOperationException on a completed transaction; once the transaction is disposed, its
+        //Connection throws ObjectDisposedException (an InvalidOperationException). That refusal is
+        //wrapped. Without it a transaction another holder ended would go unseen here, and the
+        //command would be left to the driver.
+        //
+        //This is Npgsql behaviour the check depends on, and tests pin it on every provider:
+        //A_transaction_committed_behind_a_use_session_gives_a_DatabaseException,
+        //A_transaction_rolled_back_behind_a_use_session_gives_a_DatabaseException_and_writes_nothing
+        //and A_transaction_disposed_behind_a_use_session_gives_a_DatabaseException (shared suite). A
+        //driver upgrade that changes it fails one of them instead of silently running in autocommit.
         private static void CheckNotEnded(DbTransaction transaction)
         {
+            if (HasEnded(transaction, out var cause))
+                throw cause is null ? new DatabaseException(EndedMessage) : new DatabaseException(EndedMessage, cause);
+        }
+
+        //cause: the provider's own exception, when it is what shows the end.
+        private static bool HasEnded(DbTransaction transaction, out InvalidOperationException? cause)
+        {
+            cause = null;
             try
             {
                 if (transaction.Connection is null)
-                    throw new DatabaseException(EndedMessage);
+                    return true;
                 _ = transaction.IsolationLevel;
+                return false;
             }
             catch (InvalidOperationException ex)
             {
-                throw new DatabaseException(EndedMessage, ex);
+                cause = ex;
+                return true;
             }
         }
 
@@ -250,15 +271,16 @@ namespace cl2j.Database.Databases
             }
         }
 
-        private async Task RollbackQuietly(DbTransaction begun)
+        //Disposing a session must not throw: a failure is logged, and the connection still closed.
+        private async Task Quietly(string operation, Func<Task> action)
         {
             try
             {
-                await begun.RollbackAsync();
+                await action();
             }
             catch (Exception ex)
             {
-                Database.LogFailure(ex, "Database.Session.Rollback", "\n\twhile disposing the session");
+                Database.LogFailure(ex, operation, "\n\twhile disposing the session");
             }
         }
 

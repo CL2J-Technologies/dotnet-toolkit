@@ -99,18 +99,11 @@ namespace cl2j.Database.Databases
         ///     being already a parameter. For <c>LIKE</c>, put the <c>%</c> in the value:
         ///     <c>LIKE {"%" + term + "%"}</c>.
         /// </summary>
-        /// <remarks>
-        ///     The default implementation throws <see cref="NotSupportedException"/>, so that a class
-        ///     implementing this interface before <c>Sql</c> existed keeps compiling. The sessions of
-        ///     <see cref="BaseDatabase"/> implement it.
-        /// </remarks>
         /// <exception cref="ArgumentException">
         ///     A hole has a format specifier or an alignment, holds a collection, is quoted, or is
         ///     followed right away by another hole or by text that would continue its parameter name.
         /// </exception>
         /// <exception cref="ObjectDisposedException">The session is disposed.</exception>
-        /// <exception cref="NotSupportedException">The implementation does not offer it.</exception>
-        SqlStatement Sql(ref SqlInterpolatedStringHandler sql)
-            => throw new NotSupportedException($"'{GetType().Name}' does not implement {nameof(IDatabaseSession)}.{nameof(Sql)}: use a session of {nameof(BaseDatabase)}, or implement it.");
+        SqlStatement Sql(ref SqlInterpolatedStringHandler sql);
     }
 }
