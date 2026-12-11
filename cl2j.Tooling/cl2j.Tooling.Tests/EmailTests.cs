@@ -382,6 +382,26 @@ namespace cl2j.Tooling.Tests
             Assert.True(settings.EnableSsl);
         }
 
+        // Microsoft.Extensions.Configuration 11: an empty string in a configuration added with
+        // AddConfiguration overrides an earlier provider (before 11 the earlier value won).
+        [Fact]
+        public void An_empty_server_in_a_chained_configuration_overrides_an_earlier_one()
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["SmtpSettings:Server"] = "smtp.example.invalid" })
+                .AddConfiguration(new ConfigurationBuilder()
+                    .AddInMemoryCollection(new Dictionary<string, string?> { ["SmtpSettings:Server"] = "" })
+                    .Build())
+                .Build();
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddEmail(configuration);
+
+            using var provider = services.BuildServiceProvider();
+
+            Assert.Equal("", provider.GetRequiredService<IOptions<SmtpSettings>>().Value.Server);
+        }
+
         [Fact]
         public void A_registration_that_is_already_there_is_left_alone()
         {

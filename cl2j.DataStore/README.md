@@ -289,3 +289,10 @@ If you have a technical question or issue, please either:
   - `Database` implementation using reflection to create, modify and delete objects
 - `CQRS` Use CQRS pattern to decouple the read and write. This will allow
 - Helper to convert to Dictionary DataStore
+
+## Upgrading to 7.0
+
+7.0 depends on `Microsoft.Extensions.*` 11 (6.x depended on 10). An application that references a
+`Microsoft.Extensions.*` package of its own needs version 11 or later of it, or NuGet reports a
+downgrade (NU1605). The package still targets `net10.0`. The storages it reads from follow the
+configuration change described in the `cl2j.FileStorage` README.

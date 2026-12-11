@@ -165,6 +165,51 @@ namespace cl2j.Logging.Tests
             Assert.Contains("ERR [end-to-end] written through DI", File.ReadAllText(file));
         }
 
+        // Microsoft.Extensions.Configuration 11: an empty string in a configuration added with
+        // AddConfiguration is a value, and it overrides an earlier provider. Before 11 the earlier
+        // value won. Hosts chain configurations (host configuration into app configuration), so
+        // an empty cl2j:Logging:LogLevel there now means "no level", not "the level set earlier".
+        [Fact]
+        public void An_empty_LogLevel_in_a_chained_configuration_overrides_an_earlier_one()
+        {
+            var configuration = Chained(
+                new()
+                {
+                    ["ApplicationName"] = "shop",
+                    ["cl2j:Logging:LogLevel"] = "Warning",
+                    ["cl2j:Logging:TimeZoneName"] = "UTC",
+                    ["cl2j:Logging:FlushInterval"] = "01:00:00",
+                    ["cl2j:Logging:MemoryLogs"] = "true",
+                },
+                new() { ["cl2j:Logging:LogLevel"] = "" });
+            using var provider = Build(configuration);
+            var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("chained");
+
+            logger.LogInformation("i");
+
+            var memory = provider.GetServices<ILoggerProvider>().OfType<LoggerProvider>().Single().MemoryLogger;
+            Assert.Equal(["i"], memory.GetLogs().Select(l => l.Text));
+        }
+
+        // Same change, on a number: the empty string is bound instead of the earlier value, and an
+        // empty string is not a number.
+        [Fact]
+        public void An_empty_MaxSize_in_a_chained_configuration_is_refused_when_the_options_are_read()
+        {
+            var configuration = Chained(
+                new() { ["ApplicationName"] = "shop", ["cl2j:Logging:MaxSize"] = "1234" },
+                new() { ["cl2j:Logging:MaxSize"] = "" });
+            using var provider = Build(configuration);
+
+            Assert.Throws<InvalidOperationException>(() => OptionsOf(provider));
+        }
+
+        private static IConfigurationRoot Chained(Dictionary<string, string?> earlier, Dictionary<string, string?> chained) =>
+            new ConfigurationBuilder()
+                .AddInMemoryCollection(earlier)
+                .AddConfiguration(new ConfigurationBuilder().AddInMemoryCollection(chained).Build())
+                .Build();
+
         [Fact]
         public void The_IConfiguration_overload_behaves_like_the_IConfigurationRoot_one()
         {

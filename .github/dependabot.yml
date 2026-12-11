@@ -25,9 +25,7 @@ updates:
         patterns:
           - "*"
     ignore:
-      # Majors held back on purpose until #76 ships them (#103, #104, #136, #137).
-      - dependency-name: "Microsoft.Extensions.*"
-        update-types: ["version-update:semver-major"]
+      # Majors held back on purpose until #76 ships them (#104, #136, #137).
       - dependency-name: "Microsoft.Data.SqlClient"
         update-types: ["version-update:semver-major"]
       - dependency-name: "MySqlConnector"
