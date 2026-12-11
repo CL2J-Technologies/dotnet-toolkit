@@ -108,9 +108,10 @@ namespace cl2j.Database.Descriptors
         /// <summary>
         ///     The settings this column carries, as the <see cref="ColumnAttribute"/> that 6.7 hooks
         ///     such as <c>GetJsonColumnType</c> take: built from the resolved settings, not read from
-        ///     the attribute on the property. The name, the kind of key and the key prefix come from
-        ///     <see cref="ColumnAtribute"/>, which still holds them. Built on first use, once the
-        ///     descriptor is complete.
+        ///     the attribute on the property. The name, the kind of key, the key prefix, the key source
+        ///     and the key generator come from <see cref="ColumnAtribute"/>, which still holds them as
+        ///     declared, on the attribute or in code. Built on first use, once the descriptor is
+        ///     complete.
         /// </summary>
         internal ColumnAttribute ResolvedAttribute => resolvedAttribute ??= new ColumnAttribute
         {
@@ -122,7 +123,9 @@ namespace cl2j.Database.Descriptors
             Required = Required,
             Json = Json,
             Default = Default ?? string.Empty,
-            KeyPrefix = ColumnAtribute.KeyPrefix
+            KeyPrefix = ColumnAtribute.KeyPrefix,
+            KeySource = ColumnAtribute.KeySource,
+            KeyGenerator = ColumnAtribute.KeyGenerator
         };
 
         /// <summary>
