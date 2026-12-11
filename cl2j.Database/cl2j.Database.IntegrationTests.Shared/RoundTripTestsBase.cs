@@ -35,6 +35,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.Insert<TIn>(DbConnection, TIn)")]
         public async Task An_inserted_row_comes_back_by_its_key()
         {
             await using var connection = await fixture.OpenAsync();
@@ -51,6 +52,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.QueryKey<T>(DbConnection, Object)")]
         public async Task QueryKey_returns_the_row_asked_for_and_not_the_first_one()
         {
             //The regression test for the defect where GetQueryByKeyStatement emitted no WHERE
@@ -73,6 +75,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.Update<TIn>(DbConnection, TIn)")]
         public async Task An_updated_row_keeps_its_key_and_changes_its_columns()
         {
             await using var connection = await fixture.OpenAsync();
@@ -87,6 +90,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.UpdateColumn<TIn, TValue>(DbConnection, TIn, String, TValue)")]
         public async Task Update_column_changes_only_the_named_column()
         {
             await using var connection = await fixture.OpenAsync();
@@ -113,6 +117,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.DeleteKey<TIn>(DbConnection, Object)")]
         public async Task Delete_key_removes_only_that_row()
         {
             await using var connection = await fixture.OpenAsync();
@@ -128,6 +133,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.Query<T>(DbConnection, String, Object)")]
         public async Task Query_with_raw_sql_and_parameters_returns_matching_rows()
         {
             //The path TourDuChapeau uses: hand-written SQL with an anonymous parameter object.

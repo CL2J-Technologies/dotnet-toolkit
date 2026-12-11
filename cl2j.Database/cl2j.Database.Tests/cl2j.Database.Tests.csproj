@@ -31,6 +31,9 @@
     <!-- All three providers, to check the list of built-in types against each of them. -->
     <ProjectReference Include="..\cl2j.Database.MySql\cl2j.Database.MySql.csproj" />
     <ProjectReference Include="..\cl2j.Database.PostgreSql\cl2j.Database.PostgreSql.csproj" />
+    <!-- The shared integration suite, read by IntegrationMapTests for its [Exercises] attributes. Under
+         an alias, because it compiles some of the same source files as this project. -->
+    <ProjectReference Include="..\cl2j.Database.IntegrationTests.Shared\cl2j.Database.IntegrationTests.Shared.csproj" Aliases="SharedSuite" />
   </ItemGroup>
 
   <ItemGroup>

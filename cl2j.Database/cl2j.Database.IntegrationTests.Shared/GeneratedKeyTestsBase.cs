@@ -25,6 +25,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.Insert<TIn, TOut>(DbConnection, TIn)")]
         public async Task Insert_hands_back_the_identity_the_server_picked()
         {
             await using var connection = await fixture.OpenAsync();

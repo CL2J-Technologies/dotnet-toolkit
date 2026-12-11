@@ -23,6 +23,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.Insert<TIn>(DbConnection, TIn, CancellationToken, DbTransaction)")]
         public async Task A_committed_insert_is_visible_afterwards()
         {
             await using var connection = await fixture.OpenAsync();

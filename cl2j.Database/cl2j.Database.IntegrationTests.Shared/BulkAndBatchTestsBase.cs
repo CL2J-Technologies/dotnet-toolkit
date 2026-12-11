@@ -98,6 +98,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        [Exercises("ConnectionExtensions.QueryKeys<T>(DbConnection, IEnumerable`1)")]
         public async Task Query_keys_returns_only_the_keys_asked_for()
         {
             await using var connection = await fixture.OpenAsync();
