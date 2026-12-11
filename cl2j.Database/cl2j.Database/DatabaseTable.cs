@@ -60,7 +60,7 @@ namespace cl2j.Database
 
         /// <inheritdoc cref="ConnectionExtensions.TableExists{T}(DbConnection)"/>
         public Task<bool> TableExists(CancellationToken cancellationToken = default)
-            => Run(nameof(TableExists), c => ConnectionExtensions.TableExists(c, view, typeof(T), transaction, cancellationToken), cancellationToken);
+            => Run(nameof(TableExists), c => ConnectionExtensions.TableExists(c, view, typeof(T), cancellationToken), cancellationToken);
 
         /// <inheritdoc cref="ConnectionExtensions.CreateTable{T}(DbConnection)"/>
         /// <remarks>
@@ -68,27 +68,27 @@ namespace cl2j.Database
         ///     a name made from its own and the table's: a server takes a constraint name once.
         /// </remarks>
         public Task CreateTable(CancellationToken cancellationToken = default)
-            => Run(nameof(CreateTable), c => Done(ConnectionExtensions.CreateTable(c, view, typeof(T), transaction, cancellationToken)), cancellationToken);
+            => Run(nameof(CreateTable), c => Done(ConnectionExtensions.CreateTable(c, view, typeof(T), cancellationToken)), cancellationToken);
 
         /// <summary>Creates the table when it is not there.</summary>
         public Task CreateTableIfRequired(CancellationToken cancellationToken = default)
             => Run(nameof(CreateTableIfRequired), async c =>
             {
-                if (!await ConnectionExtensions.TableExists(c, view, typeof(T), transaction, cancellationToken))
-                    await ConnectionExtensions.CreateTable(c, view, typeof(T), transaction, cancellationToken);
+                if (!await ConnectionExtensions.TableExists(c, view, typeof(T), cancellationToken))
+                    await ConnectionExtensions.CreateTable(c, view, typeof(T), cancellationToken);
                 return true;
             }, cancellationToken);
 
         /// <summary>Drops the table. Fails when it is not there.</summary>
         public Task DropTable(CancellationToken cancellationToken = default)
-            => Run(nameof(DropTable), c => Done(ConnectionExtensions.DropTable(c, view, typeof(T), transaction, cancellationToken)), cancellationToken);
+            => Run(nameof(DropTable), c => Done(ConnectionExtensions.DropTable(c, view, typeof(T), cancellationToken)), cancellationToken);
 
         /// <summary>Drops the table when it is there.</summary>
         public Task DropTableIfExists(CancellationToken cancellationToken = default)
             => Run(nameof(DropTableIfExists), async c =>
             {
-                if (await ConnectionExtensions.TableExists(c, view, typeof(T), transaction, cancellationToken))
-                    await ConnectionExtensions.DropTable(c, view, typeof(T), transaction, cancellationToken);
+                if (await ConnectionExtensions.TableExists(c, view, typeof(T), cancellationToken))
+                    await ConnectionExtensions.DropTable(c, view, typeof(T), cancellationToken);
                 return true;
             }, cancellationToken);
 
@@ -98,7 +98,7 @@ namespace cl2j.Database
 
         /// <inheritdoc cref="ConnectionExtensions.NewKey{T}(DbConnection)"/>
         public Task<string> NewKey(CancellationToken cancellationToken = default)
-            => Run(nameof(NewKey), c => c.NewKey<T>(), cancellationToken);
+            => Run(nameof(NewKey), c => ConnectionExtensions.NewKey<T>(c, cancellationToken), cancellationToken);
 
         /// <summary>
         ///     A fresh value for the key of <typeparamref name="T"/> that has a key generator, from
@@ -115,21 +115,21 @@ namespace cl2j.Database
         public Task<TKey> NewKey<TKey>(CancellationToken cancellationToken = default)
             => (database as BaseDatabase)?.CommandBuilder is { } commandBuilder
                 ? InMemory(nameof(NewKey), () => ConnectionExtensions.NewKey<T, TKey>(commandBuilder), cancellationToken)
-                : Run(nameof(NewKey), c => Task.FromResult(ConnectionExtensions.NewKey<T, TKey>(c)), cancellationToken);
+                : Run(nameof(NewKey), c => Task.FromResult(ConnectionExtensions.NewKey<T, TKey>(c.CommandBuilder)), cancellationToken);
 
         /// <summary>
         ///     Inserts the item, setting each key a key generator supplies and writing the identity the
         ///     server picked back onto it. Returns that identity as the server gave it.
         /// </summary>
         public Task<object?> Insert(T item, CancellationToken cancellationToken = default)
-            => Run(nameof(Insert), c => ConnectionExtensions.Insert(c, view, item, transaction, cancellationToken), cancellationToken);
+            => Run(nameof(Insert), c => ConnectionExtensions.Insert(c, view, item, cancellationToken), cancellationToken);
 
         /// <summary><see cref="Insert(T, CancellationToken)"/>, with what the server returned as a <typeparamref name="TOut"/>.</summary>
         public Task<TOut?> Insert<TOut>(T item, CancellationToken cancellationToken = default)
             => Run(nameof(Insert), async c =>
             {
-                var result = await ConnectionExtensions.Insert(c, view, item, transaction, cancellationToken);
-                return ConnectionExtensions.Returned<T, TOut>(CommandBuilderFactory.GetCommandBuilder(c), result);
+                var result = await ConnectionExtensions.Insert(c, view, item, cancellationToken);
+                return ConnectionExtensions.Returned<T, TOut>(c.CommandBuilder, result);
             }, cancellationToken);
 
         /// <summary>
@@ -137,23 +137,23 @@ namespace cl2j.Database
         ///     No identity is read back.
         /// </summary>
         public Task BulkInsert(IEnumerable<T> items, CancellationToken cancellationToken = default)
-            => Run(nameof(BulkInsert), c => Done(ConnectionExtensions.BulkInsert(c, view, items, transaction, cancellationToken)), cancellationToken);
+            => Run(nameof(BulkInsert), c => Done(ConnectionExtensions.BulkInsert(c, view, items, cancellationToken)), cancellationToken);
 
         /// <summary>Updates every non-key column of the row with the keys of the item. Returns the number of rows changed.</summary>
         public Task<object?> Update(T item, CancellationToken cancellationToken = default)
-            => Run(nameof(Update), c => ConnectionExtensions.Update(c, view, item, transaction, cancellationToken), cancellationToken);
+            => Run(nameof(Update), c => ConnectionExtensions.Update(c, view, item, cancellationToken), cancellationToken);
 
         /// <summary>Updates one non-key column of the row with the keys of the item.</summary>
         public Task UpdateColumn<TValue>(T item, string columnName, TValue? value, CancellationToken cancellationToken = default)
-            => Run(nameof(UpdateColumn), c => Done(ConnectionExtensions.UpdateColumn(c, view, item, columnName, value, transaction, cancellationToken)), cancellationToken);
+            => Run(nameof(UpdateColumn), c => Done(ConnectionExtensions.UpdateColumn(c, view, item, columnName, value, cancellationToken)), cancellationToken);
 
         /// <summary>Deletes the row with the keys of the item. Returns the number of rows deleted.</summary>
         public Task<object?> Delete(T item, CancellationToken cancellationToken = default)
-            => Run(nameof(Delete), c => ConnectionExtensions.Delete(c, view, item, transaction, cancellationToken), cancellationToken);
+            => Run(nameof(Delete), c => ConnectionExtensions.Delete(c, view, item, cancellationToken), cancellationToken);
 
         /// <summary>Deletes the row with this key, for a type with exactly one. Returns the number of rows deleted.</summary>
         public Task<object?> DeleteKey(object key, CancellationToken cancellationToken = default)
-            => Run(nameof(DeleteKey), c => ConnectionExtensions.DeleteKey<T>(c, view, key, transaction, cancellationToken), cancellationToken);
+            => Run(nameof(DeleteKey), c => ConnectionExtensions.DeleteKey<T>(c, view, key, cancellationToken), cancellationToken);
 
         #endregion
 
@@ -169,14 +169,14 @@ namespace cl2j.Database
             if (connection is not null)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult(Text(connection));
+                return Task.FromResult(Text(Context(connection)));
             }
 
             return Run(nameof(BuildSelectStatement), c => Task.FromResult(Text(c)), cancellationToken);
 
-            string Text(DbConnection c)
+            string Text(OperationContext c)
             {
-                var text = view.For(CommandBuilderFactory.GetCommandBuilder(c)).Select.Text;
+                var text = view.For(c.CommandBuilder).Select.Text;
                 return sqlStatement is null ? text : text + " " + sqlStatement;
             }
         }
@@ -217,16 +217,16 @@ namespace cl2j.Database
             ArgumentNullException.ThrowIfNull(filter);
             RefuseToken(filter);
 
-            return Run(nameof(QuerySingle), c => ConnectionExtensions.QuerySingle<T>(c, view, filter, transaction, cancellationToken), cancellationToken);
+            return Run(nameof(QuerySingle), c => ConnectionExtensions.QuerySingle<T>(c, view, filter, cancellationToken), cancellationToken);
         }
 
         /// <summary>The row with this key, for a type with exactly one, or the default of <typeparamref name="T"/>.</summary>
         public Task<T?> QueryKey(object key, CancellationToken cancellationToken = default)
-            => Run(nameof(QueryKey), c => ConnectionExtensions.QueryKey<T>(c, view, key, transaction, cancellationToken), cancellationToken);
+            => Run(nameof(QueryKey), c => ConnectionExtensions.QueryKey<T>(c, view, key, cancellationToken), cancellationToken);
 
         /// <summary>The rows with these keys, for a type with exactly one, in as many statements as it takes.</summary>
         public Task<List<T>> QueryKeys(IEnumerable<object> keys, CancellationToken cancellationToken = default)
-            => Run(nameof(QueryKeys), c => ConnectionExtensions.QueryKeys<T>(c, view, keys, transaction, cancellationToken), cancellationToken);
+            => Run(nameof(QueryKeys), c => ConnectionExtensions.QueryKeys<T>(c, view, keys, cancellationToken), cancellationToken);
 
         /// <summary>True when a row has columns equal to the properties of <paramref name="filter"/>.</summary>
         /// <exception cref="ArgumentException"><paramref name="filter"/> is a <see cref="CancellationToken"/>.</exception>
@@ -235,7 +235,7 @@ namespace cl2j.Database
             ArgumentNullException.ThrowIfNull(filter);
             RefuseToken(filter);
 
-            return Run(nameof(Exists), async c => await ConnectionExtensions.QuerySingle<T>(c, view, filter, transaction, cancellationToken) is not null, cancellationToken);
+            return Run(nameof(Exists), async c => await ConnectionExtensions.QuerySingle<T>(c, view, filter, cancellationToken) is not null, cancellationToken);
         }
 
         #endregion
@@ -243,19 +243,22 @@ namespace cl2j.Database
         #region Private
 
         private Task<List<T>> List(object? filter, CancellationToken cancellationToken)
-            => Run(nameof(Query), c => ConnectionExtensions.ReadRows<T>(c, Select(c, filter), filter, true, transaction, cancellationToken), cancellationToken);
+            => Run(nameof(Query), c => ConnectionExtensions.ReadRows<T>(c, Select(c, filter), filter, true, cancellationToken), cancellationToken);
 
         private IAsyncEnumerable<T> Stream(object? filter, CancellationToken cancellationToken)
         {
             if (connection is not null)
-                return ConnectionExtensions.StreamRows<T>(connection, Select(connection, filter), filter, true, transaction, cancellationToken);
+                return Rows(Context(connection));
 
-            return DatabaseStream.Over(database!.CreateConnection, c => ConnectionExtensions.StreamRows<T>(c, Select(c, filter), filter, true, null, cancellationToken), ex => Log(ex, nameof(QueryStream)), cancellationToken);
+            return DatabaseStream.Over(database!.CreateConnection, c => Rows(Context(c)), ex => Log(ex, nameof(QueryStream)), cancellationToken);
+
+            IAsyncEnumerable<T> Rows(OperationContext c)
+                => ConnectionExtensions.StreamRows<T>(c, Select(c, filter), filter, true, cancellationToken);
         }
 
-        private string Select(DbConnection c, object? filter)
+        private string Select(OperationContext c, object? filter)
         {
-            var statements = view.For(CommandBuilderFactory.GetCommandBuilder(c));
+            var statements = view.For(c.CommandBuilder);
             return (filter is null ? statements.Select : statements.SelectBy(filter.GetType())).Text;
         }
 
@@ -272,12 +275,12 @@ namespace cl2j.Database
             return true;
         }
 
-        private async Task<TResult> Run<TResult>(string operation, Func<DbConnection, Task<TResult>> run, CancellationToken cancellationToken)
+        private async Task<TResult> Run<TResult>(string operation, Func<OperationContext, Task<TResult>> run, CancellationToken cancellationToken)
         {
             if (connection is not null)
             {
                 await ConnectionExtensions.EnsureConnectionOpen(connection, cancellationToken);
-                return await run(connection);
+                return await run(Context(connection));
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -285,7 +288,7 @@ namespace cl2j.Database
             {
                 using var opened = await database!.CreateConnection();
                 await ConnectionExtensions.EnsureConnectionOpen(opened, cancellationToken);
-                return await run(opened);
+                return await run(Context(opened));
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
@@ -293,6 +296,12 @@ namespace cl2j.Database
                 throw;
             }
         }
+
+        //What an operation runs with. A view of a database that carries a command builder, as a
+        //registered one does, hands over its own, with its options and logger: nothing is looked up
+        //from the connection. Any other view reads them from the connection, in its transaction.
+        private OperationContext Context(DbConnection c)
+            => (database as BaseDatabase)?.ContextOf(c) ?? OperationContext.Of(c, transaction);
 
         //Work a view of a database does without a connection: cancelled and logged as Run is.
         private Task<TResult> InMemory<TResult>(string operation, Func<TResult> run, CancellationToken cancellationToken)
