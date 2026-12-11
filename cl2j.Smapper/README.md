@@ -89,3 +89,9 @@ Behaviour confirmed by the test suite:
 - **`Map` on a `null` source throws** (`NullReferenceException`): it reads `source.GetType()`.
 - `Clone` goes through `System.Text.Json`, so it copies public properties only and needs a type that `System.Text.Json` can round-trip.
 - `cl2j.Smapper.ObjectExtensions` is public and exposes the two reflection helpers the mapper uses, `GetReadableProperties(Type)` and `GetReadableWritableProperties(Type)`.
+
+## Upgrading to 7.0
+
+The misspelled alias of `ObjectExtensions.GetReadableWritableProperties`, deprecated (`[Obsolete]`)
+since 6.x, is removed. Rename the calls the compiler reports to `GetReadableWritableProperties`; the
+behaviour is the same.
