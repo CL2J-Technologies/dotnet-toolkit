@@ -20,7 +20,8 @@ namespace cl2j.Database.IntegrationTests
 
         private static readonly Type[] Tables =
         [
-            typeof(KmGuidRow), typeof(KmLongRow), typeof(KmTypedRow), typeof(KmCompositeRow), typeof(KmServerLongRow), typeof(KmCallerIntRow)
+            typeof(KmGuidRow), typeof(KmLongRow), typeof(KmTypedRow), typeof(KmCompositeRow), typeof(KmServerLongRow), typeof(KmCallerIntRow),
+            typeof(KmCallerSourceIntRow)
         ];
 
         private ServiceProvider provider = null!;
@@ -145,6 +146,19 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        public async Task An_int_key_declared_supplied_by_the_caller_is_inserted_as_set()
+        {
+            await using var connection = await database.CreateConnection();
+
+            //The 7.0 declaration of what SelfGeneratedKey says above: a plain column, zero included.
+            await connection.Insert(new KmCallerSourceIntRow { Id = 7, Label = "seven" }, Cancel);
+            await connection.Insert(new KmCallerSourceIntRow { Id = 0, Label = "zero" }, Cancel);
+
+            Assert.Equal("seven", (await connection.QueryKey<KmCallerSourceIntRow>(7, Cancel))!.Label);
+            Assert.Equal("zero", (await connection.QueryKey<KmCallerSourceIntRow>(0, Cancel))!.Label);
+        }
+
+        [Fact]
         [Exercises("DatabaseTable`1.NewKey<TKey>(CancellationToken)")]
         public async Task NewKey_of_TKey_returns_a_value_from_the_key_generator()
         {
@@ -248,6 +262,16 @@ namespace cl2j.Database.IntegrationTests
     {
         //A 6.7 declaration: until 7.0 the table got an identity column, which refused the value set.
         [Column(Key = KeyType.SelfGeneratedKey)]
+        public int Id { get; set; }
+
+        [Column(Length = 50)]
+        public string Label { get; set; } = string.Empty;
+    }
+
+    [Table("KmCallerSourceInt")]
+    public sealed class KmCallerSourceIntRow
+    {
+        [Column(KeySource = KeySource.Caller)]
         public int Id { get; set; }
 
         [Column(Length = 50)]

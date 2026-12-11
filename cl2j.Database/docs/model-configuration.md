@@ -227,7 +227,10 @@ When the services cannot make it, the model is invalid, naming the property and 
 A generator, given or resolved, is resolved **once per entity and database** and then serves every
 operation on that entity there, from several threads at once: **it must be thread-safe**. Its
 constructor must not read the `DatabaseOptions` of its own database: it is made while those options are
-validated at start, and reading them there re-enters that validation.
+validated at start, and reading them there re-enters that validation. A generator an attribute names
+by type and the container does not hold is made with its parameterless constructor, and may be made
+more than once when the entity is first described on several threads at once (one instance is kept):
+**its constructor must have no side effects**.
 
 ## Per database
 
@@ -266,7 +269,9 @@ is invalid, and the failure names the type and `MapTable`
 ### Foreign key names
 
 A table given in code is another table than the one `[Table]` declares, as a mapped table is. So the
-name of a `[ForeignKey]` attribute is digested there, as with `MapTable` (`FK_Attr_<digest>`): two
+name of a `[ForeignKey]` attribute is digested there, as with `MapTable`: `<name>_<digest>`, the declared
+name (cut, whole characters only, so that the whole fits 63 bytes) and 16 hexadecimal digits of a
+SHA-256 of that name and the table's, so `FK_Attr` becomes `FK_Attr_` and 16 digits. Two
 databases on one server can each create a table from the type, and their constraint names do not clash.
 A foreign key **named in code** is used as given in the table of its database, and digested only in a
 view of another table.

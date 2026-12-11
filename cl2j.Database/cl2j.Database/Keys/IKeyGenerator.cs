@@ -12,6 +12,13 @@ namespace cl2j.Database.Keys
     ///     built, and that one instance then serves every operation on the entity in that database,
     ///     from several threads at once: it must be thread-safe.
     ///     </para>
+    ///
+    ///     <para>
+    ///     A generator an attribute names by type, made with its parameterless constructor when the
+    ///     service provider of the database does not hold one, may be made more than once when the
+    ///     entity is first described on several threads at once; one instance is kept. Its
+    ///     constructor must have no side effects.
+    ///     </para>
     /// </summary>
     public interface IKeyGenerator
     {
