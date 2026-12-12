@@ -11,6 +11,8 @@
 | [decide the whole type table myself](#replace-the-type-mapping) | a type mapper that replaces the provider's | You answer for every column. |
 | [produce my own keys](#my-own-key-generator) | an `IIdentifierGenerator` | One class. |
 | [read and write another table](#another-table) (an archive, a table per tenant) | `Table<T>(name)`, or `MapTable<T>` for a whole database | Nothing to the entity. A view builds its statements once. |
+| [support a related engine](#a-related-engine) (one that speaks nearly the SQL of SQL Server, MySQL or PostgreSQL) | a provider derived from one of the three | What differs, and tests against the engine. |
+| [change which keys the server supplies](#key-rules) | two members of the command builder of a derived or own provider | A class. It applies to every entity of the database. |
 | [support another database engine](#another-database-engine) | a provider, on `RelationalCommandBuilder` | The largest: SQL dialect, type map, bulk insert, tests. |
 
 Except for [a table view](#another-table), which you make where you need it, everything here belongs
@@ -28,7 +30,8 @@ reads of the run-time reader were [measured](../../benchmarks/README.md#generate
 on an entity without a handler: the same speed as the generated reader from 100 rows up, at most about
 25 ns per call more at one row, the same allocations. What the conversion of a handled value costs was not measured.
 
-Each example below is a whole program. It takes a connection string as its first argument:
+Each example below is a whole program, except in the two sections on derived providers and key rules, which show
+excerpts. It takes a connection string as its first argument:
 
 ```
 dotnet run -- "<connection string>"
@@ -96,7 +99,7 @@ public class Order
   `TypeName` apply as they would to a property of that type. A key follows the stored type too
   ([Keys](type-handlers.md#keys)).
 - **Insert and update.** The value is converted when it is bound.
-- **Bulk insert.** The values are converted before the rows are written.
+- **Bulk insert.** The values are converted as the rows are read, during the write.
 - **Parameters.** A property of the type in an anonymous object is converted as well, and declared as
   the stored type.
 - **Reads.** The stored value is read and passed to `FromStored`.
@@ -834,15 +837,61 @@ schema of `[Table]`.
   those of the three providers do: see
   [Implementing a provider](providers/implementing-a-provider.md).
 
+## A related engine
+
+**When.** The server speaks nearly the SQL of SQL Server, MySQL or PostgreSQL, through the same driver, and a
+few things differ. The three command builders are public: derive one, override what differs, and register it.
+
+```cs
+services.AddMySqlDatabase(o => o.ConnectionString = connectionString,
+    _ => new DerivedMySqlCommandBuilder());
+```
+
+`DerivedMySqlCommandBuilder` overrides a statement, a column type and a key rule of `MySqlCommandBuilder`:
+
+```cs
+// A column type: what MariaDB makes of json, which has no JSON type of its own.
+protected override string GetJsonColumnType(ColumnAttribute attribute)
+    => attribute.Length <= 0 ? "longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin" : base.GetJsonColumnType(attribute);
+```
+
+It passes the MySQL integration suite on MySQL 8.4 (one excluded test, named in its project file); it was not
+tested against MariaDB.
+
+**Behaviour.** Everything the builder does not override is the provider's, bulk insert included. The handlers,
+mappings and entity configurations of the database apply to it.
+
+**Cost and limits.** The factory must return a new builder for each database. A connection you create yourself
+does not use the registration. The whole class, what can be overridden and what to watch for:
+[Implementing a provider](providers/implementing-a-provider.md#a-related-engine-derive-a-provider).
+
+## Key rules
+
+**When.** The server of a derived or own provider supplies keys the three providers do not, or does not supply
+one they do. By default it supplies a single `int`, `long` or `Guid` key, and all but a `Guid` are read back.
+
+```cs
+// In the command builder: the server numbers a short key too.
+protected override bool IsServerSuppliedType(Type storedType)
+    => storedType == typeof(short) || base.IsServerSuppliedType(storedType);
+```
+
+**Behaviour.** `IsServerSuppliedType` decides the default source of a key and whether `KeySource.Server` is
+accepted on it; `HasIdentityReadBack` decides whether `Insert` reads the value back. The `INSERT`, the bulk
+insert and `CREATE TABLE` follow.
+
+**Cost and limits.** The rules are those of the provider, for every entity of the database; one column says
+otherwise with [`KeySource`](keys.md#who-supplies-the-value). Both members, and what else a new type needs:
+[Keys](keys.md#key-rules-a-provider-can-change).
+
 ## Another database engine
 
-**When.** The engine is not SQL Server, MySQL or PostgreSQL. A provider is a subclass of
+**When.** The engine is not SQL Server, MySQL or PostgreSQL, nor close to one of them. A provider is a subclass of
 `RelationalCommandBuilder`, a `BaseDatabase` and a registration method. This one is the smallest that
 runs; it is written against the PostgreSQL driver so that it can be tried as it is. Replace the driver
 and the SQL with your engine's.
 
 ```cs
-using System.Data;
 using System.Data.Common;
 using cl2j.Database;
 using cl2j.Database.CommandBuilders;
@@ -922,28 +971,41 @@ internal sealed class AcmeCommandBuilder(IIdentifierGenerator? identifierGenerat
             : type == typeof(Guid) ? "uuid"
             : null;
 
-    // The simplest bulk path, one INSERT per row, atomic only inside a transaction. Use the engine's
-    // bulk API when it has one.
-    protected override async Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)
+    // The simplest bulk path: one INSERT for each row. Use the engine's bulk API when it has one.
+    protected override async Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken)
     {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = $"INSERT INTO {table.NameFormatted} ({string.Join(',', columns.Select(c => c.NameFormatted))}) "
-            + $"VALUES ({string.Join(',', columns.Select((_, i) => $"@p{i}"))})";
+        var rows = write.Rows;
+        if (!rows.HasRows)
+            return;
 
-        foreach (DataRow row in rows.Rows)
+        // All rows or none: a transaction of our own when the caller gave none. Disposed without
+        // a commit, it is rolled back.
+        await using var own = write.Transaction is null ? await write.Connection.BeginTransactionAsync(cancellationToken) : null;
+
+        // ADO.NET on write.Connection: an operation of the library on it is refused meanwhile.
+        await using var command = write.Connection.CreateCommand();
+        command.Transaction = write.Transaction ?? own;
+        command.CommandTimeout = write.TimeoutSeconds;
+        command.CommandText = $"INSERT INTO {write.Table.NameFormatted} ({string.Join(',', write.Columns.Select(c => c.NameFormatted))}) "
+            + $"VALUES ({string.Join(',', write.Columns.Select((_, i) => $"@p{i}"))})";
+
+        // Forward only, one row at a time: column i of the reader is write.Columns[i].
+        while (await rows.ReadAsync(cancellationToken))
         {
             command.Parameters.Clear();
-            for (var i = 0; i < columns.Count; i++)
+            for (var i = 0; i < write.Columns.Count; i++)
             {
                 var parameter = command.CreateParameter();
                 parameter.ParameterName = $"p{i}";
-                parameter.Value = row[columns[i].Name];
+                parameter.Value = rows.GetValue(i);   // stored value, or DBNull
                 command.Parameters.Add(parameter);
             }
 
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
+
+        if (own is not null)
+            await own.CommitAsync(cancellationToken);
     }
 }
 ```
@@ -953,8 +1015,10 @@ internal sealed class AcmeCommandBuilder(IIdentifierGenerator? identifierGenerat
 - **DDL.** From `MapClrType`, `GetJsonColumnType` and the two key declarations.
 - **Insert, update and parameters.** The shared statements, with your quoting. Override
   `PrepareParameter` for what the driver needs.
-- **Bulk insert.** Yours, in `WriteBulkAsync`. The rows hold stored values: type handlers have already
-  converted them. `ColumnDescriptor.DeclaredType` is the column type a property or a handler named.
+- **Bulk insert.** Yours, in `WriteBulkAsync`, which reads the rows as they are written
+  ([the contract](providers/implementing-a-provider.md#the-bulk-write-bulkwrite)). They hold stored values:
+  type handlers have already converted them. `ColumnDescriptor.DeclaredType` is the column type a property or
+  a handler named.
 - **Reads.** The shared readers.
 - **Null.** `DBNull` in the rows and parameters.
 

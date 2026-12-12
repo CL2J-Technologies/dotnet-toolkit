@@ -64,7 +64,7 @@ Covered by `TypeMatrixTests` and `TypeEdgeValueTests` (the `float` cases).
 | Connection string | Strategy | Needs |
 |---|---|---|
 | contains `AllowLoadLocalInfile=true` | `MySqlBulkCopy` (`LOAD DATA LOCAL INFILE`) | the server must allow it too: `local_infile=ON`, off by default since 8.0 |
-| otherwise | multi-row `INSERT` statements of 1000 rows | nothing |
+| otherwise | multi-row `INSERT` statements of 1000 rows (a [derived provider](implementing-a-provider.md#what-to-watch-for) can change the size) | nothing |
 
 Neither is atomic by itself: `LOAD DATA LOCAL` implies `IGNORE`, so a duplicate key is skipped and
 the other rows are kept, and each `INSERT` statement commits on its own. When the caller passes no

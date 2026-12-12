@@ -226,14 +226,9 @@ public async Task Save(DbConnection connection, DbTransaction transaction, Order
 Pass a connection that is open, and a transaction begun on it (or `null`). The database whose `Use` you call
 supplies the command builder, options and logger.
 
-### Known gap: bulk insert timeout
-
-A `Use` session bulk-inserts with the options of the database that opened the connection, or, over a connection no
-database opened, the static fallback options (`ConnectionExtensions.DatabaseOptions`), **not with `BulkInsertTimeout` of the database whose `Use` you called**, unless the connection came
-from that same database. Everything else of the operation (the command builder, the transaction, the logs) is the
-session's. `OpenSession` and `BeginTransaction` sessions on a provider database are not affected. Tracked in
-[#207](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/207). This was found by reading the code, and no
-test pins it.
+A bulk insert of a session, `Use` included, waits with the `BulkInsertTimeout` of the database of the session,
+whatever opened the connection. While it writes, `Commit` and `Rollback` of a session on that connection are
+refused: see [Bulk insert](bulk-insert.md#using-the-connection-while-it-is-written).
 
 ## A database without a command builder
 

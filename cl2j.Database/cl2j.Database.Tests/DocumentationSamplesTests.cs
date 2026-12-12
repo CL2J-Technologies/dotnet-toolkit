@@ -49,10 +49,22 @@ namespace cl2j.Database.Tests.DocumentationSamples
         public string Label { get; set; } = string.Empty;
     }
 
+    [Table("Reading")]
+    public sealed class Reading
+    {
+        public int Id { get; set; }
+
+        [Column(Name = "Sensor", Length = 10)]
+        public string Sensor { get; set; } = string.Empty;
+
+        [Column(Name = "Value")]
+        public int Value { get; set; }
+    }
+
     /// <summary>
     ///     The code of the pages <c>sessions.md</c> and <c>queries.md</c> (the sections on sessions, on
-    ///     <c>Sql(...)</c> and on <c>AnsiString</c>), written as the pages show it. It is only compiled: a
-    ///     sample the library no longer accepts stops the build. <see cref="DocumentationSamplesTests"/>
+    ///     <c>Sql(...)</c> and on <c>AnsiString</c>) and <c>bulk-insert.md</c>, written as the pages show it.
+    ///     It is only compiled: a sample the library no longer accepts stops the build. <see cref="DocumentationSamplesTests"/>
     ///     runs what needs no server. Keep the pages and <see cref="SamplePages"/> in step: a sample changed
     ///     in a page is changed here, and the other way round.
     /// </summary>
@@ -200,6 +212,27 @@ namespace cl2j.Database.Tests.DocumentationSamples
 
         #endregion
 
+        #region bulk-insert.md, compiled
+
+        public static async Task StreamedBulkInsert(IDatabase database)
+        {
+            await using var connection = await database.CreateConnection();
+
+            var rows = Enumerable.Range(0, 100_000)
+                .Select(i => new Reading { Sensor = "s" + (i % 10), Value = i });   // lazy: one object at a time
+
+            await connection.BulkInsert(rows);
+        }
+
+        public static async Task ReadTheSourceFirst(IDatabase database)
+        {
+            await using var connection = await database.CreateConnection();
+
+            var readings = await connection.Query<Reading>();                    // read first, then write
+            await connection.Table<Reading>("ReadingStaging").BulkInsert(readings);
+        }
+
+        #endregion
     }
 
     /// <summary>
@@ -480,6 +513,22 @@ namespace cl2j.Database.Tests.DocumentationSamples
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => session.Commit(Token));
             await Assert.ThrowsAsync<InvalidOperationException>(() => session.Rollback(Token));
+        }
+
+        #endregion
+
+        #region Run: what bulk-insert.md says of nulls
+
+        [Fact]
+        public async Task A_null_sequence_and_a_null_element_both_fail_the_bulk_insert_as_the_page_says()
+        {
+            var database = NewDatabase();
+            await using var connection = new RecordingDbConnection();
+
+            await using var session = database.Use(connection);
+
+            await Assert.ThrowsAsync<ArgumentNullException>(() => session.Table<Reading>().BulkInsert(null!, Token));
+            Assert.NotNull(await Record.ExceptionAsync(() => session.Table<Reading>().BulkInsert([null!], Token)));
         }
 
         #endregion

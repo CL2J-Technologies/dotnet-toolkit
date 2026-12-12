@@ -37,9 +37,9 @@ await using (var transaction = await connection.BeginTransactionAsync())
 ## What is covered by tests
 
 Commit and rollback of `Insert`, `Update` and `DeleteKey`, always with `CancellationToken.None`
-(`TransactionTests`). The overloads for `BulkInsert`, `UpdateColumn`, `Execute` and the queries accept a
-transaction too but have **no test** of their own (a `BulkInsert` rolled back with its transaction was observed
-to leave no rows).
+(`TransactionTests`). A failed or cancelled `BulkInsert` leaves nothing after the rollback
+(`BulkInsertStreamingTestsBase`, see [Bulk insert](bulk-insert.md#failures-and-cancellation)). The overloads for
+`UpdateColumn`, `Execute` and the queries accept a transaction too but have **no test** of their own.
 
 Every operation of a table view is covered committed and rolled back on the three servers
 (`TableViewTestsBase`), its table statements on SQL Server and PostgreSQL: MySQL commits DDL on its own.
