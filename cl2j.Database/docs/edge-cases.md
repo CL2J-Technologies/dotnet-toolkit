@@ -50,8 +50,9 @@ whether it was observed against SQL Server 2022 while writing these docs (**obse
   database or a session, and a table view of either, gives its own. See [Bulk insert](bulk-insert.md#timeout).
   (`BulkWriteTests`; `BulkInsertTimeoutTests` for the arithmetic.)
 - **The source of a `BulkInsert` is read during the write**, and must not use the connection being written: a
-  library operation is refused; on SQL Server a raw command is refused by the driver when it carries no
-  transaction, and hangs when the driver accepts it (observed; no test pins the hang). See
+  library operation is refused; on SQL Server the driver refuses a raw command when the copy has a transaction
+  the command does not carry, and the command hangs when the driver accepts it (your transaction on the command,
+  `TransactionScope`, `EnlistTransaction`; observed, no test pins the hang). See
   [Bulk insert](bulk-insert.md#using-the-connection-while-it-is-written).
 
 ## Text and JSON

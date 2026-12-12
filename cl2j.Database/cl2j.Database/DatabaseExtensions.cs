@@ -47,8 +47,8 @@ namespace cl2j.Database
         /// <param name="configure">Sets the options. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
         /// <param name="commandBuilderFactory">
         ///     Creates the provider's command builder, once. It must return a new builder for each
-        ///     database: resolving a database whose factory returns the builder of another throws an
-        ///     <see cref="InvalidOperationException"/>.
+        ///     database: resolving a database whose factory returns the <see cref="RelationalCommandBuilder"/>
+        ///     of another throws an <see cref="InvalidOperationException"/>.
         /// </param>
         /// <param name="databaseFactory">Creates the provider's database from its options, command builder and logger.</param>
         /// <returns>A builder to continue configuring this database.</returns>
@@ -77,8 +77,8 @@ namespace cl2j.Database
         ///     Creates the provider's command builder, once, from the service provider. It must return a
         ///     new builder for each database: one carries the table mappings, handlers, type mappers and
         ///     entity configurations of one database, and the descriptors made with it are kept for the
-        ///     life of the process. Resolving a database whose factory returns the builder of another
-        ///     throws an <see cref="InvalidOperationException"/>.
+        ///     life of the process. Resolving a database whose factory returns the
+        ///     <see cref="RelationalCommandBuilder"/> of another throws an <see cref="InvalidOperationException"/>.
         /// </param>
         /// <param name="databaseFactory">Creates the provider's database from its options, command builder and logger.</param>
         /// <returns>A builder to continue configuring this database.</returns>

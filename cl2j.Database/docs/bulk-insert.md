@@ -87,7 +87,7 @@ or read the source from another connection.
 
 | Provider | A command sent from the source on the connection being written |
 |---|---|
-| SQL Server | `InvalidOperationException` when the command carries no transaction, with or without one of yours; **hangs** when SqlClient accepts it: see below |
+| SQL Server | `InvalidOperationException` when the copy has a transaction the command does not carry; **hangs** when SqlClient accepts it (your transaction on the command, `TransactionScope`, `EnlistTransaction`): see below |
 | PostgreSQL | `NpgsqlOperationInProgressException` |
 | MySQL, `MySqlBulkCopy` | `InvalidOperationException` |
 | MySQL, `INSERT` statements | answered when the command carries the caller's transaction; `InvalidOperationException` when the caller has none |
