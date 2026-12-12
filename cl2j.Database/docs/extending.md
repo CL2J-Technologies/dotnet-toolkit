@@ -861,8 +861,9 @@ tested against MariaDB.
 **Behaviour.** Everything the builder does not override is the provider's, bulk insert included. The handlers,
 mappings and entity configurations of the database apply to it.
 
-**Cost and limits.** The factory must return a new builder for each database. A connection you create yourself
-does not use the registration. The whole class, what can be overridden and what to watch for:
+**Cost and limits.** The factory must return a new builder for each database: create one per database, once,
+since every instance is kept for the life of the process, and an instance shared by two is refused when the
+second database is resolved. A connection you create yourself does not use the registration. The whole class, what can be overridden and what to watch for:
 [Implementing a provider](providers/implementing-a-provider.md#a-related-engine-derive-a-provider).
 
 ## Key rules

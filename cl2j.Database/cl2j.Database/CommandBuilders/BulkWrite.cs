@@ -28,7 +28,7 @@ namespace cl2j.Database.CommandBuilders
         /// <summary>The destination table.</summary>
         public TableDescriptor Table { get; }
 
-        /// <summary>The columns to write: identity and server-generated keys are not among them, a string key is.</summary>
+        /// <summary>The columns to write: keys the server supplies are not among them.</summary>
         public IReadOnlyList<ColumnDescriptor> Columns { get; }
 
         /// <summary>

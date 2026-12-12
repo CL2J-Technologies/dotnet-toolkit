@@ -63,7 +63,9 @@ namespace cl2j.Database.Tests.DocumentationSamples
 
     /// <summary>
     ///     The code of the pages <c>sessions.md</c> and <c>queries.md</c> (the sections on sessions, on
-    ///     <c>Sql(...)</c> and on <c>AnsiString</c>) and <c>bulk-insert.md</c>, written as the pages show it.
+    ///     <c>Sql(...)</c> and on <c>AnsiString</c>), written as the pages show it. The samples of
+    ///     <c>bulk-insert.md</c> are run against a server, by the <c>DocumentationSamplesTests</c> of the
+    ///     PostgreSQL integration tests.
     ///     It is only compiled: a sample the library no longer accepts stops the build. <see cref="DocumentationSamplesTests"/>
     ///     runs what needs no server. Keep the pages and <see cref="SamplePages"/> in step: a sample changed
     ///     in a page is changed here, and the other way round.
@@ -208,28 +210,6 @@ namespace cl2j.Database.Tests.DocumentationSamples
             AnsiString? code = null;
             var rows = await database.Sql($"SELECT * FROM [Part] WHERE ({code} IS NULL OR [Code] = {code})").Query<Part>();
             Assert.NotNull(rows);
-        }
-
-        #endregion
-
-        #region bulk-insert.md, compiled
-
-        public static async Task StreamedBulkInsert(IDatabase database)
-        {
-            await using var connection = await database.CreateConnection();
-
-            var rows = Enumerable.Range(0, 100_000)
-                .Select(i => new Reading { Sensor = "s" + (i % 10), Value = i });   // lazy: one object at a time
-
-            await connection.BulkInsert(rows);
-        }
-
-        public static async Task ReadTheSourceFirst(IDatabase database)
-        {
-            await using var connection = await database.CreateConnection();
-
-            var readings = await connection.Query<Reading>();                    // read first, then write
-            await connection.Table<Reading>("ReadingStaging").BulkInsert(readings);
         }
 
         #endregion

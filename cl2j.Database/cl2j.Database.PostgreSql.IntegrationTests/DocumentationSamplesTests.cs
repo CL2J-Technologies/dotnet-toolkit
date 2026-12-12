@@ -112,6 +112,81 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
         }
     }
 
+    //The entity and the two samples of bulk-insert.md, written as the page shows them.
+
+    [Table("Reading")]
+    public sealed class Reading
+    {
+        public int Id { get; set; }
+
+        [Column(Name = "Sensor", Length = 10)]
+        public string Sensor { get; set; } = string.Empty;
+
+        [Column(Name = "Value")]
+        public int Value { get; set; }
+    }
+
+    public static class BulkInsertSamples
+    {
+        public static async Task StreamedBulkInsert(IDatabase database)
+        {
+            await using var connection = await database.CreateConnection();
+
+            var rows = Enumerable.Range(0, 100_000)
+                .Select(i => new Reading { Sensor = "s" + (i % 10), Value = i });   // lazy: one object at a time
+
+            await connection.BulkInsert(rows);
+        }
+
+        public static async Task ReadTheSourceFirst(IDatabase database)
+        {
+            await using var connection = await database.CreateConnection();
+
+            var readings = await connection.Query<Reading>();                    // read first, then write
+            await connection.Table<Reading>("ReadingStaging").BulkInsert(readings);
+        }
+    }
+
+    [Collection(PostgreSqlGroup.Name)]
+    public class BulkInsertSamplesTests(PostgreSqlFixture fixture) : IAsyncLifetime
+    {
+        private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+        public async ValueTask InitializeAsync() => await Drop();
+
+        public async ValueTask DisposeAsync()
+        {
+            await Drop();
+            GC.SuppressFinalize(this);
+        }
+
+        private async Task Drop()
+        {
+            await using var connection = await fixture.OpenAsync();
+            await connection.Table<Reading>().DropTableIfExists(CancellationToken.None);
+            await connection.Table<Reading>("ReadingStaging").DropTableIfExists(CancellationToken.None);
+        }
+
+        [Fact]
+        public async Task The_samples_of_the_bulk_insert_page_write_every_row()
+        {
+            var services = new ServiceCollection();
+            services.AddPostgreSqlDatabase(o => o.ConnectionString = fixture.ConnectionString);
+            await using var provider = services.BuildServiceProvider();
+            var database = provider.GetRequiredService<IDatabase>();
+            await database.Table<Reading>().CreateTable(Token);
+            await database.Table<Reading>("ReadingStaging").CreateTable(Token);
+
+            await BulkInsertSamples.StreamedBulkInsert(database);
+            await BulkInsertSamples.ReadTheSourceFirst(database);
+
+            var written = await database.Table<Reading>().Query(Token);
+            var staged = await database.Table<Reading>("ReadingStaging").Query(Token);
+            Assert.Equal(Enumerable.Range(0, 100_000), written.Select(r => r.Value).Order());
+            Assert.Equal(Enumerable.Range(0, 100_000), staged.Select(r => r.Value).Order());
+        }
+    }
+
     /// <summary>The program of the sample, run against the server, and what the pages say of it.</summary>
     [Collection(PostgreSqlGroup.Name)]
     public class DocumentationSamplesTests(PostgreSqlFixture fixture) : IAsyncLifetime

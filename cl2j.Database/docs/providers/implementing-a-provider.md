@@ -45,7 +45,7 @@ public class DerivedMySqlCommandBuilder : MySqlCommandBuilder
     public override TextStatement GetCreateTableStatement(TableDescriptor table)
     {
         var statement = base.GetCreateTableStatement(table);
-        statement.Text += "ENGINE=InnoDB";
+        statement.Text += " ENGINE=InnoDB";
         return statement;
     }
 
@@ -98,17 +98,22 @@ Call `base` for what does not differ. What is private in a provider builder is n
 ### What to watch for
 
 - **The factory must return a new builder for each database.** A builder carries the table mappings, handlers,
-  type mappers and entity configurations of one database: an instance shared by two, for example one registered
-  in the container and returned twice, is overwritten by the second. A factory that returns `null` is a
-  `DatabaseException`.
+  type mappers and entity configurations of one database. Create one builder per database, once: the descriptor
+  cache keeps every builder instance alive for the life of the process. Sharing an instance is refused: when a
+  factory returns the builder another database already uses, for example one registered in the container and
+  returned twice, resolving that second database throws an `InvalidOperationException` that names both. The
+  databases of two service collections are two databases; one service collection built twice is not
+  (`SharedCommandBuilderTests`). A database with `Entity<T>` reports it as an `OptionsValidationException`, as
+  it does the other failures of its configuration. A factory that returns `null` is a `DatabaseException`.
 - **`MySqlCommandBuilder` has a namesake** in `MySqlConnector`. A file that imports both namespaces and names
   it needs an alias: `using MySqlCommandBuilder = cl2j.Database.MySql.MySqlCommandBuilder;`.
 - **Connections you create yourself** use the static registry (`CommandBuilderFactory.Register`), not the
   registration above. There the first builder that supports a connection wins, and a derived builder supports
   the same connections as its base: a `MySql.Register()` made first shadows your builder on those connections
   (the same for the other two providers).
-- **A SQL Server derivative that reads back a key that is not an integer** overrides `GetIdentityRetrieval`
-  too: the library's casts `SCOPE_IDENTITY()` to `bigint` for a `long` key and to `int` for any other.
+- **A SQL Server derivative that reads back a key that is not an integer, or an integer of another size,**
+  overrides `GetIdentityRetrieval` too: the library's casts `SCOPE_IDENTITY()` to `bigint` for a `long` key and
+  to `int` for any other.
 - **A PostgreSQL derivative that changes how `COPY` writes a value** overrides `WriteBulkAsync` whole: the
   value writing is private.
 - **`InsertBatchRows`** (1000 by default, at least 1) sizes the multi-row `INSERT` path of MySQL only, not
@@ -121,7 +126,7 @@ Call `base` for what does not differ. What is private in a provider builder is n
 | Every statement (create, drop, exists, insert, update, update column, delete, query, query by key, query by keys) | `RelationalCommandBuilder`, `CommandBuilderHelpers` | none, unless the engine needs different SQL (every statement is `virtual`, see 2.3) |
 | Another table than the type's ([table views and `MapTable`](../extending.md#another-table)) | `RelationalCommandBuilder` | none: `QuoteIdentifier` and the table the statement methods are given are enough |
 | Which columns an INSERT and a bulk insert leave out | keys whose `ColumnDescriptor.KeySource` is `Server` (by default a single int, long or Guid key, see [Keys](../keys.md)) | override `IsServerSuppliedType` to supply other types; the key DDL must make the server fill those in |
-| Which key is read back | `HasIdentityReadBack` (by default a `Server` key that is not a Guid) | supply the retrieval suffix, override the rule if needed |
+| Which key is read back | `HasIdentityReadBack` (by default a `Server` key that is neither a Guid nor a string) | supply the retrieval suffix, override the rule if needed |
 | Parameter types and declarations | `ParameterDeclaration`, `ParameterTyping` | adjust per parameter in `PrepareParameter` |
 | Enum parameters | bound as `Int32` (value and null) | none |
 | `DateTime` parameters | bound as `DbType.DateTime2` unless the column declares another type | adjust in `PrepareParameter` if the driver needs it |
@@ -258,7 +263,8 @@ public static class AcmeRegistrationFromServices
 and returns the `IDatabaseBuilder` that later per-database features hang their extension methods on. A `null` name is
 the default database. The factory of the command builder is given the service provider (`Func<IServiceProvider,
 ICommandBuilder>`) or nothing (`Func<ICommandBuilder>`); it is called once for the database and must return a new
-instance. `Attach` is what makes `CommandBuilderFactory.GetCommandBuilder`, the `DbConnection` extensions and
+instance, one builder per database: the instance another database uses is refused with an
+`InvalidOperationException`. `Attach` is what makes `CommandBuilderFactory.GetCommandBuilder`, the `DbConnection` extensions and
 `GetDatabaseOptions()` answer for this database instead of the process-wide state, so keep the call in
 `CreateConnection`. A provider may also keep the earlier static `Register` and the three-argument constructor, marked
 `[Obsolete]`, for consumers of the legacy path.

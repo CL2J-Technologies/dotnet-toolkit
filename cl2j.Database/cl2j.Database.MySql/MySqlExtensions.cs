@@ -77,7 +77,7 @@ namespace cl2j.Database.MySql
         /// <param name="builder">
         ///     Makes the command builder, once, from the service provider. It must return a new
         ///     instance: a builder carries the table mappings, handlers, type mappers and entity
-        ///     configurations of one database.
+        ///     configurations of one database, and the builder another database uses is refused.
         /// </param>
         /// <returns>A builder to continue configuring this database.</returns>
         public static IDatabaseBuilder AddMySqlDatabase<TBuilder>(this IServiceCollection services, Action<DatabaseOptions> configure, Func<IServiceProvider, TBuilder> builder)
@@ -98,7 +98,7 @@ namespace cl2j.Database.MySql
         /// <param name="builder">
         ///     Makes the command builder, once, from the service provider. It must return a new
         ///     instance: a builder carries the table mappings, handlers, type mappers and entity
-        ///     configurations of one database.
+        ///     configurations of one database, and the builder another database uses is refused.
         /// </param>
         /// <returns>A builder to continue configuring this database.</returns>
         public static IDatabaseBuilder AddMySqlDatabase<TBuilder>(this IServiceCollection services, string name, Action<DatabaseOptions> configure, Func<IServiceProvider, TBuilder> builder)

@@ -87,10 +87,17 @@ or read the source from another connection.
 
 | Provider | A command sent from the source on the connection being written |
 |---|---|
-| SQL Server | **hangs**: it did not return, even after the command timeout. Observed once; no test pins it, since the test would hang. |
+| SQL Server | `InvalidOperationException` when the command carries no transaction, with or without one of yours; **hangs** when SqlClient accepts it: see below |
 | PostgreSQL | `NpgsqlOperationInProgressException` |
 | MySQL, `MySqlBulkCopy` | `InvalidOperationException` |
 | MySQL, `INSERT` statements | answered when the command carries the caller's transaction; `InvalidOperationException` when the caller has none |
+
+On SQL Server, without a transaction of yours the copy runs in one of its own, which your command cannot carry:
+the driver refuses it, and the bulk insert fails with that exception (`BulkInsertStreamingTests`). With your
+transaction on the command, or on a connection in a `TransactionScope` or an `EnlistTransaction`, the command is
+accepted and **did not return**: it was still waiting after 45 s with a command timeout of 10 s. These hanging
+cases, and the refusal of a command that leaves your transaction out, were observed against SQL Server 2022 with
+`Microsoft.Data.SqlClient` 6.1.8; no test pins them.
 
 ## Failures and cancellation
 

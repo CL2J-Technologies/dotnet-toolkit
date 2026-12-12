@@ -118,7 +118,7 @@ own, changes them with two members of its command builder:
 | Member | Question it answers | Default |
 |---|---|---|
 | `protected virtual bool IsServerSuppliedType(Type storedType)` | Can the server supply a key stored as this type? | `int`, `long`, `Guid` |
-| `public virtual bool HasIdentityReadBack(ColumnDescriptor column)` | Is the value the server gave this key read back after an `Insert`? | yes, unless the key is stored as a `Guid` |
+| `public virtual bool HasIdentityReadBack(ColumnDescriptor column)` | Is the value the server gave this key read back after an `Insert`? | yes, unless the key is stored as a `Guid` or a `string` |
 
 For example, a related engine that numbers a `short` key too
 ([`DerivedMySqlCommandBuilder`](../cl2j.Database.Testing.DerivedMySql/DerivedMySqlCommandBuilder.cs)):
@@ -135,19 +135,21 @@ declares it `AUTO_INCREMENT` (`DerivedMySqlOverridesTests`, on MySQL).
   `Caller` for another), and whether `KeySource.Server` or `FromServer()` is accepted on it. A provider that
   answers no for `long` refuses a `long` key declared `Server`.
 - It is given the stored type as it is: `Nullable<T>` for a nullable property (the built-in rule names `int`,
-  `long` and `Guid`, not their nullable forms). It is asked once per type and database, so its answer must not
-  change. A part of a composite key never comes from the server.
+  `long` and `Guid`, not their nullable forms). It is asked once for each entity type and database, so its
+  answer must not change. A part of a composite key never comes from the server.
 - **The declaration in `CREATE TABLE`** of a server key follows its stored type: a `Guid` or a `string` takes
-  the provider's Guid key declaration (a column default), any other its identity declaration. A type that
-  needs something else overrides `GetColumnKeyType`.
-- **A type read back needs a statement that returns it.** `HasIdentityReadBack` answers yes for every server
-  key that is not a `Guid`, so a provider that adds `string`, filled by a column default, must also answer no
-  there, or return the string from `GetIdentityRetrieval`. SQL Server's `GetIdentityRetrieval` casts to `int`
-  or `bigint` only.
+  the provider's Guid key declaration (a column default), any other its identity declaration. A provider whose
+  type needs something else overrides `GetColumnKeyType`.
+- **A type read back needs a statement that returns it.** `HasIdentityReadBack` answers no for a key stored as a
+  `Guid` or a `string`: both take a column default, which no "last identity" function reports, so `Insert`
+  leaves the property as it was. It answers yes for every other server key. A provider whose server can return
+  such a value (`RETURNING`, say) answers yes and returns it from `GetIdentityRetrieval`. SQL Server's
+  `GetIdentityRetrieval` casts to `int` or `bigint` only.
 - A provider that writes its own insert statement asks `HasIdentityReadBack`, not the static
   `CommandBuilderHelpers.IsIdentity`: the library uses the former to write the value on the entity.
 
-`KeyRuleOverrideTests` covers both members, on a test provider without a server.
+`KeyRuleOverrideTests` covers both members, on a test provider without a server, and `ServerStringKeyTests` a
+`string` key on MySQL.
 
 ## Key generators
 
