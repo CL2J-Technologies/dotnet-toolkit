@@ -33,7 +33,7 @@ namespace cl2j.Database.Testing.DerivedMySql
         public override TextStatement GetCreateTableStatement(TableDescriptor table)
         {
             var statement = base.GetCreateTableStatement(table);
-            statement.Text += "ENGINE=InnoDB";
+            statement.Text += " ENGINE=InnoDB";
             return statement;
         }
 

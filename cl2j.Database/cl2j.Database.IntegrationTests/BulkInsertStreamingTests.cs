@@ -1,4 +1,6 @@
+using System.Data;
 using System.Transactions;
+using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace cl2j.Database.IntegrationTests
@@ -15,6 +17,34 @@ namespace cl2j.Database.IntegrationTests
         {
             await using var connection = await OpenAsync();
             return (await connection.Query<StreamedRow>((object?)null, Cancel)).Count;
+        }
+
+        [Fact]
+        public async Task A_bulk_insert_of_no_row_sends_nothing_to_the_server()
+        {
+            await using var connection = (SqlConnection)await OpenAsync();
+            connection.StatisticsEnabled = true;
+            long RoundTrips() => (long)connection.RetrieveStatistics()["ServerRoundtrips"]!;
+
+            await connection.BulkInsert(Array.Empty<StreamedRow>(), Cancel);
+            //A copy that had begun would have asked for the columns of its table, and found none.
+            await connection.Table<StreamedRow>("NoSuchTable").BulkInsert(Array.Empty<StreamedRow>(), Cancel);
+            Assert.Equal(0, RoundTrips());
+
+            //What the count sees of a bulk insert that has something to write.
+            await connection.BulkInsert(Rows(), Cancel);
+            Assert.NotEqual(0, RoundTrips());
+        }
+
+        //The copy has begun a transaction of its own, which the command of the source does not have.
+        [Fact]
+        public async Task A_source_cannot_query_the_connection_without_the_transaction_the_copy_began()
+        {
+            var (failure, state, _) = await BulkInsertFromASourceQueryingItsConnection(inACallersTransaction: false);
+
+            Assert.IsType<InvalidOperationException>(failure);
+            Assert.Contains("requires the command to have a transaction", failure.Message, StringComparison.Ordinal);
+            Assert.Equal(ConnectionState.Open, state);
         }
 
         [Theory]

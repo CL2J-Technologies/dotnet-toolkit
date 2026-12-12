@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Globalization;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Databases;
+using cl2j.Database.Testing.DerivedMySql;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -88,6 +89,11 @@ namespace cl2j.Database.MySql.IntegrationTests
             Assert.Equal("InnoDB", await Raw(connection,
                 "SELECT ENGINE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'DerivedDocument'"));
         }
+
+        [Fact]
+        public void The_engine_is_a_word_of_its_own_in_the_statement()
+            => Assert.EndsWith(" ENGINE=InnoDB",
+                new DerivedMySqlCommandBuilder().GetCreateTableStatement(typeof(DerivedCategory)).Text, StringComparison.Ordinal);
 
         [Fact]
         public async Task A_json_column_is_longtext_and_one_with_a_length_stays_a_varchar()
