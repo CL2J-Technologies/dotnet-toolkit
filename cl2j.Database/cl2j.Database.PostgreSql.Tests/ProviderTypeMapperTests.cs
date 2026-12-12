@@ -162,7 +162,7 @@ namespace cl2j.Database.PostgreSql.Tests
 
             protected override string GetIdentityRetrieval(TableDescriptor table, ColumnDescriptor identity) => string.Empty;
 
-            protected override Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)
+            protected override Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken)
                 => throw new NotSupportedException();
         }
 

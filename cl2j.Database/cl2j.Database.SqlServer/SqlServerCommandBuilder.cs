@@ -1,8 +1,6 @@
-﻿using System.Data;
-using System.Data.Common;
+﻿using System.Data.Common;
 using System.Globalization;
 using cl2j.Database.CommandBuilders;
-using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -39,19 +37,19 @@ namespace cl2j.Database.SqlServer
             return $";SELECT CAST(SCOPE_IDENTITY() AS {cast})";
         }
 
-        protected override async Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)
+        protected override async Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken)
         {
-            var sqlConnection = connection as SqlConnection ?? throw new DatabaseException($"SqlConnection required. '{connection.GetType().Name}' received.");
+            var sqlConnection = write.Connection as SqlConnection ?? throw new DatabaseException($"SqlConnection required. '{write.Connection.GetType().Name}' received.");
 
-            using var bulkCopy = new SqlBulkCopy(sqlConnection, SqlBulkCopyOptions.Default, transaction as SqlTransaction);
+            using var bulkCopy = new SqlBulkCopy(sqlConnection, SqlBulkCopyOptions.Default, write.Transaction as SqlTransaction);
 
-            bulkCopy.DestinationTableName = table.NameFormatted;
+            bulkCopy.DestinationTableName = write.Table.NameFormatted;
 
-            foreach (var column in rows.Columns)
-                bulkCopy.ColumnMappings.Add(column.ToString(), column.ToString());
+            foreach (var column in write.Columns)
+                bulkCopy.ColumnMappings.Add(column.Name, column.Name);
 
-            bulkCopy.BulkCopyTimeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
-            await bulkCopy.WriteToServerAsync(rows, cancellationToken);
+            bulkCopy.BulkCopyTimeout = write.TimeoutSeconds;
+            await bulkCopy.WriteToServerAsync(write.Rows, cancellationToken);
         }
 
         protected override string QuoteIdentifier(string name)

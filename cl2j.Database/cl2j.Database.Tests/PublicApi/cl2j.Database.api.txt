@@ -56,7 +56,7 @@ field public static System.Type cl2j.Database.Helpers.Types.TypeTimeSpan
 field public static cl2j.Database.CommandBuilders.GuidIdentifierGenerator cl2j.Database.CommandBuilders.GuidIdentifierGenerator.Default
 field public static readonly System.Text.Json.JsonSerializerOptions cl2j.Database.ConnectionExtensions.JsonSerializeOptions
 method protected System.Data.Common.DbConnection cl2j.Database.Databases.BaseDatabase.Attach(System.Data.Common.DbConnection connection)
-method protected abstract System.Threading.Tasks.Task cl2j.Database.CommandBuilders.RelationalCommandBuilder.WriteBulkAsync(System.Data.Common.DbConnection connection, cl2j.Database.Descriptors.TableDescriptor table, System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> columns, System.Data.DataTable rows, System.Threading.CancellationToken cancellationToken, System.Data.Common.DbTransaction? transaction)
+method protected abstract System.Threading.Tasks.Task cl2j.Database.CommandBuilders.RelationalCommandBuilder.WriteBulkAsync(cl2j.Database.CommandBuilders.BulkWrite write, System.Threading.CancellationToken cancellationToken)
 method protected abstract string cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetIdentityRetrieval(cl2j.Database.Descriptors.TableDescriptor table, cl2j.Database.Descriptors.ColumnDescriptor identity)
 method protected abstract string cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetJsonColumnType(cl2j.Database.DataAnnotations.ColumnAttribute attribute)
 method protected abstract string cl2j.Database.CommandBuilders.RelationalCommandBuilder.QuoteIdentifier(string name)
@@ -340,10 +340,14 @@ property public Microsoft.Extensions.DependencyInjection.IServiceCollection cl2j
 property public Microsoft.Extensions.Logging.LogLevel cl2j.Database.Databases.DatabaseOptions.ExceptionLevel { get; set; }
 property public Microsoft.Extensions.Logging.LogLevel cl2j.Database.Databases.DatabaseOptions.TraceLevel { get; set; }
 property public System.Collections.Generic.IList<cl2j.Database.CommandBuilders.StatementParameter> cl2j.Database.CommandBuilders.TextStatement.Parameters { get; }
+property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.CommandBuilders.BulkWrite.Columns { get; }
 property public System.Collections.Generic.IReadOnlyList<string> cl2j.Database.Helpers.DbRowReader<T>.ColumnNames { get; }
 property public System.Collections.Generic.List<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.Descriptors.TableDescriptor.Columns { get; set; }
 property public System.Collections.Generic.List<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.Descriptors.TableDescriptor.Keys { get; set; }
+property public System.Data.Common.DbConnection cl2j.Database.CommandBuilders.BulkWrite.Connection { get; }
 property public System.Data.Common.DbConnection cl2j.Database.Databases.IDatabaseSession.Connection { get; }
+property public System.Data.Common.DbDataReader cl2j.Database.CommandBuilders.BulkWrite.Rows { get; }
+property public System.Data.Common.DbTransaction? cl2j.Database.CommandBuilders.BulkWrite.Transaction { get; }
 property public System.Data.Common.DbTransaction? cl2j.Database.Databases.IDatabaseSession.Transaction { get; }
 property public System.Reflection.PropertyInfo cl2j.Database.Descriptors.ColumnDescriptor.Property { get; set; }
 property public System.TimeSpan? cl2j.Database.Databases.DatabaseOptions.BulkInsertTimeout { get; set; }
@@ -368,6 +372,7 @@ property public cl2j.Database.Descriptors.ColumnDescriptor? cl2j.Database.Comman
 property public cl2j.Database.Descriptors.ColumnForeignKey? cl2j.Database.Descriptors.ColumnDescriptor.ForeignKey { get; }
 property public cl2j.Database.Descriptors.IDatabaseFormatter cl2j.Database.CommandBuilders.ICommandBuilder.DatabaseFormatter { get; }
 property public cl2j.Database.Descriptors.IDatabaseFormatter cl2j.Database.CommandBuilders.RelationalCommandBuilder.DatabaseFormatter { get; }
+property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.BulkWrite.Table { get; }
 property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.TextStatement.TableDescriptor { get; set; }
 property public cl2j.Database.Keys.IKeyGenerator? cl2j.Database.Descriptors.ColumnDescriptor.KeyGenerator { get; }
 property public cl2j.Database.Keys.KeySource cl2j.Database.DataAnnotations.ColumnAttribute.KeySource { get; set; }
@@ -375,6 +380,7 @@ property public cl2j.Database.Keys.KeySource? cl2j.Database.Descriptors.ColumnDe
 property public cl2j.Database.TypeHandlers.TypeHandler? cl2j.Database.Descriptors.ColumnDescriptor.TypeHandler { get; }
 property public cl2j.Database.TypeHandlers.TypeHandlerCollection? cl2j.Database.CommandBuilders.RelationalCommandBuilder.TypeHandlers { get; }
 property public cl2j.Database.TypeHandlers.TypeHandlerCollection? cl2j.Database.Descriptors.IDatabaseFormatter.TypeHandlers { get; }
+property public int cl2j.Database.CommandBuilders.BulkWrite.TimeoutSeconds { get; }
 property public int cl2j.Database.CommandBuilders.ICommandBuilder.MaxKeysPerStatement { get; }
 property public int cl2j.Database.DataAnnotations.ColumnAttribute.Decimals { get; set; }
 property public int cl2j.Database.DataAnnotations.ColumnAttribute.Length { get; set; }
@@ -449,6 +455,7 @@ type public interface cl2j.Database.Keys.IKeyGenerator
 type public interface cl2j.Database.Keys.IKeyGenerator<TKey> : cl2j.Database.Keys.IKeyGenerator
 type public readonly record struct cl2j.Database.AnsiString : System.IEquatable<cl2j.Database.AnsiString>
 type public ref struct cl2j.Database.SqlInterpolatedStringHandler
+type public sealed class cl2j.Database.CommandBuilders.BulkWrite
 type public sealed class cl2j.Database.CommandBuilders.StatementParameter
 type public sealed class cl2j.Database.Configuration.ColumnBuilder<T> where T : class
 type public sealed class cl2j.Database.Configuration.EntityBuilder<T> where T : class

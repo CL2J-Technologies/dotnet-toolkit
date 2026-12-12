@@ -1,0 +1,52 @@
+using System.Data.Common;
+using cl2j.Database.Descriptors;
+
+namespace cl2j.Database.CommandBuilders
+{
+    /// <summary>
+    ///     What <see cref="RelationalCommandBuilder.WriteBulkAsync"/> is asked to write. The library
+    ///     makes one for each bulk insert.
+    /// </summary>
+    public sealed class BulkWrite
+    {
+        internal BulkWrite(DbConnection connection, DbTransaction? transaction, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DbDataReader rows, int timeoutSeconds)
+        {
+            Connection = connection;
+            Transaction = transaction;
+            Table = table;
+            Columns = columns;
+            Rows = rows;
+            TimeoutSeconds = timeoutSeconds;
+        }
+
+        /// <summary>An open connection that <see cref="RelationalCommandBuilder.Support"/> accepted.</summary>
+        public DbConnection Connection { get; }
+
+        /// <summary>The caller's transaction, or <c>null</c>.</summary>
+        public DbTransaction? Transaction { get; }
+
+        /// <summary>The destination table.</summary>
+        public TableDescriptor Table { get; }
+
+        /// <summary>The columns to write: identity and server-generated keys are not among them, a string key is.</summary>
+        public IReadOnlyList<ColumnDescriptor> Columns { get; }
+
+        /// <summary>
+        ///     The rows, forward only, read from the caller's items as they are asked for: one reader
+        ///     column per entry of <see cref="Columns"/>, in the same order, named by
+        ///     <see cref="ColumnDescriptor.Name"/>. The values are the stored ones (JSON serialized,
+        ///     type handlers applied, an enum as its integer): each is of the type
+        ///     <see cref="DbDataReader.GetFieldType"/> reports for its column, or
+        ///     <see cref="DBNull"/>. <see cref="DbDataReader.HasRows"/> says whether there is anything
+        ///     to write. A failure of the source is thrown by <see cref="DbDataReader.Read"/>.
+        /// </summary>
+        public DbDataReader Rows { get; }
+
+        /// <summary>
+        ///     The bulk insert timeout of the database or session that runs the operation, in whole
+        ///     seconds (see <see cref="Databases.DatabaseOptions.GetBulkInsertTimeoutSeconds"/>). Zero
+        ///     means no limit.
+        /// </summary>
+        public int TimeoutSeconds { get; }
+    }
+}

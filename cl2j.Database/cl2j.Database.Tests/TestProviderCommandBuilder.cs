@@ -74,9 +74,12 @@ namespace cl2j.Database.Tests
 
         protected override string GuidKeyDeclaration => " DEFAULT UUID() PK";
 
-        protected override Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)
+        protected override Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken)
         {
-            LastBulk = new BulkCall(connection, table, columns, rows, transaction, cancellationToken);
+            //The rows are only there while the write runs: kept as a table, to be looked at after.
+            var rows = new DataTable(write.Table.NameFormatted);
+            rows.Load(write.Rows);
+            LastBulk = new BulkCall(write.Connection, write.Table, write.Columns, rows, write.Transaction, cancellationToken);
             return Task.CompletedTask;
         }
 

@@ -2,7 +2,6 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using cl2j.Database.CommandBuilders;
-using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -201,39 +200,40 @@ namespace cl2j.Database.PostgreSql
         ///     the connection's own.
         ///     </para>
         /// </summary>
-        protected override async Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)
+        protected override async Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken)
         {
-            var npgsqlConnection = connection as NpgsqlConnection ?? throw new DatabaseException($"NpgsqlConnection required. '{connection.GetType().Name}' received.");
+            var npgsqlConnection = write.Connection as NpgsqlConnection ?? throw new DatabaseException($"NpgsqlConnection required. '{write.Connection.GetType().Name}' received.");
 
-            if (transaction is not null && !ReferenceEquals(transaction.Connection, connection))
+            if (write.Transaction is not null && !ReferenceEquals(write.Transaction.Connection, write.Connection))
                 throw new DatabaseException("The transaction does not belong to the connection.");
 
-            if (rows.Rows.Count == 0)
+            var rows = write.Rows;
+            if (!rows.HasRows)
                 return;
 
             //Columns are matched by name, not by position.
-            var ordinals = columns.Select(c => rows.Columns[c.Name]?.Ordinal ?? throw new DatabaseException($"The column '{c.Name}' is missing from the rows to write.")).ToArray();
+            var columns = write.Columns;
+            var ordinals = columns.Select(c => rows.GetOrdinal(c.Name)).ToArray();
 
             //Checked before the COPY starts: Npgsql breaks the connection when a token is cancelled
             //in the middle of the protocol exchange, and a token that is already cancelled should
             //leave the connection as it found it.
             cancellationToken.ThrowIfCancellationRequested();
 
-            var copy = $"COPY {table.NameFormatted} ({string.Join(',', columns.Select(c => c.NameFormatted))}) FROM STDIN (FORMAT BINARY)";
+            var copy = $"COPY {write.Table.NameFormatted} ({string.Join(',', columns.Select(c => c.NameFormatted))}) FROM STDIN (FORMAT BINARY)";
 
             var typeNames = columns.Select(WrittenTypeName).ToArray();
 
             await using var writer = await npgsqlConnection.BeginBinaryImportAsync(copy, cancellationToken);
-            writer.Timeout = TimeSpan.FromSeconds(connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout));
+            writer.Timeout = TimeSpan.FromSeconds(write.TimeoutSeconds);
 
-            foreach (DataRow row in rows.Rows)
+            //ReadAsync looks at the token before each row.
+            while (await rows.ReadAsync(cancellationToken))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
                 await writer.StartRowAsync(cancellationToken);
                 for (var c = 0; c < columns.Count; c++)
                 {
-                    var value = row[ordinals[c]];
+                    var value = rows.GetValue(ordinals[c]);
                     if (value is DBNull)
                         await writer.WriteNullAsync(cancellationToken);
                     else

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Data.Common;
 using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
@@ -386,21 +387,39 @@ namespace cl2j.Database.CommandBuilders
         /// <summary>
         ///     The shared preamble of a bulk insert: it builds the descriptor, selects the columns an
         ///     <c>INSERT</c> would write (everything except what the server supplies, see
-        ///     <see cref="CommandBuilderHelpers.IsSuppliedByTheServer"/>), turns the items into a
-        ///     <see cref="System.Data.DataTable"/> and hands all three to <see cref="WriteBulkAsync"/>.
-        ///     Not virtual: a provider's work goes in <see cref="WriteBulkAsync"/>.
+        ///     <see cref="CommandBuilderHelpers.IsSuppliedByTheServer"/>) and hands
+        ///     <see cref="WriteBulkAsync"/> a reader over the items, which are read as they are
+        ///     written. The timeout is that of the configuration of the connection; an operation of a
+        ///     database, a session or a table view gives its own. Not virtual: a provider's work goes
+        ///     in <see cref="WriteBulkAsync"/>.
         /// </summary>
         public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, CancellationToken cancellationToken, DbTransaction? transaction = null)
-            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, transaction, cancellationToken);
+            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, connection.GetDatabaseOptions(), transaction, cancellationToken);
 
-        internal async Task BulkInsertInto<TIn>(DbConnection connection, TableDescriptor tableDescriptor, IEnumerable<TIn> items, DbTransaction? transaction, CancellationToken cancellationToken)
+        internal async Task BulkInsertInto<TIn>(DbConnection connection, TableDescriptor tableDescriptor, IEnumerable<TIn> items, DatabaseOptions options, DbTransaction? transaction, CancellationToken cancellationToken)
         {
+            ArgumentNullException.ThrowIfNull(items);
+
             //The same columns as INSERT: only the keys the server fills in are left out.
             var columns = tableDescriptor.Columns.Where(c => !CommandBuilderHelpers.IsSuppliedByTheServer(c)).ToList();
 
-            var dataTable = DataTableHelpers.CreateDataTable(items, tableDescriptor.NameFormatted, columns);
+            await using var rows = new EntityDataReader<TIn>(columns, items);
+            var timeout = options.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
 
-            await WriteBulkAsync(connection, tableDescriptor, columns, dataTable, cancellationToken, transaction);
+            await WriteBulkAsync(new BulkWrite(connection, transaction, tableDescriptor, columns, rows, timeout), cancellationToken);
+        }
+
+        //This builder, when the BulkInsert the interface calls is the one of this class: the library
+        //then calls BulkInsertInto, with what the interface cannot carry (a table, the options of the
+        //operation, items it has not read). A class that implements the interface again is called
+        //through it.
+        internal static RelationalCommandBuilder? BulkInsertingAsHere<TIn>(ICommandBuilder commandBuilder)
+        {
+            if (commandBuilder is not RelationalCommandBuilder relational)
+                return null;
+
+            Func<DbConnection, IEnumerable<TIn>, CancellationToken, DbTransaction?, Task> bulkInsert = commandBuilder.BulkInsert;
+            return bulkInsert.Method.DeclaringType == typeof(RelationalCommandBuilder) ? relational : null;
         }
 
         /// <summary>
@@ -409,23 +428,23 @@ namespace cl2j.Database.CommandBuilders
         ///     <c>INSERT</c> on MySQL.
         ///
         ///     <para>
-        ///     Cast <paramref name="connection"/> and <paramref name="transaction"/> to the provider's
-        ///     types and throw a <see cref="DatabaseException"/> naming the type received when the
-        ///     connection is of the wrong kind. <paramref name="rows"/> holds one column per entry of
-        ///     <paramref name="columns"/>, in the same order, with values already prepared (JSON
-        ///     serialized, defaults applied); an empty table means there is nothing to write.
+        ///     Cast <see cref="BulkWrite.Connection"/> and <see cref="BulkWrite.Transaction"/> to the
+        ///     provider's types and throw a <see cref="DatabaseException"/> naming the type received
+        ///     when the connection is of the wrong kind. <see cref="BulkWrite.Rows"/> gives the values
+        ///     already prepared, one column per entry of <see cref="BulkWrite.Columns"/>, in the same
+        ///     order; a reader without rows means there is nothing to write. Read it once, row by
+        ///     row: a provider that collects the rows first keeps the whole batch in memory.
+        ///     </para>
+        ///
+        ///     <para>
+        ///     All the rows are written or none is. A source that fails does so while the rows are
+        ///     being read, after others may have been sent: the write must then be abandoned or
+        ///     rolled back, and the connection left usable.
         ///     </para>
         /// </summary>
-        /// <param name="connection">An open connection that <see cref="Support"/> accepted.</param>
-        /// <param name="table">The destination table.</param>
-        /// <param name="columns">The columns to write: identity and server-generated keys are not among them, a string key is.</param>
-        /// <param name="rows">The values, one <see cref="System.Data.DataColumn"/> per entry of <paramref name="columns"/>.</param>
+        /// <param name="write">The connection, the table, the columns, the rows and the timeout.</param>
         /// <param name="cancellationToken">Cancellation of the write.</param>
-        /// <param name="transaction">The caller's transaction, or <c>null</c>.</param>
-        //The order mirrors ICommandBuilder.BulkInsert (token, then the optional transaction), which is
-        //what a caller of the extension sees; reordering here would make the two read differently.
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1068:CancellationToken parameters must come last", Justification = "Mirrors ICommandBuilder.BulkInsert, where the transaction follows the token.")]
-        protected abstract Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, System.Data.DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction);
+        protected abstract Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken);
 
         #endregion
 

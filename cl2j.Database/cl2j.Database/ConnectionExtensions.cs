@@ -320,18 +320,28 @@ namespace cl2j.Database
             var statements = view?.For(commandBuilder);
             var tableDescriptor = statements?.Descriptor ?? TableDescriptorFactory.Create(typeof(TIn), commandBuilder.DatabaseFormatter);
 
-            //Enumerate once. The keys are generated on the items, and the provider then reads the
-            //same items to build its rows: a lazy sequence (a Select with no ToList) would yield
-            //fresh items on the second pass, without the keys that were just generated.
-            var materialised = items as IReadOnlyCollection<TIn> ?? items.ToList();
-
             //Every generated key, once per row.
             var generatedKeys = tableDescriptor.Keys.Where(k => k.KeySource == Keys.KeySource.Generator).ToList();
-            if (generatedKeys.Count > 0)
+
+            //The source is read once: a lazy sequence (a Select with no ToList) would yield fresh
+            //items on a second pass, without the keys that were just generated.
+            if (RelationalCommandBuilder.BulkInsertingAsHere<TIn>(commandBuilder) is { } relational)
             {
-                foreach (var item in materialised)
+                //No item is kept: each gets its keys as the provider reads it.
+                var keyed = generatedKeys.Count == 0 ? items : items.Select(item =>
+                {
                     GenerateKeys(item, generatedKeys);
+                    return item;
+                });
+
+                await relational.BulkInsertInto(context.Connection, tableDescriptor, keyed, context.Options, context.Transaction, cancellationToken);
+                return;
             }
+
+            //A builder of another kind is handed the items, keys generated, as a collection.
+            var materialised = items as IReadOnlyCollection<TIn> ?? items.ToList();
+            foreach (var item in materialised)
+                GenerateKeys(item, generatedKeys);
 
             if (statements is null)
                 await commandBuilder.BulkInsert(context.Connection, materialised, cancellationToken, context.Transaction);

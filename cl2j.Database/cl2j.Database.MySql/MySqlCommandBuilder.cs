@@ -1,8 +1,8 @@
 using System.Data;
 using System.Data.Common;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using cl2j.Database.CommandBuilders;
-using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -158,89 +158,134 @@ namespace cl2j.Database.MySql
         ///     behaviour of <c>SqlBulkCopy</c>. A caller's transaction is used as is.
         ///     </para>
         /// </summary>
-        protected override async Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)
+        protected override async Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken)
         {
-            var mySqlConnection = connection as MySqlConnection ?? throw new DatabaseException($"MySqlConnection required. '{connection.GetType().Name}' received.");
+            var mySqlConnection = write.Connection as MySqlConnection ?? throw new DatabaseException($"MySqlConnection required. '{write.Connection.GetType().Name}' received.");
 
-            if (rows.Rows.Count == 0)
+            if (!write.Rows.HasRows)
                 return;
 
-            if (transaction is not null)
+            if (write.Transaction is not null)
             {
-                await WriteRowsAsync(mySqlConnection, table, columns, rows, transaction as MySqlTransaction, cancellationToken);
+                await WriteRowsAsync(mySqlConnection, write, write.Transaction as MySqlTransaction, cancellationToken);
                 return;
             }
 
             //Disposing a transaction that was not committed rolls it back.
             await using var own = await mySqlConnection.BeginTransactionAsync(cancellationToken);
-            await WriteRowsAsync(mySqlConnection, table, columns, rows, own, cancellationToken);
+            await WriteRowsAsync(mySqlConnection, write, own, cancellationToken);
             await own.CommitAsync(cancellationToken);
         }
 
-        private static Task WriteRowsAsync(MySqlConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, MySqlTransaction? transaction, CancellationToken cancellationToken)
+        private static Task WriteRowsAsync(MySqlConnection connection, BulkWrite write, MySqlTransaction? transaction, CancellationToken cancellationToken)
         {
             var builder = new MySqlConnectionStringBuilder(connection.ConnectionString);
             return builder.AllowLoadLocalInfile
-                ? BulkCopyAsync(connection, transaction, table, columns, rows, cancellationToken)
-                : BatchedInsertAsync(connection, transaction, table, columns, rows, cancellationToken);
+                ? BulkCopyAsync(connection, transaction, write, cancellationToken)
+                : BatchedInsertAsync(connection, transaction, write, cancellationToken);
         }
 
-        private static async Task BulkCopyAsync(MySqlConnection connection, MySqlTransaction? transaction, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken)
+        private static async Task BulkCopyAsync(MySqlConnection connection, MySqlTransaction? transaction, BulkWrite write, CancellationToken cancellationToken)
         {
             var bulkCopy = new MySqlBulkCopy(connection, transaction)
             {
-                DestinationTableName = table.NameFormatted,
-                BulkCopyTimeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout),
+                DestinationTableName = write.Table.NameFormatted,
+                BulkCopyTimeout = write.TimeoutSeconds,
             };
 
             //By name: without mappings MySqlBulkCopy maps by ordinal against the table, which is off
             //by one as soon as an AUTO_INCREMENT key is left out. The destination name is the
             //unquoted column name.
-            foreach (var column in columns)
-                bulkCopy.ColumnMappings.Add(new MySqlBulkCopyColumnMapping(rows.Columns[column.Name]!.Ordinal, column.Name));
+            foreach (var column in write.Columns)
+                bulkCopy.ColumnMappings.Add(new MySqlBulkCopyColumnMapping(write.Rows.GetOrdinal(column.Name), column.Name));
 
             //MySqlBulkCopy compares the rows sent with the rows inserted and throws on a mismatch,
             //so a skipped duplicate is not silent.
-            var result = await bulkCopy.WriteToServerAsync(rows, cancellationToken);
+            //MySqlConnector breaks the connection when its source throws, and wraps what it threw. So
+            //the source does not throw to it: the load is given the rows up to the failure, and the
+            //failure is thrown once the load is over. The transaction undoes those rows.
+            ExceptionDispatchInfo? failure = null;
+            MySqlBulkCopyResult? result = null;
+            try
+            {
+                result = await bulkCopy.WriteToServerAsync(UntilFailure(write.Rows, e => failure = e), write.Columns.Count, cancellationToken);
+            }
+            catch (Exception) when (failure is not null)
+            {
+                //The rows before the failure may be refused too: the source's failure is the cause.
+            }
+
+            failure?.Throw();
 
             //LOAD DATA LOCAL runs with IGNORE: what an INSERT would refuse (a value too long, a
             //value out of range, NaN) is stored changed, and reported only as a warning. Refuse it
             //here, as the INSERT path and SqlBulkCopy do; the transaction is rolled back.
-            var warnings = result.Warnings.Where(w => !string.Equals(w.Level, "Note", StringComparison.OrdinalIgnoreCase)).ToList();
+            var warnings = result!.Warnings.Where(w => !string.Equals(w.Level, "Note", StringComparison.OrdinalIgnoreCase)).ToList();
             if (warnings.Count > 0)
-                throw new DatabaseException($"MySqlBulkCopy into {table.NameFormatted} raised {warnings.Count} warning(s), first: {warnings[0].Message}");
+                throw new DatabaseException($"MySqlBulkCopy into {write.Table.NameFormatted} raised {warnings.Count} warning(s), first: {warnings[0].Message}");
         }
 
-        private static async Task BatchedInsertAsync(MySqlConnection connection, MySqlTransaction? transaction, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken)
+        //The rows as MySqlBulkCopy takes them from a DataTable: one row, filled again for each.
+        private static IEnumerable<DataRow> UntilFailure(DbDataReader rows, Action<ExceptionDispatchInfo> failed)
         {
-            var head = $"INSERT INTO {table.NameFormatted} ({string.Join(',', columns.Select(c => c.NameFormatted))}) VALUES ";
-            var ordinals = columns.Select(c => rows.Columns[c.Name]!.Ordinal).ToArray();
-            var timeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
+            using var table = new DataTable();
+            for (var i = 0; i < rows.FieldCount; ++i)
+                table.Columns.Add(rows.GetName(i), typeof(object));
 
-            for (var start = 0; start < rows.Rows.Count; start += InsertBatchRows)
+            var row = table.NewRow();
+            while (Next())
             {
-                var end = Math.Min(start + InsertBatchRows, rows.Rows.Count);
+                for (var i = 0; i < rows.FieldCount; ++i)
+                    row[i] = rows.GetValue(i);
 
+                yield return row;
+            }
+
+            bool Next()
+            {
+                try
+                {
+                    return rows.Read();
+                }
+                catch (Exception exception)
+                {
+                    failed(ExceptionDispatchInfo.Capture(exception));
+                    return false;
+                }
+            }
+        }
+
+        private static async Task BatchedInsertAsync(MySqlConnection connection, MySqlTransaction? transaction, BulkWrite write, CancellationToken cancellationToken)
+        {
+            var rows = write.Rows;
+            var head = $"INSERT INTO {write.Table.NameFormatted} ({string.Join(',', write.Columns.Select(c => c.NameFormatted))}) VALUES ";
+            var ordinals = write.Columns.Select(c => rows.GetOrdinal(c.Name)).ToArray();
+
+            //One statement for each batch: only the rows of the batch being sent are held.
+            while (await rows.ReadAsync(cancellationToken))
+            {
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
-                command.CommandTimeout = timeout;
+                command.CommandTimeout = write.TimeoutSeconds;
 
                 var sb = new StringBuilder(head);
-                for (var r = start; r < end; r++)
+                var r = 0;
+                do
                 {
-                    if (r > start)
+                    if (r > 0)
                         sb.Append(',');
                     sb.Append('(');
                     for (var c = 0; c < ordinals.Length; c++)
                     {
                         if (c > 0)
                             sb.Append(',');
-                        var name = $"r{r - start}c{c}";
+                        var name = $"r{r}c{c}";
                         sb.Append('@').Append(name);
-                        command.Parameters.AddWithValue(name, rows.Rows[r][ordinals[c]]);
+                        command.Parameters.AddWithValue(name, rows.GetValue(ordinals[c]));
                     }
                     sb.Append(')');
                 }
+                while (++r < InsertBatchRows && await rows.ReadAsync(cancellationToken));
 
                 command.CommandText = sb.ToString();
                 await command.ExecuteNonQueryAsync(cancellationToken);
