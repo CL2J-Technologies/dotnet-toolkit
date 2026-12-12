@@ -264,7 +264,7 @@ namespace cl2j.Database
                 return null;
 
             var type = Nullable.GetUnderlyingType(result) ?? result;
-            var identity = TableDescriptorFactory.Create(entity, formatter).Keys.FirstOrDefault(CommandBuilderHelpers.IsIdentity);
+            var identity = KeyRules.ReadBackKey(TableDescriptorFactory.Create(entity, formatter), formatter);
             if (identity?.TypeHandler is { } own && own.ClrType == type)
                 return own;
 
@@ -295,7 +295,7 @@ namespace cl2j.Database
             //is still returned as is. BulkInsert reads no identities back.
             if (result is not null and not DBNull)
             {
-                var identity = statement.TableDescriptor.Keys.FirstOrDefault(CommandBuilderHelpers.IsIdentity);
+                var identity = KeyRules.ReadBackKey(statement.TableDescriptor, commandBuilder.DatabaseFormatter);
                 if (identity is not null && item is not null && identity.Property.CanWrite)
                     identity.Property.SetValue(item, identity.TypeHandler is { } handler
                         ? handler.FromStoredValue(result)
