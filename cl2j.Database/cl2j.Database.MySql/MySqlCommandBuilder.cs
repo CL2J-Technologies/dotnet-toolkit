@@ -199,16 +199,17 @@ namespace cl2j.Database.MySql
             foreach (var column in write.Columns)
                 bulkCopy.ColumnMappings.Add(new MySqlBulkCopyColumnMapping(write.Rows.GetOrdinal(column.Name), column.Name));
 
-            //MySqlBulkCopy compares the rows sent with the rows inserted and throws on a mismatch,
-            //so a skipped duplicate is not silent.
             //MySqlConnector breaks the connection when its source throws, and wraps what it threw. So
             //the source does not throw to it: the load is given the rows up to the failure, and the
-            //failure is thrown once the load is over. The transaction undoes those rows.
+            //failure is thrown once the load is over. The transaction undoes those rows. A
+            //cancellation is such a failure: the source is read no further.
             ExceptionDispatchInfo? failure = null;
             MySqlBulkCopyResult? result = null;
             try
             {
-                result = await bulkCopy.WriteToServerAsync(UntilFailure(write.Rows, e => failure = e), write.Columns.Count, cancellationToken);
+                //MySqlBulkCopy compares the rows sent with the rows inserted and throws on a
+                //mismatch, so a skipped duplicate is not silent.
+                result = await bulkCopy.WriteToServerAsync(UntilFailure(write.Rows, e => failure = e, cancellationToken), write.Columns.Count, cancellationToken);
             }
             catch (Exception) when (failure is not null)
             {
@@ -226,7 +227,7 @@ namespace cl2j.Database.MySql
         }
 
         //The rows as MySqlBulkCopy takes them from a DataTable: one row, filled again for each.
-        private static IEnumerable<DataRow> UntilFailure(DbDataReader rows, Action<ExceptionDispatchInfo> failed)
+        private static IEnumerable<DataRow> UntilFailure(DbDataReader rows, Action<ExceptionDispatchInfo> failed, CancellationToken cancellationToken)
         {
             using var table = new DataTable();
             for (var i = 0; i < rows.FieldCount; ++i)
@@ -245,6 +246,7 @@ namespace cl2j.Database.MySql
             {
                 try
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     return rows.Read();
                 }
                 catch (Exception exception)

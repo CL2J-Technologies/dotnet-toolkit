@@ -314,6 +314,8 @@ namespace cl2j.Database
         internal static async Task BulkInsert<TIn>(OperationContext context, ViewStatements? view, IEnumerable<TIn> items, CancellationToken cancellationToken)
         {
             await context.Prepare(cancellationToken);
+            //Before anything is read from the source: a builder handed a collection would read it all.
+            BulkWriteGuard.ThrowIfWriting(context.Connection);
 
             var commandBuilder = context.CommandBuilder;
 

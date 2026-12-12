@@ -56,6 +56,21 @@ namespace cl2j.Database.IntegrationTests
         private static async Task<int> Count<T>(DbConnection connection, DbTransaction? transaction = null)
             => (await connection.Query<T>((object?)null, Cancel, transaction)).Count;
 
+        /// <summary>An open connection of the fixture.</summary>
+        protected Task<DbConnection> OpenAsync() => fixture.OpenAsync();
+
+        //Sends a query of the library over the connection being written, part way through.
+        private static IEnumerable<StreamedRow> QueryingItsConnection(DbConnection connection, DbTransaction? transaction)
+        {
+            for (var i = 0; i < RowsBeforeTheFailure; ++i)
+            {
+                if (i == RowsBeforeTheFailure / 2)
+                    connection.Query<StreamedRow>((object?)null, Cancel, transaction).GetAwaiter().GetResult();
+
+                yield return Row($"{i}");
+            }
+        }
+
         //Yields its rows, then fails as a source that lost what it reads from does.
         private static IEnumerable<StreamedRow> FailingAfter(int rows)
         {
@@ -77,12 +92,6 @@ namespace cl2j.Database.IntegrationTests
                 yield return Row($"{i}");
             }
         }
-
-        /// <summary>
-        ///     The rows a bulk insert cancelled during its write leaves behind when the caller has no
-        ///     transaction: none, unless the provider says otherwise.
-        /// </summary>
-        protected virtual int RowsKeptByACancelledBulkInsert => 0;
 
         /// <summary>
         ///     Bulk inserts from a source that sends a query over the connection being written, part
@@ -209,18 +218,53 @@ namespace cl2j.Database.IntegrationTests
             Assert.Equal(1, await Count<StreamedRow>(connection));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task A_source_that_uses_the_library_on_its_connection_is_refused_and_leaves_it_usable(bool inACallersTransaction)
+        {
+            //Disposed by hand, once the bulk insert is known to be over: see the limit below.
+            var connection = await fixture.OpenAsync();
+            var transaction = inACallersTransaction ? await connection.BeginTransactionAsync(Cancel) : null;
+
+            //With a limit: a query sent to SQL Server from the middle of a bulk copy is never answered,
+            //so that without the refusal this fails rather than hangs.
+            var bulkInsert = Task.Run(() => connection.BulkInsert(QueryingItsConnection(connection, transaction), Cancel, transaction), Cancel);
+            var first = await Task.WhenAny(bulkInsert, Task.Delay(TimeSpan.FromSeconds(30), Cancel));
+            Assert.True(first == bulkInsert, "The bulk insert did not come back: the query of its source was sent on the connection being written.");
+
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => bulkInsert);
+            Assert.Contains("A bulk insert is writing on this connection", failure.Message, StringComparison.Ordinal);
+            Assert.Equal(ConnectionState.Open, connection.State);
+
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(Cancel);
+                await transaction.DisposeAsync();
+            }
+
+            Assert.Equal(0, await Count<StreamedRow>(connection));
+            await connection.BulkInsert([Row("after")], Cancel);
+            Assert.Equal(1, await Count<StreamedRow>(connection));
+            await connection.DisposeAsync();
+        }
+
         [Fact]
         public async Task A_bulk_insert_cancelled_during_its_write_is_cancelled_and_leaves_the_connection_open()
         {
             await using var connection = await fixture.OpenAsync();
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
 
+            var given = 0;
+
             var failure = await Record.ExceptionAsync(
-                () => connection.BulkInsert(CancellingAfter(RowsBeforeTheFailure, cancellation), cancellation.Token));
+                () => connection.BulkInsert(CancellingAfter(RowsBeforeTheFailure, cancellation).Select(row => { ++given; return row; }), cancellation.Token));
 
             Assert.IsAssignableFrom<OperationCanceledException>(failure);
             Assert.Equal(ConnectionState.Open, connection.State);
-            Assert.Equal(RowsKeptByACancelledBulkInsert, await Count<StreamedRow>(connection));
+            //The source is left where the cancellation found it, however long it is.
+            Assert.Equal(RowsBeforeTheFailure + 1, given);
+            Assert.Equal(0, await Count<StreamedRow>(connection));
         }
 
         [Fact]

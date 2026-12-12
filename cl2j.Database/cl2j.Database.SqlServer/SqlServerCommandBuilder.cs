@@ -41,7 +41,11 @@ namespace cl2j.Database.SqlServer
         {
             var sqlConnection = write.Connection as SqlConnection ?? throw new DatabaseException($"SqlConnection required. '{write.Connection.GetType().Name}' received.");
 
-            using var bulkCopy = new SqlBulkCopy(sqlConnection, SqlBulkCopyOptions.Default, write.Transaction as SqlTransaction);
+            //Without a transaction of the caller the copy has one of its own, so that a copy that
+            //fails or is cancelled writes nothing: it would keep the rows it had sent. In an ambient
+            //or enlisted transaction, the copy stays part of that one.
+            var options = write.Transaction is null ? SqlBulkCopyOptions.UseInternalTransaction : SqlBulkCopyOptions.Default;
+            using var bulkCopy = new SqlBulkCopy(sqlConnection, options, write.Transaction as SqlTransaction);
 
             bulkCopy.DestinationTableName = write.Table.NameFormatted;
 

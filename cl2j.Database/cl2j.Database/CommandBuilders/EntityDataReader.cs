@@ -2,6 +2,7 @@ using System.Collections;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
 
@@ -27,6 +28,10 @@ namespace cl2j.Database.CommandBuilders
         private bool closed;
         private bool? hasRows;
 
+        //A reader that failed goes on failing: read again, it would take the rows before the failure
+        //for all of them, or pass over the row that could not be converted.
+        private ExceptionDispatchInfo? failure;
+
         public override int FieldCount => columns.Count;
 
         public override int Depth => 0;
@@ -40,8 +45,22 @@ namespace cl2j.Database.CommandBuilders
         {
             get
             {
+                if (closed)
+                    return false;
+
+                failure?.Throw();
                 if (hasRows is null)
-                    ahead = MoveNext();
+                {
+                    try
+                    {
+                        ahead = MoveNext();
+                    }
+                    catch (Exception exception)
+                    {
+                        failure = ExceptionDispatchInfo.Capture(exception);
+                        throw;
+                    }
+                }
 
                 return hasRows == true;
             }
@@ -57,14 +76,23 @@ namespace cl2j.Database.CommandBuilders
                 throw new InvalidOperationException("The reader is closed.");
 
             onRow = false;
-            var found = ahead || MoveNext();
-            ahead = false;
-            if (!found)
-                return false;
+            failure?.Throw();
+            try
+            {
+                var found = ahead || MoveNext();
+                ahead = false;
+                if (!found)
+                    return false;
 
-            var item = enumerator!.Current;
-            for (var i = 0; i < values.Length; ++i)
-                values[i] = StoredValues.As(StoredValues.Of(item, columns[i]), types[i]);
+                var item = enumerator!.Current;
+                for (var i = 0; i < values.Length; ++i)
+                    values[i] = StoredValues.As(StoredValues.Of(item, columns[i]), types[i]);
+            }
+            catch (Exception exception)
+            {
+                failure = ExceptionDispatchInfo.Capture(exception);
+                throw;
+            }
 
             onRow = true;
             return true;

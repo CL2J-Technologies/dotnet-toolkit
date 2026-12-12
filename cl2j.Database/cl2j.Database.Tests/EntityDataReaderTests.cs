@@ -523,6 +523,76 @@ namespace cl2j.Database.Tests
             Assert.Equal(DBNull.Value, table.Rows[0]["Backup"]);
         }
 
+        //A provider that reads again after a failure must not take the rows before it for all of them.
+        [Fact]
+        public async Task A_source_that_failed_goes_on_failing_however_it_is_asked()
+        {
+            static IEnumerable<Row> Failing()
+            {
+                yield return new Row();
+                throw new InvalidDataException("lost");
+            }
+
+            await using var reader = new EntityDataReader<Row>(RowColumns(), Failing());
+            Assert.True(reader.Read());
+            var first = Assert.Throws<InvalidDataException>(() => reader.Read());
+
+            Assert.Same(first, Assert.Throws<InvalidDataException>(() => reader.Read()));
+            Assert.Same(first, Assert.Throws<InvalidDataException>(() => reader.HasRows));
+            Assert.Same(first, await Assert.ThrowsAsync<InvalidDataException>(() => reader.ReadAsync(TestContext.Current.CancellationToken)));
+        }
+
+        [Fact]
+        public void A_source_that_fails_on_its_first_item_has_not_said_it_is_empty()
+        {
+            static IEnumerable<Row> Failing()
+            {
+                yield return Fail();
+
+                static Row Fail() => throw new InvalidDataException("lost");
+            }
+
+            using var reader = new EntityDataReader<Row>(RowColumns(), Failing());
+            var first = Assert.Throws<InvalidDataException>(() => reader.HasRows);
+
+            Assert.Same(first, Assert.Throws<InvalidDataException>(() => reader.HasRows));
+            Assert.Same(first, Assert.Throws<InvalidDataException>(() => reader.Read()));
+        }
+
+        private sealed class Refused;
+
+        private sealed class RefusedRow
+        {
+            public Refused? Value { get; set; }
+        }
+
+        [Fact]
+        public void A_row_that_could_not_be_converted_is_not_passed_over()
+        {
+            var builder = TypeHandlerHarness.SqlServer(b => b.AddTypeHandler<Refused, int>(_ => throw new InvalidDataException("refused"), _ => new Refused()));
+            var columns = TableDescriptorFactory.Create(typeof(RefusedRow), builder.DatabaseFormatter).Columns;
+            using var reader = new EntityDataReader<RefusedRow>(columns, [new RefusedRow { Value = new Refused() }, new RefusedRow()]);
+            var first = Assert.Throws<InvalidDataException>(() => reader.Read());
+
+            Assert.Same(first, Assert.Throws<InvalidDataException>(() => reader.Read()));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_closed_reader_has_no_rows_and_takes_nothing_from_the_source(bool readFirst)
+        {
+            var source = new Source(3);
+            var reader = new EntityDataReader<Row>(RowColumns(), source);
+            if (readFirst)
+                reader.Read();
+
+            reader.Close();
+
+            Assert.False(reader.HasRows);
+            Assert.Equal(readFirst ? 1 : 0, source.Passes);
+        }
+
         [Fact]
         public void A_failure_of_the_source_reaches_the_reader_as_it_is()
         {

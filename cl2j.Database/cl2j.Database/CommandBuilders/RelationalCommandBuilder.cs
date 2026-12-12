@@ -404,6 +404,8 @@ namespace cl2j.Database.CommandBuilders
             var columns = tableDescriptor.Columns.Where(c => !CommandBuilderHelpers.IsSuppliedByTheServer(c)).ToList();
 
             await using var rows = new EntityDataReader<TIn>(columns, items);
+            //Held while the write runs, and released before the source is: it reads nothing until then.
+            using var writing = BulkWriteGuard.Enter(connection);
             var timeout = options.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
 
             await WriteBulkAsync(new BulkWrite(connection, transaction, tableDescriptor, columns, rows, timeout), cancellationToken);

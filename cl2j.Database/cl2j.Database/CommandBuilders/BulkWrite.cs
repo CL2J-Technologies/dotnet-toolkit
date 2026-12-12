@@ -38,7 +38,10 @@ namespace cl2j.Database.CommandBuilders
         ///     type handlers applied, an enum as its integer): each is of the type
         ///     <see cref="DbDataReader.GetFieldType"/> reports for its column, or
         ///     <see cref="DBNull"/>. <see cref="DbDataReader.HasRows"/> says whether there is anything
-        ///     to write. A failure of the source is thrown by <see cref="DbDataReader.Read"/>.
+        ///     to write: it reads the first item, so that it generates that item's key and can throw
+        ///     the failure of the source, as <see cref="DbDataReader.Read"/> does. A reader that
+        ///     threw goes on throwing. It is valid only until <see cref="RelationalCommandBuilder.WriteBulkAsync"/>
+        ///     returns. A library operation on <see cref="Connection"/> is refused until then.
         /// </summary>
         public DbDataReader Rows { get; }
 
