@@ -26,6 +26,10 @@ namespace cl2j.Database.MySql.IntegrationTests
 
             [Column(Json = true, Length = 200)]
             public List<string> Bounded { get; set; } = [];
+
+            //With everything the library writes after the type: DEFAULT, then NOT NULL.
+            [Column(Json = true, Required = true, Default = "(JSON_ARRAY())")]
+            public List<string> Labels { get; set; } = [];
         }
 
         //A lookup table: a two-byte key that nothing else is said about.
@@ -92,10 +96,16 @@ namespace cl2j.Database.MySql.IntegrationTests
             var table = provider.GetRequiredService<IDatabase>().Table<DerivedDocument>();
 
             await table.CreateTable(Token);
-            var id = await table.Insert<int>(new DerivedDocument { Tags = ["b", "a"], Bounded = ["c"] }, Token);
+            var id = await table.Insert<int>(new DerivedDocument { Tags = ["b", "a"], Bounded = ["c"], Labels = ["d"] }, Token);
 
             await using var connection = await fixture.OpenAsync();
             Assert.Equal("longtext", await OfColumn(connection, "DATA_TYPE", "DerivedDocument", "Tags"));
+            //The binary collation of MariaDB's alias, not the one of the table.
+            Assert.Equal("utf8mb4", await OfColumn(connection, "CHARACTER_SET_NAME", "DerivedDocument", "Tags"));
+            Assert.Equal("utf8mb4_bin", await OfColumn(connection, "COLLATION_NAME", "DerivedDocument", "Tags"));
+            Assert.Equal("utf8mb4_bin", await OfColumn(connection, "COLLATION_NAME", "DerivedDocument", "Labels"));
+            Assert.Equal("NO", await OfColumn(connection, "IS_NULLABLE", "DerivedDocument", "Labels"));
+            Assert.Contains("json_array", await OfColumn(connection, "COLUMN_DEFAULT", "DerivedDocument", "Labels"), StringComparison.OrdinalIgnoreCase);
             Assert.Equal("varchar", await OfColumn(connection, "DATA_TYPE", "DerivedDocument", "Bounded"));
             Assert.Equal(["b", "a"], (await table.QueryKey(id, Token))!.Tags);
         }
@@ -115,6 +125,14 @@ namespace cl2j.Database.MySql.IntegrationTests
             Assert.Equal((short)1, first.Id);
             Assert.Equal((short)2, second.Id);
             Assert.Equal("second", (await table.QueryKey(second.Id, Token))!.Name);
+
+            //A bulk insert leaves the key out too. The ids given here are not zero, which the server
+            //would number anyway: a key that was sent would be stored as given.
+            await table.BulkInsert([new DerivedCategory { Id = 100, Name = "third" }, new DerivedCategory { Id = 200, Name = "fourth" }], Token);
+
+            Assert.Equal(
+                [(1, "first"), (2, "second"), (3, "third"), (4, "fourth")],
+                (await table.Query(Token)).Select(c => ((int)c.Id, c.Name)).OrderBy(c => c.Item1));
 
             await using var connection = await fixture.OpenAsync();
             Assert.Equal("smallint", await OfColumn(connection, "DATA_TYPE", "DerivedCategory", "Id"));

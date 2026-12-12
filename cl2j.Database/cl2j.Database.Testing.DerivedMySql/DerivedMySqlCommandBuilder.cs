@@ -38,11 +38,20 @@ namespace cl2j.Database.Testing.DerivedMySql
         }
 
         /// <summary>
-        ///     <c>longtext</c> for a JSON property without a length. MariaDB has no JSON type of its
-        ///     own: <c>json</c> is its alias of <c>longtext</c>.
+        ///     The column MariaDB makes of <c>json</c>, for a JSON property without a length. It has
+        ///     no JSON type of its own: <c>json</c> is its alias of
+        ///     <c>longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin</c>.
+        ///
+        ///     <para>
+        ///     The character set and the collation are written out: a bare <c>longtext</c> takes
+        ///     those of the table, whose collation usually ignores case. MariaDB (10.4.3 and later)
+        ///     also checks the column with <c>json_valid</c>. That check is not reproduced here: the
+        ///     library writes <c>DEFAULT</c> and <c>NOT NULL</c> after this text, and a constraint
+        ///     cannot come before them. A value written by other means is not validated.
+        ///     </para>
         /// </summary>
         protected override string GetJsonColumnType(ColumnAttribute attribute)
-            => attribute.Length <= 0 ? "longtext" : base.GetJsonColumnType(attribute);
+            => attribute.Length <= 0 ? "longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin" : base.GetJsonColumnType(attribute);
 
         /// <summary>
         ///     A <c>short</c> key is also numbered by the server: this family auto-increments any
