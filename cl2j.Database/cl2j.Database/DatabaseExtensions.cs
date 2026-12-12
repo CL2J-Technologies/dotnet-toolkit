@@ -45,7 +45,11 @@ namespace cl2j.Database
         ///     several databases coexist in one container.
         /// </param>
         /// <param name="configure">Sets the options. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
-        /// <param name="commandBuilderFactory">Creates the provider's command builder, once.</param>
+        /// <param name="commandBuilderFactory">
+        ///     Creates the provider's command builder, once. It must return a new builder for each
+        ///     database: resolving a database whose factory returns the builder of another throws an
+        ///     <see cref="InvalidOperationException"/>.
+        /// </param>
         /// <param name="databaseFactory">Creates the provider's database from its options, command builder and logger.</param>
         /// <returns>A builder to continue configuring this database.</returns>
         /// <exception cref="InvalidOperationException">A database with the same name is already registered.</exception>
@@ -71,8 +75,10 @@ namespace cl2j.Database
         /// <param name="configure">Sets the options. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
         /// <param name="commandBuilderFactory">
         ///     Creates the provider's command builder, once, from the service provider. It must return a
-        ///     new instance: a builder carries the table mappings, handlers, type mappers and entity
-        ///     configurations of one database.
+        ///     new builder for each database: one carries the table mappings, handlers, type mappers and
+        ///     entity configurations of one database, and the descriptors made with it are kept for the
+        ///     life of the process. Resolving a database whose factory returns the builder of another
+        ///     throws an <see cref="InvalidOperationException"/>.
         /// </param>
         /// <param name="databaseFactory">Creates the provider's database from its options, command builder and logger.</param>
         /// <returns>A builder to continue configuring this database.</returns>
@@ -98,15 +104,17 @@ namespace cl2j.Database
                     : $"A database named '{name}' is already registered.");
             }
 
-            services.AddSingleton(new DatabaseRegistration(name));
+            var registration = new DatabaseRegistration(name);
+            services.AddSingleton(registration);
             services.AddLogging();
 
             var optionsName = name ?? Options.DefaultName;
             services.AddOptions<DatabaseOptions>(optionsName).Configure(configure).ValidateOnStart();
             services.AddSingleton<IValidateOptions<DatabaseOptions>>(new DatabaseOptionsValidator(optionsName));
 
+            //Claimed before anything is put on it, and whether or not this database has something to put.
             ICommandBuilder CreateCommandBuilder(IServiceProvider provider) => WithMapping(
-                commandBuilderFactory(provider) ?? throw new DatabaseException($"The command builder factory of {Describe(name)} returned null."),
+                Claimed(commandBuilderFactory(provider) ?? throw new DatabaseException($"The command builder factory of {Describe(name)} returned null."), registration),
                 provider,
                 name,
                 provider.GetServices<TableMapRegistration>().Where(r => r.Name == name).ToDictionary(r => r.Type, r => r.Table),
@@ -334,6 +342,20 @@ namespace cl2j.Database
 
         private static string Describe(string? name) => name is null ? "the default database" : $"the database '{name}'";
 
+        //A builder carries what was registered on its database, and the descriptors made with it are
+        //cached on the instance: a second database would read and write with the tables of the first,
+        //or replace them, without an error.
+        private static ICommandBuilder Claimed(ICommandBuilder commandBuilder, DatabaseRegistration claimant)
+        {
+            if (commandBuilder is RelationalCommandBuilder relational && relational.Claim(claimant) is var holder && !ReferenceEquals(holder, claimant))
+            {
+                var other = holder.Name == claimant.Name ? $"{Describe(holder.Name)} of another service collection" : Describe(holder.Name);
+                throw new InvalidOperationException($"The command builder factory of {Describe(claimant.Name)} returned the instance that {other} already uses. The factory must return a new builder for each database.");
+            }
+
+            return commandBuilder;
+        }
+
         /// <summary>
         ///     Hands a new command builder the table mappings, handlers, type mappers and entity
         ///     configurations registered on its database, and the key generators the configurations
@@ -417,7 +439,7 @@ namespace cl2j.Database
         }
 
         /// <summary>Marks a name as taken, so that registering it twice fails with a clear message.</summary>
-        private sealed record DatabaseRegistration(string? Name);
+        internal sealed record DatabaseRegistration(string? Name);
 
         private sealed record TableMapRegistration(string? Name, Type Type, TableName Table);
 

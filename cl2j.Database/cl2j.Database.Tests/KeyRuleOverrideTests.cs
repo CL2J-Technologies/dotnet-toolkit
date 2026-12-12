@@ -116,6 +116,72 @@ namespace cl2j.Database.Tests
             return Assert.Single(connection.Commands).CommandText;
         }
 
+        /// <summary>A provider that only adds the string to the keys its server supplies.</summary>
+        private sealed class SuppliesStrings : TestProviderCommandBuilder
+        {
+            protected override bool IsServerSuppliedType(Type storedType)
+                => storedType == typeof(string) || base.IsServerSuppliedType(storedType);
+        }
+
+        //A string comes from a column default, like a Guid: no "last identity" function reports it.
+        [Fact]
+        public void A_string_key_the_server_supplies_is_not_read_back_unless_the_builder_says_so()
+        {
+            var builder = new SuppliesStrings();
+
+            Assert.False(builder.HasIdentityReadBack(Describe<Ticket>(builder).Keys[0]));
+            Assert.Equal("INSERT INTO `Ticket` (`Position`) VALUES (@Position)", builder.GetInsertStatement(typeof(Ticket)).Text);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("Archive")]
+        public async Task Insert_leaves_a_string_key_the_server_supplies_as_it_was(string? table)
+        {
+            var item = new Ticket { Id = "mine" };
+
+            //What MySQL answers LAST_INSERT_ID() with when the table has no identity.
+            var text = await Insert(new SuppliesStrings(), item, 0UL, table);
+
+            Assert.DoesNotContain("SELECT ID()", text);
+            Assert.Equal("mine", item.Id);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("Archive")]
+        public async Task An_insert_asked_for_a_value_leaves_a_string_key_the_server_supplies_as_it_was(string? table)
+        {
+            var item = new Ticket { Id = "mine" };
+            var connection = Connection(new SuppliesStrings(), 0UL);
+
+            if (table is null)
+                await connection.Insert<Ticket, string>(item);
+            else
+                await connection.Table<Ticket>(table).Insert<string>(item, Token);
+
+            Assert.DoesNotContain("SELECT ID()", Assert.Single(connection.Commands).CommandText);
+            Assert.Equal("mine", item.Id);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("Archive")]
+        public async Task A_bulk_insert_leaves_out_a_string_key_the_server_supplies_and_keeps_it_on_the_item(string? table)
+        {
+            var builder = new SuppliesStrings();
+            var connection = Connection(builder);
+            var item = new Ticket { Id = "mine" };
+
+            if (table is null)
+                await connection.BulkInsert([item], Token);
+            else
+                await connection.Table<Ticket>(table).BulkInsert([item], Token);
+
+            Assert.Equal(["Position"], builder.LastBulk!.Columns.Select(c => c.Name));
+            Assert.Equal("mine", item.Id);
+        }
+
         [Fact]
         public void The_source_of_a_key_follows_the_rule_of_the_builder()
         {
