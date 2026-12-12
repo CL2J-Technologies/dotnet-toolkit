@@ -34,6 +34,50 @@ namespace cl2j.Database.IntegrationTests
             Assert.Equal(complete ? 3 : 0, await Stored());
         }
 
+        public enum Interruption
+        {
+            Cancellation,
+            SourceFailure,
+            DuplicateKey,
+        }
+
+        //A copy with a transaction of its own, nested in one of the connection, would roll both back:
+        //what is written afterwards would then be committed on its own, whatever becomes of the scope.
+        [Theory]
+        [InlineData(Interruption.Cancellation)]
+        [InlineData(Interruption.SourceFailure)]
+        [InlineData(Interruption.DuplicateKey)]
+        public async Task What_follows_a_bulk_insert_that_stopped_in_a_transaction_of_the_connection_is_still_part_of_it(Interruption stop)
+        {
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+            IEnumerable<StreamedRow> Stopping()
+            {
+                for (var i = 0; i < 2500; ++i)
+                    yield return new StreamedRow { Id = stop == Interruption.DuplicateKey && i == 2000 ? "0" : $"{i}" };
+
+                if (stop == Interruption.SourceFailure)
+                    throw new InvalidDataException("lost");
+                if (stop == Interruption.Cancellation)
+                    cancellation.Cancel();
+
+                yield return new StreamedRow { Id = "last" };
+            }
+
+            await using (var connection = await OpenAsync())
+            {
+                using var transaction = new CommittableTransaction();
+                connection.EnlistTransaction(transaction);
+
+                await connection.BulkInsert([new StreamedRow { Id = "before" }], Cancel);
+                Assert.NotNull(await Record.ExceptionAsync(() => connection.BulkInsert(Stopping(), cancellation.Token)));
+                await Record.ExceptionAsync(() => connection.BulkInsert([new StreamedRow { Id = "after" }], Cancel));
+
+                transaction.Rollback();
+            }
+
+            Assert.Equal(0, await Stored());
+        }
+
         //Enlisted by hand: no transaction is current, and only the connection knows it is in one.
         [Theory]
         [InlineData(true)]

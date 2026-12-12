@@ -41,10 +41,11 @@ namespace cl2j.Database.SqlServer
         {
             var sqlConnection = write.Connection as SqlConnection ?? throw new DatabaseException($"SqlConnection required. '{write.Connection.GetType().Name}' received.");
 
-            //Without a transaction of the caller the copy has one of its own, so that a copy that
-            //fails or is cancelled writes nothing: it would keep the rows it had sent. In an ambient
-            //or enlisted transaction, the copy stays part of that one.
-            var options = write.Transaction is null ? SqlBulkCopyOptions.UseInternalTransaction : SqlBulkCopyOptions.Default;
+            //Outside any transaction the copy has one of its own, so that a copy that fails or is
+            //cancelled writes nothing: it would keep the rows it had sent.
+            var options = write.Transaction is null && !await IsInATransaction(sqlConnection, cancellationToken)
+                ? SqlBulkCopyOptions.UseInternalTransaction
+                : SqlBulkCopyOptions.Default;
             using var bulkCopy = new SqlBulkCopy(sqlConnection, options, write.Transaction as SqlTransaction);
 
             bulkCopy.DestinationTableName = write.Table.NameFormatted;
@@ -54,6 +55,16 @@ namespace cl2j.Database.SqlServer
 
             bulkCopy.BulkCopyTimeout = write.TimeoutSeconds;
             await bulkCopy.WriteToServerAsync(write.Rows, cancellationToken);
+        }
+
+        //A transaction no SqlTransaction was passed for, ambient or enlisted by hand: only the
+        //server knows of both. A copy with a transaction of its own would nest in it, and its
+        //rollback would roll back both, leaving what the caller writes next outside the transaction.
+        private static async Task<bool> IsInATransaction(SqlConnection connection, CancellationToken cancellationToken)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT @@TRANCOUNT";
+            return (int)(await command.ExecuteScalarAsync(cancellationToken))! > 0;
         }
 
         protected override string QuoteIdentifier(string name)
