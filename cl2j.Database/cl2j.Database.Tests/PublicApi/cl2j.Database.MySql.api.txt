@@ -1,9 +1,25 @@
+ctor public cl2j.Database.MySql.MySqlCommandBuilder()
+ctor public cl2j.Database.MySql.MySqlCommandBuilder(cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator)
 ctor public cl2j.Database.MySql.MySqlDatabase(string connectionString, cl2j.Database.Databases.DatabaseOptions options, Microsoft.Extensions.Logging.ILogger logger)
 ctor public cl2j.Database.MySql.MySqlDatabase(string connectionString, cl2j.Database.Databases.DatabaseOptions options, Microsoft.Extensions.Logging.ILogger logger, cl2j.Database.CommandBuilders.ICommandBuilder commandBuilder)
+method protected override System.Threading.Tasks.Task cl2j.Database.MySql.MySqlCommandBuilder.WriteBulkAsync(cl2j.Database.CommandBuilders.BulkWrite write, System.Threading.CancellationToken cancellationToken)
+method protected override bool cl2j.Database.MySql.MySqlCommandBuilder.IsParameterName(string name)
+method protected override string cl2j.Database.MySql.MySqlCommandBuilder.GetIdentityRetrieval(cl2j.Database.Descriptors.TableDescriptor table, cl2j.Database.Descriptors.ColumnDescriptor identity)
+method protected override string cl2j.Database.MySql.MySqlCommandBuilder.GetJsonColumnType(cl2j.Database.DataAnnotations.ColumnAttribute attribute)
+method protected override string cl2j.Database.MySql.MySqlCommandBuilder.QuoteIdentifier(string name)
+method protected override string? cl2j.Database.MySql.MySqlCommandBuilder.MapClrType(System.Type type, cl2j.Database.Descriptors.ColumnDescriptor column)
 method public override System.Threading.Tasks.Task<System.Data.Common.DbConnection> cl2j.Database.MySql.MySqlDatabase.CreateConnection()
+method public override bool cl2j.Database.MySql.MySqlCommandBuilder.Support(System.Data.Common.DbConnection connection)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.MySql.MySqlDatabaseExtensions.AddMySqlDatabase(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator = null)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.MySql.MySqlDatabaseExtensions.AddMySqlDatabase(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator = null)
+method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.MySql.MySqlDatabaseExtensions.AddMySqlDatabase<TBuilder>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, System.Func<System.IServiceProvider, TBuilder> builder) where TBuilder : cl2j.Database.MySql.MySqlCommandBuilder
+method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.MySql.MySqlDatabaseExtensions.AddMySqlDatabase<TBuilder>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, System.Func<System.IServiceProvider, TBuilder> builder) where TBuilder : cl2j.Database.MySql.MySqlCommandBuilder
 method public static void cl2j.Database.MySql.MySql.Register(cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator = null)
+property protected override string cl2j.Database.MySql.MySqlCommandBuilder.CurrentSchemaExpression { get; }
+property protected override string cl2j.Database.MySql.MySqlCommandBuilder.GuidKeyDeclaration { get; }
+property protected override string cl2j.Database.MySql.MySqlCommandBuilder.IdentityKeyDeclaration { get; }
+property protected virtual int cl2j.Database.MySql.MySqlCommandBuilder.InsertBatchRows { get; }
+type public class cl2j.Database.MySql.MySqlCommandBuilder : cl2j.Database.CommandBuilders.RelationalCommandBuilder, cl2j.Database.CommandBuilders.ICommandBuilder, cl2j.Database.Descriptors.IDatabaseFormatter
 type public class cl2j.Database.MySql.MySqlDatabase : cl2j.Database.Databases.BaseDatabase, cl2j.Database.Databases.IDatabase
 type public static class cl2j.Database.MySql.MySql
 type public static class cl2j.Database.MySql.MySqlDatabaseExtensions

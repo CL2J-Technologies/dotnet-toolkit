@@ -56,6 +56,48 @@ namespace cl2j.Database.PostgreSql
             return services.AddDatabaseProvider(name, configure, () => new PostgreSqlCommandBuilder(identifierGenerator), CreateDatabase);
         }
 
+        /// <summary>
+        ///     Registers the PostgreSQL database with a command builder of your own, derived from
+        ///     <see cref="PostgreSqlCommandBuilder"/>, in place of the one of the library.
+        /// </summary>
+        /// <typeparam name="TBuilder">The derived command builder.</typeparam>
+        /// <param name="services">The service collection.</param>
+        /// <param name="configure">Sets the options. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
+        /// <param name="builder">
+        ///     Makes the command builder, once, from the service provider. It must return a new
+        ///     instance: a builder carries the table mappings, handlers, type mappers and entity
+        ///     configurations of one database.
+        /// </param>
+        /// <returns>A builder to continue configuring this database.</returns>
+        public static IDatabaseBuilder AddPostgreSqlDatabase<TBuilder>(this IServiceCollection services, Action<DatabaseOptions> configure, Func<IServiceProvider, TBuilder> builder)
+            where TBuilder : PostgreSqlCommandBuilder
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+            return services.AddDatabaseProvider(null, configure, builder, CreateDatabase);
+        }
+
+        /// <summary>
+        ///     Registers a named PostgreSQL database with a command builder of your own, derived from
+        ///     <see cref="PostgreSqlCommandBuilder"/>. Each named database can have its own kind.
+        /// </summary>
+        /// <typeparam name="TBuilder">The derived command builder.</typeparam>
+        /// <param name="services">The service collection.</param>
+        /// <param name="name">The name of this database. Must be unique among the databases in the container.</param>
+        /// <param name="configure">Sets the options. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
+        /// <param name="builder">
+        ///     Makes the command builder, once, from the service provider. It must return a new
+        ///     instance: a builder carries the table mappings, handlers, type mappers and entity
+        ///     configurations of one database.
+        /// </param>
+        /// <returns>A builder to continue configuring this database.</returns>
+        public static IDatabaseBuilder AddPostgreSqlDatabase<TBuilder>(this IServiceCollection services, string name, Action<DatabaseOptions> configure, Func<IServiceProvider, TBuilder> builder)
+            where TBuilder : PostgreSqlCommandBuilder
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentNullException.ThrowIfNull(builder);
+            return services.AddDatabaseProvider(name, configure, builder, CreateDatabase);
+        }
+
         private static PostgreSqlDatabase CreateDatabase(DatabaseOptions options, ICommandBuilder commandBuilder, Microsoft.Extensions.Logging.ILogger logger)
             => new(options.ConnectionString!, options, logger, commandBuilder);
     }

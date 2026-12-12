@@ -1,4 +1,5 @@
-﻿using cl2j.Database.CommandBuilders;
+﻿using System.Runtime.CompilerServices;
+using cl2j.Database.CommandBuilders;
 using cl2j.Database.Configuration;
 using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
@@ -48,11 +49,39 @@ namespace cl2j.Database
         /// <param name="databaseFactory">Creates the provider's database from its options, command builder and logger.</param>
         /// <returns>A builder to continue configuring this database.</returns>
         /// <exception cref="InvalidOperationException">A database with the same name is already registered.</exception>
+        //The priority keeps a bare null for the factory, which both forms could take, meaning this one.
+        [OverloadResolutionPriority(1)]
         public static IDatabaseBuilder AddDatabaseProvider(
             this IServiceCollection services,
             string? name,
             Action<DatabaseOptions> configure,
             Func<ICommandBuilder> commandBuilderFactory,
+            Func<DatabaseOptions, ICommandBuilder, ILogger, IDatabase> databaseFactory)
+        {
+            ArgumentNullException.ThrowIfNull(commandBuilderFactory);
+            return services.AddDatabaseProvider(name, configure, _ => commandBuilderFactory(), databaseFactory);
+        }
+
+        /// <summary>
+        ///     <see cref="AddDatabaseProvider(IServiceCollection, string?, Action{DatabaseOptions}, Func{ICommandBuilder}, Func{DatabaseOptions, ICommandBuilder, ILogger, IDatabase})"/>
+        ///     for a command builder that is made from the services of the application.
+        /// </summary>
+        /// <param name="services">The service collection.</param>
+        /// <param name="name"><c>null</c> for the default database, else the name of this one.</param>
+        /// <param name="configure">Sets the options. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
+        /// <param name="commandBuilderFactory">
+        ///     Creates the provider's command builder, once, from the service provider. It must return a
+        ///     new instance: a builder carries the table mappings, handlers, type mappers and entity
+        ///     configurations of one database.
+        /// </param>
+        /// <param name="databaseFactory">Creates the provider's database from its options, command builder and logger.</param>
+        /// <returns>A builder to continue configuring this database.</returns>
+        /// <exception cref="InvalidOperationException">A database with the same name is already registered.</exception>
+        public static IDatabaseBuilder AddDatabaseProvider(
+            this IServiceCollection services,
+            string? name,
+            Action<DatabaseOptions> configure,
+            Func<IServiceProvider, ICommandBuilder> commandBuilderFactory,
             Func<DatabaseOptions, ICommandBuilder, ILogger, IDatabase> databaseFactory)
         {
             ArgumentNullException.ThrowIfNull(services);
@@ -77,7 +106,7 @@ namespace cl2j.Database
             services.AddSingleton<IValidateOptions<DatabaseOptions>>(new DatabaseOptionsValidator(optionsName));
 
             ICommandBuilder CreateCommandBuilder(IServiceProvider provider) => WithMapping(
-                commandBuilderFactory(),
+                commandBuilderFactory(provider) ?? throw new DatabaseException($"The command builder factory of {Describe(name)} returned null."),
                 provider,
                 name,
                 provider.GetServices<TableMapRegistration>().Where(r => r.Name == name).ToDictionary(r => r.Type, r => r.Table),
@@ -303,6 +332,8 @@ namespace cl2j.Database
             return builder;
         }
 
+        private static string Describe(string? name) => name is null ? "the default database" : $"the database '{name}'";
+
         /// <summary>
         ///     Hands a new command builder the table mappings, handlers, type mappers and entity
         ///     configurations registered on its database, and the key generators the configurations
@@ -315,7 +346,7 @@ namespace cl2j.Database
             if (tables.Count == 0 && handlers.Count == 0 && mappers.Count == 0 && entities.Count == 0)
                 return commandBuilder;
 
-            var database = name is null ? "the default database" : $"the database '{name}'";
+            var database = Describe(name);
             if (commandBuilder is not RelationalCommandBuilder relational)
             {
                 var registered = handlers.Count > 0 ? "Type handlers are" : mappers.Count > 0 ? "A type mapper is" : tables.Count > 0 ? "A table mapping is" : "An entity configuration is";
