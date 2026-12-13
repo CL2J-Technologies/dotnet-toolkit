@@ -31,6 +31,7 @@ namespace cl2j.Database.Helpers
         private static readonly MethodInfo GetDateTime = ReaderMethod(nameof(DbDataReader.GetDateTime));
         private static readonly MethodInfo GetValue = ReaderMethod(nameof(DbDataReader.GetValue));
         private static readonly MethodInfo IsDBNull = ReaderMethod(nameof(DbDataReader.IsDBNull));
+        private static readonly MethodInfo ToGuid = ValuesMethod(nameof(DbReaderValues.ToGuid));
         private static readonly MethodInfo Json = typeof(DbReaderValues).GetMethod(nameof(DbReaderValues.Json))!;
         private static readonly MethodInfo Handled = ValuesMethod(nameof(DbReaderValues.Handled));
         private static readonly MethodInfo HandledNullable = ValuesMethod(nameof(DbReaderValues.HandledNullable));
@@ -180,7 +181,7 @@ namespace cl2j.Database.Helpers
                 Expression.Condition(
                     Expression.TypeIs(boxed, typeof(DBNull)),
                     Expression.Default(type),
-                    Convert(boxed, type)));
+                    Convert(boxed, type, reader, ordinal)));
         }
 
         //The read of a column that holds a value, without a DBNull check: its typed getter when the
@@ -191,7 +192,7 @@ namespace cl2j.Database.Helpers
                 return Expression.Call(reader, getter, ordinal);
             if (type.IsEnum)
                 return ToEnum(Expression.Call(reader, GetInt32, ordinal), type);
-            return Convert(Expression.Call(reader, GetValue, ordinal), type);
+            return Convert(Expression.Call(reader, GetValue, ordinal), type, reader, ordinal);
         }
 
         /// <summary>
@@ -210,16 +211,22 @@ namespace cl2j.Database.Helpers
             }
         }
 
-        /// <summary>The boxed value as the property type: a conversion of <see cref="DbReaderValues"/> when the type has one, an unboxing cast otherwise.</summary>
-        private static Expression Convert(Expression boxed, Type type)
+        /// <summary>
+        ///     The boxed value as the property type: a conversion of <see cref="DbReaderValues"/> when the
+        ///     type has one, an unboxing cast otherwise. A Guid also takes the reader and the ordinal, to
+        ///     read the column again when the value is bytes.
+        /// </summary>
+        private static Expression Convert(Expression boxed, Type type, ParameterExpression reader, Expression ordinal)
         {
             var underlying = Nullable.GetUnderlyingType(type) ?? type;
-            if (Conversions.TryGetValue(underlying, out var conversion))
-            {
-                Expression converted = Expression.Call(conversion, boxed);
-                return underlying == type ? converted : Expression.Convert(converted, type);
-            }
-            return Expression.Convert(boxed, type);
+            Expression converted;
+            if (underlying == Types.TypeGuid)
+                converted = Expression.Call(ToGuid, boxed, reader, ordinal);
+            else if (Conversions.TryGetValue(underlying, out var conversion))
+                converted = Expression.Call(conversion, boxed);
+            else
+                return Expression.Convert(boxed, type);
+            return underlying == type ? converted : Expression.Convert(converted, type);
         }
 
         //Through the underlying type: an enum declared over long or byte is still read from an int column.

@@ -223,7 +223,7 @@ namespace cl2j.Database.Generators
                     return $"var {v} = reader.{getter}({o});";
                 if (type.TypeKind == TypeKind.Enum)
                     return $"var {v} = ({t})reader.GetInt32({o});";
-                return $"var {v} = {Convert($"reader.GetValue({o})", type, t)};";
+                return $"var {v} = {Convert($"reader.GetValue({o})", type, t, o)};";
             }
 
             if (type.TypeKind == TypeKind.Enum)
@@ -236,7 +236,7 @@ namespace cl2j.Database.Generators
             }
 
             var x = $"x{index}";
-            return $"var {x} = reader.GetValue({o});\n            var {v} = {x} is global::System.DBNull ? default({t}) : {Convert(x, type, t)};";
+            return $"var {x} = reader.GetValue({o});\n            var {v} = {x} is global::System.DBNull ? default({t}) : {Convert(x, type, t, o)};";
         }
 
         //The types cl2j.Database maps by itself (its BuiltInTypes), read here without a handler. A type
@@ -247,15 +247,18 @@ namespace cl2j.Database.Generators
                || IsSystemType(type, "TimeSpan")
                || type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Byte };
 
-        private static string Convert(string boxed, ITypeSymbol type, string typeName)
+        //A Guid also takes the reader and the ordinal, to read the column again when the value is bytes.
+        private static string Convert(string boxed, ITypeSymbol type, string typeName, string ordinal)
         {
             var underlying = NullableOf(type) ?? type;
-            var conversion = Conversion(underlying);
-            if (conversion is null)
+            string call;
+            if (IsSystemType(underlying, "Guid"))
+                call = $"{Values}.ToGuid({boxed}, reader, {ordinal})";
+            else if (Conversion(underlying) is { } conversion)
+                call = $"{Values}.{conversion}({boxed})";
+            else
                 return $"({typeName}){boxed}";
-            return SymbolEqualityComparer.Default.Equals(underlying, type)
-                ? $"{Values}.{conversion}({boxed})"
-                : $"({typeName}){Values}.{conversion}({boxed})";
+            return SymbolEqualityComparer.Default.Equals(underlying, type) ? call : $"({typeName}){call}";
         }
 
         private static string? TypedGetter(ITypeSymbol type) => type.SpecialType switch

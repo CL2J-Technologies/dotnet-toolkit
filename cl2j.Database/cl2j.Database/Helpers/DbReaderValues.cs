@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Data.Common;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using cl2j.Database.TypeHandlers;
 
@@ -62,6 +63,24 @@ namespace cl2j.Database.Helpers
             float f => f,
             _ => Convert.ToSingle(value, CultureInfo.InvariantCulture)
         };
+
+        /// <summary>
+        ///     A <see cref="Guid"/> is passed through. Bytes (MySqlConnector 3 hands them back for a
+        ///     <c>varbinary(16)</c> under <c>GuidFormat=Binary16</c>) are read again through
+        ///     <see cref="DbDataReader.GetGuid"/>: their order depends on the connection, which only the
+        ///     driver knows.
+        /// </summary>
+        /// <param name="value">What <see cref="DbDataReader.GetValue"/> returned for the column.</param>
+        /// <param name="reader">The reader the value came from, positioned on the same row.</param>
+        /// <param name="ordinal">The column the value came from.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Guid ToGuid(object value, DbDataReader reader, int ordinal)
+            => value is Guid g ? g : GuidNotHandedBack(value, reader, ordinal);
+
+        //Apart from ToGuid, which stays the type test and unboxing a cast is. Anything but bytes fails
+        //as that cast does.
+        private static Guid GuidNotHandedBack(object value, DbDataReader reader, int ordinal)
+            => value is byte[] ? reader.GetGuid(ordinal) : (Guid)value;
 
         /// <summary>
         ///     A <see cref="DateTime"/> is read as the UTC instant, which is how Npgsql and MySqlConnector
