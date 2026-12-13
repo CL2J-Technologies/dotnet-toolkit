@@ -75,8 +75,8 @@ public Guid Id { get; set; }
 - Do not combine `Binary16` with a `char(36)` column: `Insert` and the batched insert fail (or, for
   bytes that happen to be valid text, store 16 characters), and the bulk copy stores 32 hexadecimal
   digits without hyphens.
-- On `varbinary(16)`, only a key with no generator and a `[Column(Required = true)]` property of type
-  `Guid` (not `Guid?`) are read as a `Guid` (see below).
+- A `varbinary(16)` column is read too: `GetValue` hands back its bytes, and the library then reads it
+  through `GetGuid`. In your own code, call `GetGuid`.
 
 Pinned by `GuidFormatTests`.
 
@@ -138,8 +138,7 @@ changed. What your application can notice:
 
 | Change | To keep the old behaviour |
 |---|---|
-| Under `GuidFormat=Binary16`, a `varbinary(16)` column is no longer a `Guid` to `GetValue`. An optional `Guid` or `Guid?` property, and a Guid key with a key generator, throw `InvalidCastException` when read. | Change the column to `binary(16)` (`ALTER TABLE ... MODIFY`), or, when it is never null, make the property a `Guid` (not `Guid?`) marked `[Column(Required = true)]`. In your own code, call `GetGuid` instead of `GetValue`. |
-| For the same reason, a 16-byte `byte[]` property on `varbinary(16)` can now be read under `Binary16`. Your own code that expected a `Guid` from `GetValue` gets bytes. | Call `GetGuid`. |
+| Under `GuidFormat=Binary16`, a `varbinary(16)` column is no longer a `Guid` to `GetValue`: your own code that expected one gets bytes. A 16-byte `byte[]` property on such a column can now be read. `Guid` properties and keys read as before. | Call `GetGuid`. |
 | Traces follow the stable database conventions only: `db.system`, `db.statement`, `db.name`, `db.user`, `db.connection_string`, the `net.*` tags and the `exception` event are gone, and `OTEL_SEMCONV_STABILITY_OPT_IN` is ignored. `WithSemanticConventionsKinds` is obsolete and does nothing. | Update dashboards and alerts to the new names (`db.system.name`, `db.query.text`, `db.namespace`, ...). |
 | A `TransactionScope` with `IsolationLevel.Unspecified` runs `SERIALIZABLE` instead of the server default. | Name the level in `TransactionOptions`, for example `IsolationLevel.RepeatableRead`. |
 | With `ConnectionReset=False`, a pooled connection whose database was changed keeps its session state (variables, temporary tables) when it is reused. | Leave `ConnectionReset` at its default, `True`. |
