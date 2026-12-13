@@ -6,6 +6,8 @@ using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
+using cl2j.Database.MySql;
+using cl2j.Database.PostgreSql;
 using cl2j.Database.SqlServer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -63,6 +65,8 @@ namespace cl2j.Database.Tests
             Assert.Equal(["id", "customer_id", "unit_label"], ColumnNames(table));
             Assert.Equal("[customer_id]", Column(table, nameof(CvOrderLine.CustomerId)).NameFormatted);
             Assert.Equal("customer_id", Column(table, nameof(CvOrderLine.CustomerId)).ParameterName);
+            //A type hook that reads the attribute sees the name, as one given by [Column(Name)].
+            Assert.Equal("customer_id", Column(table, nameof(CvOrderLine.CustomerId)).ColumnAtribute.Name);
             Assert.StartsWith("INSERT INTO [cv_order_line] ([customer_id],[unit_label]) VALUES (@customer_id,@unit_label)",
                 builder.GetInsertStatement(typeof(CvOrderLine)).Text, StringComparison.Ordinal);
         }
@@ -251,6 +255,198 @@ namespace cl2j.Database.Tests
 
         #endregion
 
+        #region Keys
+
+        private static void CodeKey(ConventionsBuilder conventions) => conventions.Key(p => p.Name == "Code");
+
+        [Fact]
+        public void The_key_convention_makes_the_key_of_a_type_that_declares_none()
+        {
+            var byString = Assert.Single(Describe<CvCodeRow>(b => b.Conventions(CodeKey)).Keys);
+            var byInt = Assert.Single(Describe<CvNumberedRow>(b => b.Conventions(CodeKey)).Keys);
+
+            Assert.Equal("Code", byString.Name);
+            Assert.Equal(Keys.KeySource.Caller, byString.KeySource);
+            Assert.Equal(Keys.KeySource.Server, byInt.KeySource);
+            Assert.True(byString.IsKey);
+        }
+
+        [Fact]
+        public void Several_matches_make_a_composite_key_in_declaration_order()
+        {
+            var table = Describe<CvPairRow>(b => b.Conventions(c => c.Key(p => p.Name.EndsWith("Id", StringComparison.Ordinal))));
+
+            Assert.Equal(["OrderId", "LineId"], table.Keys.Select(k => k.Name));
+            Assert.All(table.Keys, k => Assert.True(k.IsPartOfCompositeKey));
+            Assert.All(table.Keys, k => Assert.Equal(Keys.KeySource.Caller, k.KeySource));
+        }
+
+        [Fact]
+        public void The_key_convention_replaces_the_Id_rule()
+        {
+            var table = Describe<CvCodeRow>(b => b.Conventions(c => c.Key(_ => false)));
+
+            Assert.Empty(table.Keys);
+            Assert.False(Column(table, "Id").IsKey);
+        }
+
+        [Fact]
+        public void A_declared_key_wins_and_the_convention_is_not_asked()
+        {
+            var asked = new List<string>();
+            var builder = Builder(b => b
+                .Entity<CvCodeRow>(e => e.Key(o => o.Id))
+                .Conventions(c => c.Key(p =>
+                {
+                    asked.Add(p.Name);
+                    return true;
+                })));
+
+            var inCode = TableDescriptorFactory.Create(typeof(CvCodeRow), builder.DatabaseFormatter);
+            var byAttribute = TableDescriptorFactory.Create(typeof(CvDeclaredKeyRow), builder.DatabaseFormatter);
+
+            Assert.Equal("Id", Assert.Single(inCode.Keys).Name);
+            Assert.Equal("Number", Assert.Single(byAttribute.Keys).Name);
+            Assert.Empty(asked);
+        }
+
+        [Fact]
+        public void The_key_convention_sees_only_the_mapped_properties_of_an_entity()
+        {
+            var asked = new List<string>();
+            var builder = Builder(b => b.Conventions(c => c.Key(p =>
+            {
+                asked.Add(p.Name);
+                return false;
+            })));
+            var filter = new { Code = "x" };
+
+            builder.GetQueryStatement(typeof(CvIgnoredRow), filter.GetType());
+
+            Assert.Equal(["Id"], asked);
+        }
+
+        [Fact]
+        public void A_key_convention_reads_the_property_and_not_the_column_name()
+        {
+            var table = Describe<CvNumberedRow>(b => b.Conventions(c =>
+            {
+                SnakeCase(c);
+                CodeKey(c);
+            }));
+
+            Assert.Equal("code", Assert.Single(table.Keys).Name);
+        }
+
+        [Fact]
+        public void A_key_convention_that_throws_is_the_inner_exception()
+        {
+            var failure = new KeyNotFoundException("no key rule for it");
+
+            var exception = Assert.Throws<DatabaseException>(() => Describe<CvCodeRow>(b => b.Conventions(c => c.Key(_ => throw failure))));
+
+            Assert.Contains("CvCodeRow.Id", exception.Message, StringComparison.Ordinal);
+            Assert.Same(failure, exception.InnerException);
+        }
+
+        [Fact]
+        public void A_key_convention_that_changes_the_keys_does_not_share_the_reader_of_the_type()
+        {
+            //Read first on the database that does not make Id the key: its Id may be NULL, which a
+            //key is not checked for.
+            var unkeyed = Describe<CvKeyReadRow>(b => b.Conventions(c => c.Key(_ => false)));
+            var plain = Describe<CvKeyReadRow>(_ => { });
+
+            var unkeyedReader = DbReaderExtensions.GetRowReader<CvKeyReadRow>(unkeyed);
+            var plainReader = DbReaderExtensions.GetRowReader<CvKeyReadRow>(plain);
+
+            Assert.False(unkeyedReader.IsGenerated);
+            Assert.True(plainReader.IsGenerated);
+        }
+
+        [Fact]
+        public void A_key_convention_that_agrees_with_the_Id_rule_keeps_the_generated_reader()
+        {
+            var table = Describe<CvSameKeyReadRow>(b => b.Conventions(c => c.Key(p => p.Name == "Id")));
+
+            Assert.True(DbReaderExtensions.GetRowReader<CvSameKeyReadRow>(table).IsGenerated);
+        }
+
+        #endregion
+
+        #region String length
+
+        [Fact]
+        public void The_default_length_is_the_length_of_a_string_that_declares_none()
+        {
+            var table = Describe<CvTextRow>(b => b
+                .AddTypeHandler<CvCode, string>(c => c.Value, v => new CvCode(v))
+                .AddTypeHandler<CvNumber, int>(c => c.Value, v => new CvNumber(v))
+                .Conventions(c => c.DefaultStringLength(80)));
+
+            Assert.Equal(80, Column(table, nameof(CvTextRow.Plain)).Length);
+            Assert.Equal(80, Column(table, nameof(CvTextRow.Plain)).ColumnAtribute.Length);
+            Assert.Equal(80, Column(table, nameof(CvTextRow.Handled)).Length);
+            Assert.Equal(12, Column(table, nameof(CvTextRow.Sized)).Length);
+            Assert.Equal(0, Column(table, nameof(CvTextRow.Typed)).Length);
+            Assert.Equal(0, Column(table, nameof(CvTextRow.Document)).Length);
+            Assert.Equal(0, Column(table, nameof(CvTextRow.Number)).Length);
+            Assert.Equal(0, Column(table, nameof(CvTextRow.Amount)).Length);
+            Assert.Equal(0, Column(table, nameof(CvTextRow.Id)).Length);
+        }
+
+        [Fact]
+        public void Without_the_convention_a_string_keeps_no_length()
+        {
+            var table = Describe<CvTableOnlyRow>(b => b.Conventions(c => c.TableName(t => t.Name)));
+
+            Assert.Equal(0, Column(Describe<CvTextRow>(b => b.Conventions(SnakeCase)), nameof(CvTextRow.Plain)).Length);
+            Assert.Equal(50, Column(table, nameof(CvTableOnlyRow.Caption)).Length);
+        }
+
+        [Theory]
+        [InlineData("SqlServer", "varchar(80)")]
+        [InlineData("MySql", "varchar(80)")]
+        [InlineData("PostgreSql", "varchar(80)")]
+        public void The_default_length_is_written_in_the_create_table_of_each_provider(string provider, string type)
+        {
+            var services = new ServiceCollection();
+            var database = provider switch
+            {
+                "SqlServer" => services.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString),
+                "MySql" => services.AddMySqlDatabase(o => o.ConnectionString = ConnectionString),
+                _ => services.AddPostgreSqlDatabase(o => o.ConnectionString = ConnectionString)
+            };
+            database.Conventions(c => c.DefaultStringLength(80));
+            using var container = services.BuildServiceProvider();
+
+            //A string key is refused without a length: the convention gives it one.
+            var ddl = container.GetRequiredService<ICommandBuilder>().GetCreateTableStatement(typeof(CvStringKeyRow)).Text;
+
+            Assert.Equal(2, ddl.Split(type, StringSplitOptions.None).Length - 1);
+        }
+
+        [Fact]
+        public void A_length_alone_keeps_the_generated_reader()
+        {
+            var table = Describe<CvSizedReadRow>(b => b.Conventions(c => c.DefaultStringLength(80)));
+
+            Assert.Equal(80, Column(table, nameof(CvSizedReadRow.Name)).Length);
+            Assert.True(DbReaderExtensions.GetRowReader<CvSizedReadRow>(table).IsGenerated);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-1)]
+        public void A_default_length_below_one_is_refused(int length)
+        {
+            var builder = new ServiceCollection().AddSqlServerDatabase(o => o.ConnectionString = ConnectionString);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => builder.Conventions(c => c.DefaultStringLength(length)));
+        }
+
+        #endregion
+
         #region Errors
 
         [Fact]
@@ -374,5 +570,93 @@ namespace cl2j.Database.Tests
 
         [Column(Length = 50)]
         public string Caption { get; set; } = string.Empty;
+    }
+
+    public class CvCodeRow
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+    }
+
+    public class CvNumberedRow
+    {
+        public int Code { get; set; }
+        public string? Label { get; set; }
+    }
+
+    public class CvPairRow
+    {
+        public int OrderId { get; set; }
+        public int LineId { get; set; }
+        public int Quantity { get; set; }
+    }
+
+    public class CvDeclaredKeyRow
+    {
+        public int Id { get; set; }
+
+        [Column(Key = KeyType.Key)]
+        public int Number { get; set; }
+    }
+
+    public class CvIgnoredRow
+    {
+        public int Id { get; set; }
+
+        [Ignore]
+        public string? Code { get; set; }
+    }
+
+    public sealed class CvKeyReadRow
+    {
+        public int Id { get; set; }
+
+        [Column(Length = 50)]
+        public string Caption { get; set; } = string.Empty;
+    }
+
+    public sealed class CvSameKeyReadRow
+    {
+        public int Id { get; set; }
+
+        [Column(Length = 50)]
+        public string Caption { get; set; } = string.Empty;
+    }
+
+    public sealed class CvSizedReadRow
+    {
+        public int Id { get; set; }
+
+        [Column(Required = true)]
+        public string Name { get; set; } = string.Empty;
+    }
+
+    public readonly record struct CvCode(string Value);
+
+    public readonly record struct CvNumber(int Value);
+
+    public class CvTextRow
+    {
+        public int Id { get; set; }
+        public string? Plain { get; set; }
+        public CvCode Handled { get; set; }
+
+        [Column(Length = 12)]
+        public string? Sized { get; set; }
+
+        [Column(TypeName = "text")]
+        public string? Typed { get; set; }
+
+        [Column(Json = true)]
+        public List<string>? Document { get; set; }
+
+        public CvNumber Number { get; set; }
+        public decimal Amount { get; set; }
+    }
+
+    public class CvStringKeyRow
+    {
+        public string Id { get; set; } = string.Empty;
+        public string? Label { get; set; }
     }
 }

@@ -8,5 +8,9 @@ namespace cl2j.Database.Configuration
         public Func<Type, string>? TableName { get; set; }
 
         public Func<PropertyInfo, string>? ColumnName { get; set; }
+
+        public Func<PropertyInfo, bool>? Key { get; set; }
+
+        public int? DefaultStringLength { get; set; }
     }
 }

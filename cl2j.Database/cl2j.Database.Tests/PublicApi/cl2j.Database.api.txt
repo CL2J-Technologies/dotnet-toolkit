@@ -171,6 +171,8 @@ method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configu
 method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.TypeName(string typeName)
 method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.EntityBuilder<T>.Column<TProperty>(System.Linq.Expressions.Expression<System.Func<T, TProperty>> property)
 method public cl2j.Database.Configuration.ConventionsBuilder cl2j.Database.Configuration.ConventionsBuilder.ColumnName(System.Func<System.Reflection.PropertyInfo, string> name)
+method public cl2j.Database.Configuration.ConventionsBuilder cl2j.Database.Configuration.ConventionsBuilder.DefaultStringLength(int length)
+method public cl2j.Database.Configuration.ConventionsBuilder cl2j.Database.Configuration.ConventionsBuilder.Key(System.Func<System.Reflection.PropertyInfo, bool> isKey)
 method public cl2j.Database.Configuration.ConventionsBuilder cl2j.Database.Configuration.ConventionsBuilder.TableName(System.Func<System.Type, string> name)
 method public cl2j.Database.Configuration.EntityBuilder<T> cl2j.Database.Configuration.EntityBuilder<T>.Ignore<TProperty>(System.Linq.Expressions.Expression<System.Func<T, TProperty>> property)
 method public cl2j.Database.Configuration.EntityBuilder<T> cl2j.Database.Configuration.EntityBuilder<T>.Table(string name, string? schema = null)

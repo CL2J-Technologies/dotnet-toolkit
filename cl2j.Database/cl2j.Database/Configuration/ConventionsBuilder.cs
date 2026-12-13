@@ -37,5 +37,32 @@ namespace cl2j.Database.Configuration
             conventions.ColumnName = name;
             return this;
         }
+
+        /// <summary>
+        ///     Makes the key of a type that declares none, in code or by attribute, out of the mapped
+        ///     properties <paramref name="isKey"/> matches: a composite key when there are several, in
+        ///     declaration order. Each gets the default source of its type. It replaces the built-in
+        ///     rule on a property named <c>Id</c> for this database.
+        /// </summary>
+        /// <param name="isKey">True for a property that is part of the key of its type.</param>
+        public ConventionsBuilder Key(Func<PropertyInfo, bool> isKey)
+        {
+            ArgumentNullException.ThrowIfNull(isKey);
+            conventions.Key = isKey;
+            return this;
+        }
+
+        /// <summary>
+        ///     The length of a column stored as a <c>string</c> that declares none, is not JSON and
+        ///     names no <c>TypeName</c>. It then behaves as <c>[Column(Length = ...)]</c> would.
+        /// </summary>
+        /// <param name="length">The length, at least 1.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is below 1.</exception>
+        public ConventionsBuilder DefaultStringLength(int length)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(length, 1);
+            conventions.DefaultStringLength = length;
+            return this;
+        }
     }
 }
