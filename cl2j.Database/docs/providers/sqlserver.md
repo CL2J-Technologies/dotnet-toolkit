@@ -1,10 +1,8 @@
 # Provider: SQL Server
 
-Package `cl2j.Database.SqlServer`, built on `Microsoft.Data.SqlClient` 6.x. It is the only provider today.
-Providers for MySQL and PostgreSQL are planned
-([#80](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/80),
-[#81](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/81)); this page is where each provider's
-specifics live, and the other pages describe the behaviour that is common to them.
+Package `cl2j.Database.SqlServer`, built on `Microsoft.Data.SqlClient` 8.
+The [MySQL](mysql.md) and [PostgreSQL](postgresql.md) providers have pages of their own; the other pages describe
+the behaviour that is common to them.
 
 ## Registration
 
@@ -36,6 +34,25 @@ call above and removed in the next major version.
 | Table existence | `INFORMATION_SCHEMA.TABLES`. |
 | Parameter declarations | `nvarchar(4000)`/`varchar(8000)` strings, `decimal(38,18)`, `datetime2`. See [Parameters and the plan cache](../parameters-and-plan-cache.md). |
 | Connection strings | `Microsoft.Data.SqlClient` defaults `Encrypt=True`: a server with a self-signed certificate needs `TrustServerCertificate=True` in development. |
+
+## Upgrading to 7.0
+
+7.0 moves from `Microsoft.Data.SqlClient` 6 to 8. What changes for an application, and what to do:
+
+| What changes | To keep the old behaviour, or to adapt |
+|---|---|
+| `MultiSubnetFailover` is on when the connection string does not set it: over TCP, the addresses a server name resolves to are tried in parallel. With the native network interface on Windows, a remote server named without a protocol prefix no longer falls back to Named Pipes. A login attempt is also no longer given the whole `Connect Timeout`: the server is tried again and again, the first time for 8 % of it, then 16 %, and so on, so a server that is always slow to answer, but within the timeout, is never waited for long enough. | `MultiSubnetFailover=False` in the connection string (and the `np:` prefix for Named Pipes). |
+| The wait for a pooled connection counts against `Connect Timeout`: under a busy pool, an open can time out sooner. | Raise `Connect Timeout`, or call `AppContext.SetSwitch("Switch.Microsoft.Data.SqlClient.UseOverallConnectTimeoutForPoolWait", false)` before the first use of SqlClient. |
+| Microsoft Entra authentication (`Authentication=Active Directory ...`) is no longer in the driver: opening such a connection fails. | Add the package `Microsoft.Data.SqlClient.Extensions.Azure`, in the same version as `Microsoft.Data.SqlClient`. |
+| `Azure.Identity` and the `Microsoft.Identity.*` packages no longer come with the provider. | An application that uses them itself references them; with the extension above, `Azure.Identity` 1.21.0 or later. |
+| Always Encrypted with `Attestation Protocol=AAS` needs the same Azure extension. | Add `Microsoft.Data.SqlClient.Extensions.Azure`. |
+| `Type System Version=SQL Server 2000` and `SQL Server 2005` are refused (`ArgumentException` on open), and SQL Server 2005 is no longer supported. | Remove the setting. |
+| `vector(N, float16)` columns are returned as vectors rather than JSON text, when the server negotiates it. | `Vector Type Support=v1` in the connection string. |
+| The build warns (`SQLCLIENT001`) when the installed packages of the driver family have different versions. | Use the same version of each. |
+
+`Encrypt`, `TrustServerCertificate` and the authentication method keep their 6.x defaults. Other changes of the
+driver that do not reach this library are in its
+[release notes](https://github.com/dotnet/SqlClient/tree/main/release-notes).
 
 ## Tested against
 

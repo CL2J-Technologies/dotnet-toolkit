@@ -426,7 +426,7 @@ The first thing that breaks is the driver:
 | | Driver | `Encrypt` default |
 |---|---|---|
 | `cl2j.DataStore.Database-deprecated` | `System.Data.SqlClient` | `false` |
-| `cl2j.Database.SqlServer` | `Microsoft.Data.SqlClient` 6.x | `true` (since 4.0) |
+| `cl2j.Database.SqlServer` | `Microsoft.Data.SqlClient` 8.x | `true` (since 4.0) |
 
 A connection string that sets neither works with the old package and fails with the new one against a server using a self-signed certificate:
 
