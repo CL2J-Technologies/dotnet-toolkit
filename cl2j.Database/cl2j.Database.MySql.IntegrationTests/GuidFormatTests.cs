@@ -176,43 +176,43 @@ namespace cl2j.Database.MySql.IntegrationTests
 
         [Theory]
         [MemberData(nameof(Writes))]
-        public async Task Under_Binary16_an_optional_Guid_is_no_longer_read_from_a_varbinary_16_column(string how)
+        public async Task Under_Binary16_an_optional_Guid_is_read_from_a_varbinary_16_column(string how)
         {
             //MySqlConnector 3.0: GetValue hands back the bytes of a varbinary(16), where 2.x made a
-            //Guid of them. The library reads an optional column through GetValue.
+            //Guid of them. The library then reads the column again through GetGuid.
             await using var connection = await Open(how, MySqlGuidFormat.Binary16);
             await connection.CreateTable<MyGuidVarBinaryRow>();
             await Write(connection, how, new MyGuidVarBinaryRow { Id = Key, Value = Value, Optional = Value });
 
-            var ex = await Assert.ThrowsAsync<InvalidCastException>(() => connection.QueryKey<MyGuidVarBinaryRow>(Key));
+            var read = await connection.QueryKey<MyGuidVarBinaryRow>(Key);
 
-            Assert.Contains("Byte[]", ex.Message, StringComparison.Ordinal);
+            Assert.Equal(Value, read!.Optional);
             Assert.Equal("102132435465768798A9BACBDCEDFE0F", await Raw(connection, "SELECT HEX(`Optional`) FROM `My_GuidVarBinary`"));
         }
 
         [Theory]
         [MemberData(nameof(Writes))]
-        public async Task Under_Binary16_a_required_nullable_Guid_is_not_read_from_a_varbinary_16_column_either(string how)
+        public async Task Under_Binary16_a_required_nullable_Guid_is_read_from_a_varbinary_16_column_too(string how)
         {
             await using var connection = await Open(how, MySqlGuidFormat.Binary16);
             await connection.CreateTable<MyGuidRequiredNullableRow>();
             await Write(connection, how, new MyGuidRequiredNullableRow { Id = Key, Value = Value });
 
-            await Assert.ThrowsAsync<InvalidCastException>(() => connection.QueryKey<MyGuidRequiredNullableRow>(Key));
+            Assert.Equal(Value, (await connection.QueryKey<MyGuidRequiredNullableRow>(Key))!.Value);
         }
 
         [Theory]
         [MemberData(nameof(Writes))]
-        public async Task Under_Binary16_a_generated_Guid_key_is_no_longer_read_from_a_varbinary_16_column(string how)
+        public async Task Under_Binary16_a_generated_Guid_key_is_read_from_a_varbinary_16_column(string how)
         {
-            //A key with a generator is read as an optional column, through GetValue.
+            //A key with a generator is read as an optional column.
             await using var connection = await Open(how, MySqlGuidFormat.Binary16);
             await connection.CreateTable<MyGuidGeneratedRow>();
             var row = new MyGuidGeneratedRow();
             await Write(connection, how, row);
 
             Assert.NotEqual(Guid.Empty, row.Id);
-            await Assert.ThrowsAsync<InvalidCastException>(() => connection.Query<MyGuidGeneratedRow>());
+            Assert.Equal(row.Id, Assert.Single(await connection.Query<MyGuidGeneratedRow>()).Id);
         }
 
         [Fact]

@@ -114,6 +114,33 @@ namespace cl2j.Database.Generators.Tests
         }
 
         [Fact]
+        public void A_Guid_read_through_GetValue_goes_through_the_Guid_helper()
+        {
+            var result = GeneratorHarness.RunClean(Usings + """
+                public class Refs
+                {
+                    public int Id { get; set; }
+                    public Guid Plain { get; set; }
+                    public Guid? Optional { get; set; }
+
+                    [Column(Required = true)]
+                    public Guid? RequiredMaybe { get; set; }
+
+                    [Column(Required = true)]
+                    public Guid Required { get; set; }
+                }
+                """);
+
+            var source = result.SourceOf("Refs");
+
+            const string helper = "global::cl2j.Database.Helpers.DbReaderValues.ToGuid";
+            Assert.Contains($"var v1 = x1 is global::System.DBNull ? default(global::System.Guid) : {helper}(x1, reader, ordinals[1]);", source, StringComparison.Ordinal);
+            Assert.Contains($"var v2 = x2 is global::System.DBNull ? default(global::System.Guid?) : (global::System.Guid?){helper}(x2, reader, ordinals[2]);", source, StringComparison.Ordinal);
+            Assert.Contains($"var v3 = (global::System.Guid?){helper}(reader.GetValue(ordinals[3]), reader, ordinals[3]);", source, StringComparison.Ordinal);
+            Assert.Contains("var v4 = reader.GetGuid(ordinals[4]);", source, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void A_type_the_library_does_not_map_is_read_through_the_handler_helper()
         {
             var result = GeneratorHarness.RunClean(Usings + """
