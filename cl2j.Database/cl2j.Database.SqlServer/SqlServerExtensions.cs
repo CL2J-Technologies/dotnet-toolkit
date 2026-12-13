@@ -56,6 +56,48 @@ namespace cl2j.Database.SqlServer
             return services.AddDatabaseProvider(name, configure, () => new SqlServerCommandBuilder(identifierGenerator), CreateDatabase);
         }
 
+        /// <summary>
+        ///     Registers the SQL Server database with a command builder of your own, derived from
+        ///     <see cref="SqlServerCommandBuilder"/>, in place of the one of the library.
+        /// </summary>
+        /// <typeparam name="TBuilder">The derived command builder.</typeparam>
+        /// <param name="services">The service collection.</param>
+        /// <param name="configure">Sets the options. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
+        /// <param name="builder">
+        ///     Makes the command builder, once, from the service provider. It must return a new
+        ///     instance: a builder carries the table mappings, handlers, type mappers and entity
+        ///     configurations of one database, and the builder another database uses is refused.
+        /// </param>
+        /// <returns>A builder to continue configuring this database.</returns>
+        public static IDatabaseBuilder AddSqlServerDatabase<TBuilder>(this IServiceCollection services, Action<DatabaseOptions> configure, Func<IServiceProvider, TBuilder> builder)
+            where TBuilder : SqlServerCommandBuilder
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+            return services.AddDatabaseProvider(null, configure, builder, CreateDatabase);
+        }
+
+        /// <summary>
+        ///     Registers a named SQL Server database with a command builder of your own, derived from
+        ///     <see cref="SqlServerCommandBuilder"/>. Each named database can have its own kind.
+        /// </summary>
+        /// <typeparam name="TBuilder">The derived command builder.</typeparam>
+        /// <param name="services">The service collection.</param>
+        /// <param name="name">The name of this database. Must be unique among the databases in the container.</param>
+        /// <param name="configure">Sets the options. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
+        /// <param name="builder">
+        ///     Makes the command builder, once, from the service provider. It must return a new
+        ///     instance: a builder carries the table mappings, handlers, type mappers and entity
+        ///     configurations of one database, and the builder another database uses is refused.
+        /// </param>
+        /// <returns>A builder to continue configuring this database.</returns>
+        public static IDatabaseBuilder AddSqlServerDatabase<TBuilder>(this IServiceCollection services, string name, Action<DatabaseOptions> configure, Func<IServiceProvider, TBuilder> builder)
+            where TBuilder : SqlServerCommandBuilder
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentNullException.ThrowIfNull(builder);
+            return services.AddDatabaseProvider(name, configure, builder, CreateDatabase);
+        }
+
         private static SqlServerDatabase CreateDatabase(DatabaseOptions options, ICommandBuilder commandBuilder, Microsoft.Extensions.Logging.ILogger logger)
             => new(options.ConnectionString!, options, logger, commandBuilder);
     }

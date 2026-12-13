@@ -46,8 +46,14 @@ whether it was observed against SQL Server 2022 while writing these docs (**obse
   token.
 - **`BulkInsert` enumerates a lazy `IEnumerable` once**, so it keeps the generated keys (fixed in 6.6.0; before, the
   second pass failed with `Column 'Id' does not allow DBNull.Value`). See [Bulk insert](bulk-insert.md#lazy-sequences). (`DefectFixTests`.)
-- **`BulkInsert` takes its timeout from the static options**, not from the instance given to the database.
-  (`BulkInsertTimeoutTests` for the arithmetic.)
+- **`connection.BulkInsert` on a connection no database opened takes its timeout from the static options.** A
+  database or a session, and a table view of either, gives its own. See [Bulk insert](bulk-insert.md#timeout).
+  (`BulkWriteTests`; `BulkInsertTimeoutTests` for the arithmetic.)
+- **The source of a `BulkInsert` is read during the write**, and must not use the connection being written: a
+  library operation is refused; on SQL Server the driver refuses a raw command when the copy has a transaction
+  the command does not carry, and the command hangs when the driver accepts it (your transaction on the command,
+  `TransactionScope`, `EnlistTransaction`; observed, no test pins the hang). See
+  [Bulk insert](bulk-insert.md#using-the-connection-while-it-is-written).
 
 ## Text and JSON
 

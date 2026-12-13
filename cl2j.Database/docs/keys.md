@@ -85,7 +85,8 @@ generator supplies, and `[Id] int IDENTITY(1,1) PRIMARY KEY NOT NULL` for one th
 required `string` key with "Multiple NULL constraints were specified").
 
 `Server` is refused, with a `DatabaseException` naming the type and the property, on a key that is not
-a single `int`, `long` or `Guid`, on a part of a composite key, and together with a `KeyGenerator`
+a single `int`, `long` or `Guid` (a [provider can change](#key-rules-a-provider-can-change) these types),
+on a part of a composite key, and together with a `KeyGenerator`
 (`KeyModelTests.A_server_key_of_another_kind_is_refused_and_named`).
 
 ## Defaults by type
@@ -107,6 +108,48 @@ a typed id stored as an `int` is an identity. These are the 6.x defaults, so an 
 Proven by `KeyModelTests.A_plain_key_is_supplied_by_the_server_when_it_is_a_single_int_long_or_guid`,
 `KeyModelTests.Every_part_of_a_composite_plain_key_is_supplied_by_the_caller` and
 `KeyModelTests.A_key_that_names_a_generator_is_generated_by_it`.
+
+## Key rules a provider can change
+
+`int`, `long` and `Guid`, and reading back all of them but `Guid`, are the rules of the three providers. A
+[derived provider](providers/implementing-a-provider.md#a-related-engine-derive-a-provider), or one of your
+own, changes them with two members of its command builder:
+
+| Member | Question it answers | Default |
+|---|---|---|
+| `protected virtual bool IsServerSuppliedType(Type storedType)` | Can the server supply a key stored as this type? | `int`, `long`, `Guid` |
+| `public virtual bool HasIdentityReadBack(ColumnDescriptor column)` | Is the value the server gave this key read back after an `Insert`? | yes, unless the key is stored as a `Guid` or a `string` |
+
+For example, a related engine that numbers a `short` key too
+([`DerivedMySqlCommandBuilder`](../cl2j.Database.Testing.DerivedMySql/DerivedMySqlCommandBuilder.cs)):
+
+```cs
+protected override bool IsServerSuppliedType(Type storedType)
+    => storedType == typeof(short) || base.IsServerSuppliedType(storedType);
+```
+
+`Insert` then leaves a `short` key out and reads it back, `BulkInsert` leaves it out, and `CreateTable`
+declares it `AUTO_INCREMENT` (`DerivedMySqlOverridesTests`, on MySQL).
+
+- **`IsServerSuppliedType` decides two things**: the default source of a single key (`Server` for such a type,
+  `Caller` for another), and whether `KeySource.Server` or `FromServer()` is accepted on it. A provider that
+  answers no for `long` refuses a `long` key declared `Server`.
+- It is given the stored type as it is: `Nullable<T>` for a nullable property (the built-in rule names `int`,
+  `long` and `Guid`, not their nullable forms). It is asked once for each entity type and database, so its
+  answer must not change. A part of a composite key never comes from the server.
+- **The declaration in `CREATE TABLE`** of a server key follows its stored type: a `Guid` or a `string` takes
+  the provider's Guid key declaration (a column default), any other its identity declaration. A provider whose
+  type needs something else overrides `GetColumnKeyType`.
+- **A type read back needs a statement that returns it.** `HasIdentityReadBack` answers no for a key stored as a
+  `Guid` or a `string`: both take a column default, which no "last identity" function reports, so `Insert`
+  leaves the property as it was. It answers yes for every other server key. A provider whose server can return
+  such a value (`RETURNING`, say) answers yes and returns it from `GetIdentityRetrieval`. SQL Server's
+  `GetIdentityRetrieval` casts to `int` or `bigint` only.
+- A provider that writes its own insert statement asks `HasIdentityReadBack`, not the static
+  `CommandBuilderHelpers.IsIdentity`: the library uses the former to write the value on the entity.
+
+`KeyRuleOverrideTests` covers both members, on a test provider without a server, and `ServerStringKeyTests` a
+`string` key on MySQL.
 
 ## Key generators
 
@@ -576,6 +619,7 @@ await connection.Delete(customer);                                        // by 
 - **A string key needs a `Length`.** `CreateTable` throws a `DatabaseException` naming the property (`A string key needs
   a Length: [Column(Length = 50)]`) instead of creating a `varchar(max)` key the server refuses, on every provider.
   A `TypeName` is accepted in place of a `Length`.
-- **A single key is stored as `int`, `long`, `Guid` or `string`** for `CreateTable`; another type is refused
+- **A single key is stored as `int`, `long`, `Guid` or `string`** for `CreateTable`, unless the server supplies
+  it under a [provider's own rule](#key-rules-a-provider-can-change); another type is refused
   with `Unsupported key type '...'` (`KeyModelTests.A_key_of_a_type_no_provider_declares_is_still_refused`).
   The parts of a composite key may be of any type.

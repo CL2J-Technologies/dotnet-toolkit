@@ -121,7 +121,7 @@ namespace cl2j.Database.CommandBuilders
 
         internal static TextStatement GetInsertStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
-            var columns = tableDescriptor.Columns.Where(c => !IsSuppliedByTheServer(c));
+            var columns = tableDescriptor.Columns.Where(c => c.KeySource != KeySource.Server);
             var fields = columns.Select(c => c.NameFormatted);
             var parameters = columns.Select(c => formatter.FormatParameterName(c.ParameterName));
 
@@ -235,8 +235,10 @@ namespace cl2j.Database.CommandBuilders
         ///
         ///     <para>
         ///     It is the column's <see cref="ColumnDescriptor.KeySource"/>: <c>Server</c>, which
-        ///     <c>TableDescriptorFactory</c> allows only on a single <c>int</c>, <c>long</c> or
-        ///     <c>Guid</c> key, the keys <c>GetColumnKeyType</c> declares as an identity or a default.
+        ///     <c>TableDescriptorFactory</c> allows only on a single key of a type the server
+        ///     supplies (<c>RelationalCommandBuilder.IsServerSuppliedType</c>, by default <c>int</c>,
+        ///     <c>long</c> or <c>Guid</c>), the keys <c>GetColumnKeyType</c> declares as an identity
+        ///     or a default.
         ///     </para>
         ///
         ///     <para>
@@ -246,8 +248,8 @@ namespace cl2j.Database.CommandBuilders
         ///     </para>
         /// </summary>
         public static bool IsSuppliedByTheServer(ColumnDescriptor column)
-            //A single int, long or Guid key, as TableDescriptorFactory resolved it: never a part of
-            //a composite key, which is declared NOT NULL with no identity and no default.
+            //As TableDescriptorFactory resolved it: never a part of a composite key, which is
+            //declared NOT NULL with no identity and no default.
             => column.KeySource == KeySource.Server;
 
         /// <summary>
@@ -258,6 +260,11 @@ namespace cl2j.Database.CommandBuilders
         ///     Narrower than <see cref="IsSuppliedByTheServer"/>, which also covers a <c>Guid</c> key.
         ///     A Guid comes from a column default and no "last identity" function reports it, so only
         ///     an identity column has a value to read back after an insert.
+        ///     </para>
+        ///
+        ///     <para>
+        ///     This is the rule of a provider that changes none. The library asks the command builder,
+        ///     <c>RelationalCommandBuilder.HasIdentityReadBack</c>.
         ///     </para>
         /// </summary>
         public static bool IsIdentity(ColumnDescriptor column)

@@ -5,11 +5,119 @@ each CLR type gets, how the server hands back a generated key, and how to bulk-l
 6.6.0 everything else — the statements, the parameter binding, the generated reader — is shared,
 and a provider is a short subclass of `RelationalCommandBuilder` plus a test fixture.
 
+There are two ways to write one. For a related engine, one that speaks nearly the same SQL as SQL Server,
+MySQL or PostgreSQL through the same driver, [derive that provider](#a-related-engine-derive-a-provider) and
+override what differs. For another engine, [subclass `RelationalCommandBuilder`](#1-what-the-core-already-does).
+
 `cl2j.Database.SqlServer` is the reference implementation. The values quoted below for MySQL and
 PostgreSQL come from the two spikes that preceded the providers; check them against the server.
 
 A minimal provider that runs, and the lighter ways to extend an existing one, are in
 [Extending cl2j.Database](../extending.md#another-database-engine).
+
+## A related engine: derive a provider
+
+`SqlServerCommandBuilder`, `MySqlCommandBuilder` and `PostgreSqlCommandBuilder` are public, not sealed, and
+have a public parameterless constructor and one that takes an `IIdentifierGenerator?`. A provider for a related
+engine is a class that derives from one of them, in an assembly of its own, and overrides only what differs.
+This one is
+[`DerivedMySqlCommandBuilder`](../../cl2j.Database.Testing.DerivedMySql/DerivedMySqlCommandBuilder.cs), with
+its comments shortened: one statement, one column type and one key rule.
+
+```cs
+using cl2j.Database.CommandBuilders;
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Descriptors;
+using cl2j.Database.MySql;
+
+public class DerivedMySqlCommandBuilder : MySqlCommandBuilder
+{
+    public DerivedMySqlCommandBuilder()
+    {
+    }
+
+    public DerivedMySqlCommandBuilder(IIdentifierGenerator? identifierGenerator)
+        : base(identifierGenerator)
+    {
+    }
+
+    // A statement: name the storage engine, for a server whose default one has no transactions.
+    public override TextStatement GetCreateTableStatement(TableDescriptor table)
+    {
+        var statement = base.GetCreateTableStatement(table);
+        statement.Text += " ENGINE=InnoDB";
+        return statement;
+    }
+
+    // A column type: what MariaDB makes of json, which has no JSON type of its own.
+    protected override string GetJsonColumnType(ColumnAttribute attribute)
+        => attribute.Length <= 0 ? "longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin" : base.GetJsonColumnType(attribute);
+
+    // A key rule: the server numbers a short key too.
+    protected override bool IsServerSuppliedType(Type storedType)
+        => storedType == typeof(short) || base.IsServerSuppliedType(storedType);
+}
+```
+
+`cl2j.Database.DerivedMySql.IntegrationTests` runs the MySQL integration suite with this builder in place of
+the library's (the test files are linked, only the fixture is its own; one test that reads the length of every
+column is excluded, and the project file says why). `DerivedMySqlOverridesTests` shows each override on the
+server. The server is MySQL 8.4: the class was **not tested against MariaDB** or another engine.
+
+### Registering it
+
+Each `Add...Database` has an overload that takes a factory of your builder, with or without a name:
+
+```cs
+services.AddMySqlDatabase(o => o.ConnectionString = connectionString,
+    _ => new DerivedMySqlCommandBuilder());
+
+services.AddMySqlDatabase("reporting", o => o.ConnectionString = reportingConnectionString,
+    serviceProvider => new DerivedMySqlCommandBuilder(serviceProvider.GetService<IIdentifierGenerator>()));
+```
+
+`AddSqlServerDatabase<TBuilder>` and `AddPostgreSqlDatabase<TBuilder>` do the same for their builders. The
+type handlers, type mappers, table mappings and entity configurations of the database apply to your builder as
+they do to the library's.
+
+### What a related engine overrides
+
+| What differs | Members |
+|---|---|
+| A statement | the overload that takes a `TableDescriptor` ([2.3](#23-changing-a-statement)) |
+| Column types | `MapClrType`, `GetJsonColumnType`, `GetColumnDataType`, `CreateTypeMapper` |
+| Keys | `IsServerSuppliedType`, `HasIdentityReadBack` ([key rules](../keys.md#key-rules-a-provider-can-change)); `GetIdentityRetrieval`, `IdentityKeyDeclaration`, `GuidKeyDeclaration`, `GetColumnKeyType` |
+| Names | `QuoteIdentifier`, `FormatTableName`, `FormatColumnName`, `FormatParameterName`, `IsParameterName`, `ParameterNameComparer` |
+| Where an unqualified table lives | `DefaultSchemaName`, `CurrentSchemaExpression` |
+| Parameters | `PrepareParameter`, `MaxKeysPerStatement` |
+| Bulk load | `WriteBulkAsync` ([the contract](#the-bulk-write-bulkwrite)); on MySQL also `InsertBatchRows` |
+| The connection served | `Support` |
+
+Call `base` for what does not differ. What is private in a provider builder is not part of the contract.
+
+### What to watch for
+
+- **The factory must return a new builder for each database.** A builder carries the table mappings, handlers,
+  type mappers and entity configurations of one database. Create one builder per database, once: the descriptor
+  cache keeps every builder instance alive for the life of the process. Sharing an instance is refused: when a
+  factory returns the builder another database already uses, for example one registered in the container and
+  returned twice, resolving that second database throws an `InvalidOperationException` that names both. The
+  databases of two service collections are two databases; one service collection built twice is not
+  (`SharedCommandBuilderTests`). A database with `Entity<T>` reports it as an `OptionsValidationException`, as
+  it does the other failures of its configuration. A factory that returns `null` is a `DatabaseException`.
+- **`MySqlCommandBuilder` has a namesake** in `MySqlConnector`. A file that imports both namespaces and names
+  it needs an alias: `using MySqlCommandBuilder = cl2j.Database.MySql.MySqlCommandBuilder;`.
+- **Connections you create yourself** use the static registry (`CommandBuilderFactory.Register`), not the
+  registration above. There the first builder that supports a connection wins, and a derived builder supports
+  the same connections as its base: a `MySql.Register()` made first shadows your builder on those connections
+  (the same for the other two providers).
+- **A SQL Server derivative that reads back a key that is not an integer, or an integer of another size,**
+  overrides `GetIdentityRetrieval` too: the library's casts `SCOPE_IDENTITY()` to `bigint` for a `long` key and
+  to `int` for any other.
+- **A PostgreSQL derivative that changes how `COPY` writes a value** overrides `WriteBulkAsync` whole: the
+  value writing is private.
+- **`InsertBatchRows`** (1000 by default, at least 1) sizes the multi-row `INSERT` path of MySQL only, not
+  `MySqlBulkCopy`. Lower it for a smaller `max_allowed_packet` or very wide rows.
 
 ## 1. What the core already does
 
@@ -17,8 +125,8 @@ A minimal provider that runs, and the lighter ways to extend an existing one, ar
 |---|---|---|
 | Every statement (create, drop, exists, insert, update, update column, delete, query, query by key, query by keys) | `RelationalCommandBuilder`, `CommandBuilderHelpers` | none, unless the engine needs different SQL (every statement is `virtual`, see 2.3) |
 | Another table than the type's ([table views and `MapTable`](../extending.md#another-table)) | `RelationalCommandBuilder` | none: `QuoteIdentifier` and the table the statement methods are given are enough |
-| Which columns an INSERT and a bulk insert leave out | `CommandBuilderHelpers.IsSuppliedByTheServer` (a key whose `ColumnDescriptor.KeySource` is `Server`: a single int, long or Guid key, see [Keys](../keys.md)) | the key DDL must make the server fill those in |
-| Which key is an identity | `CommandBuilderHelpers.IsIdentity` (a `Server` key that is not a Guid) | supply the retrieval suffix |
+| Which columns an INSERT and a bulk insert leave out | keys whose `ColumnDescriptor.KeySource` is `Server` (by default a single int, long or Guid key, see [Keys](../keys.md)) | override `IsServerSuppliedType` to supply other types; the key DDL must make the server fill those in |
+| Which key is read back | `HasIdentityReadBack` (by default a `Server` key that is neither a Guid nor a string) | supply the retrieval suffix, override the rule if needed |
 | Parameter types and declarations | `ParameterDeclaration`, `ParameterTyping` | adjust per parameter in `PrepareParameter` |
 | Enum parameters | bound as `Int32` (value and null) | none |
 | `DateTime` parameters | bound as `DbType.DateTime2` unless the column declares another type | adjust in `PrepareParameter` if the driver needs it |
@@ -26,13 +134,16 @@ A minimal provider that runs, and the lighter ways to extend an existing one, ar
 | Splitting `QueryKeys` into several statements | `QueryKeyBatches`, by `MaxKeysPerStatement` | override the batch size if the engine allows more parameters |
 | Which handler converts a column, and its type | the provider's type mapper: the handlers of `AddTypeHandler`, then `MapClrType` | override `CreateTypeMapper` if the driver needs handlers of your own (section 4) |
 | Reading rows | the generated reader, cached **per entity type, not per provider** (per database for an entity with [type handlers](../type-handlers.md) or [configured in code](../model-configuration.md)) | none (see section 4) |
-| Bulk insert preamble (descriptor, columns, `DataTable` with JSON serialised and null `DateTimeOffset` stamped) | `RelationalCommandBuilder.BulkInsert` | write the `DataTable` to the server |
+| Bulk insert preamble (descriptor, columns, a reader over the items with their stored values, the timeout) | `RelationalCommandBuilder.BulkInsert` | write the rows to the server (`WriteBulkAsync`) |
 
 ## 2. Checklist: the provider project `cl2j.Database.<Name>`
 
 ### 2.1 The command builder
 
-`internal sealed class <Name>CommandBuilder(IIdentifierGenerator? identifierGenerator) : RelationalCommandBuilder(identifierGenerator)`
+`public class <Name>CommandBuilder(IIdentifierGenerator? identifierGenerator) : RelationalCommandBuilder(identifierGenerator)`
+
+Public and not sealed, as the built-in ones are, lets others derive it for a related engine; a provider of your
+own application may as well be `internal sealed`.
 
 Must implement:
 
@@ -70,20 +181,18 @@ Must implement:
   appended to the INSERT so that `ExecuteScalar` returns the generated key as **one scalar**. SQL
   Server `;SELECT CAST(SCOPE_IDENTITY() AS int|bigint)`; MySQL `;SELECT LAST_INSERT_ID()` (a `ulong`
   is fine, the core converts); PostgreSQL ` RETURNING {identity.NameFormatted}`.
-- [ ] **`Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)`**
-  — write `rows` to `table`. `columns` already leaves out server-supplied keys and matches the
-  `DataTable` columns one to one, in order. The rows already hold what type handlers turned the
-  values into (`ColumnDescriptor.StoredType`), and `ColumnDescriptor.DeclaredType` is the column type a
-  property or a handler named, for an API that needs it. Map columns by name, not by ordinal. Take the timeout
-  from `connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout)`, which reads the options of the database that opened the connection and falls back to the static ones.
-  Decide and document what happens on an empty input and on a duplicate key (all-or-nothing like
-  `SqlBulkCopy` and PostgreSQL's `COPY`, or partial like MySQL's `LOAD DATA LOCAL`).
+- [ ] **`Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken)`** — write
+  `write.Rows` to `write.Table`, all of them or none: [the contract](#the-bulk-write-bulkwrite).
 
 May override:
 
 - [ ] **`int MaxKeysPerStatement`** (default 2000, under SQL Server's 2,100-parameter limit). One
   parameter per key; PostgreSQL accepts up to 65,535 parameters per statement.
 - [ ] **`void PrepareParameter(DbParameter parameter, ColumnDescriptor? column)`** — see 2.2.
+- [ ] **`bool IsServerSuppliedType(Type storedType)`** and **`bool HasIdentityReadBack(ColumnDescriptor column)`**
+  — which keys the server supplies and which are read back: [key rules](../keys.md#key-rules-a-provider-can-change).
+- [ ] **`string GetColumnKeyType(ColumnDescriptor column)`** — what follows the data type of a key column, for a
+  server key that takes neither of the two declarations above.
 - [ ] **`bool IsParameterName(string name)`** — whether a column name can name a parameter as it is.
   By default, what every known driver reads: ASCII letters and digits, `_`, `$`, `#`, `.`, `@` (not
   first) and any non-ASCII character (no whitespace first). Narrow it to what your engine reads. A
@@ -135,41 +244,30 @@ type), `GetQueryByKeyStatement` and `GetQueryByKeysStatement`.
 
 ### 2.4 Registration and the `IDatabase` class
 
-```csharp
-public static class <Name>DatabaseExtensions
+Write a `BaseDatabase` that opens a connection of the driver and returns it through `Attach`, and an
+`Add<Name>Database` that calls `AddDatabaseProvider`. The `AcmeDatabase` class is in
+[the sample](../extending.md#another-database-engine); this is its registration with a command builder made from
+the services of the application:
+
+```cs
+public static class AcmeRegistrationFromServices
 {
-    public static IDatabaseBuilder Add<Name>Database(this IServiceCollection services,
-        Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
-        => services.AddDatabaseProvider(null, configure,
-            () => new <Name>CommandBuilder(identifierGenerator),
-            (options, commandBuilder, logger) => new <Name>Database(options.ConnectionString!, options, logger, commandBuilder));
-
-    // plus the overload that takes a name, passing it as the first argument of AddDatabaseProvider
-}
-
-public class <Name>Database : BaseDatabase
-{
-    private readonly string connectionString;
-
-    // The registered path: the command builder, options and logger come from the container.
-    public <Name>Database(string connectionString, DatabaseOptions options, ILogger logger, ICommandBuilder commandBuilder)
-        : base(commandBuilder, options, logger) => this.connectionString = connectionString;
-
-    public override async Task<DbConnection> CreateConnection()
-    {
-        var connection = new <Driver>Connection(connectionString);
-        await connection.OpenAsync();
-        return Attach(connection);   // the connection now carries this database's builder, options and logger
-    }
+    public static IDatabaseBuilder AddAcmeDatabaseFromServices(this IServiceCollection services, string? name, Action<DatabaseOptions> configure)
+        => services.AddDatabaseProvider(name, configure,
+            serviceProvider => new AcmeCommandBuilder(serviceProvider.GetService<IIdentifierGenerator>()),
+            (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
 }
 ```
 
 `AddDatabaseProvider` registers the command builder, the options (validated when the host starts) and the `IDatabase`,
-and returns the `IDatabaseBuilder` that later per-database features hang their extension methods on. `Attach` is what
-makes `CommandBuilderFactory.GetCommandBuilder`, the `DbConnection` extensions and `GetDatabaseOptions()` answer
-for this database instead of the process-wide state, so keep the call in `CreateConnection`. A provider may also keep
-the earlier static `Register` and the three-argument constructor, marked `[Obsolete]`, for consumers of the
-legacy path.
+and returns the `IDatabaseBuilder` that later per-database features hang their extension methods on. A `null` name is
+the default database. The factory of the command builder is given the service provider (`Func<IServiceProvider,
+ICommandBuilder>`) or nothing (`Func<ICommandBuilder>`); it is called once for the database and must return a new
+instance, one builder per database: the instance another database uses is refused with an
+`InvalidOperationException`. `Attach` is what makes `CommandBuilderFactory.GetCommandBuilder`, the `DbConnection` extensions and
+`GetDatabaseOptions()` answer for this database instead of the process-wide state, so keep the call in
+`CreateConnection`. A provider may also keep the earlier static `Register` and the three-argument constructor, marked
+`[Obsolete]`, for consumers of the legacy path.
 
 These classes stay per provider on purpose: a shared base would save a few lines and add a public type.
 
@@ -181,6 +279,45 @@ These classes stay per provider on purpose: a shared base would save a few lines
 - [ ] A section in `cl2j.Database/README.md`: type mapping, bulk-insert strategy, and every
   behaviour that differs from SQL Server (offset kept or dropped, fractional digits, collation,
   size limits).
+
+## The bulk write: `BulkWrite`
+
+The library calls `WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken)` once for each bulk
+insert, an empty one included. Only the library makes a `BulkWrite`.
+
+| Member | What it holds |
+|---|---|
+| `Connection` | The connection to write on. Cast it to the driver's type and throw a `DatabaseException` naming the type received when it is another. |
+| `Transaction` | The caller's transaction, or `null`. |
+| `Table` | The destination; write `Table.NameFormatted`. |
+| `Columns` | The columns to write: keys the server supplies are not among them. |
+| `Rows` | A forward-only `DbDataReader` over the caller's items. |
+| `TimeoutSeconds` | The bulk insert timeout of the database or session that runs the operation, in seconds; 0 means no limit. |
+
+- **Stored values, in column order.** The reader has one column for each entry of `Columns`, in the same order,
+  named by `ColumnDescriptor.Name`. The values are already converted: JSON is its text, a type handler has
+  been applied, an enum is its integer. Each is of the type `GetFieldType` reports for its column, or
+  `DBNull`. `ColumnDescriptor.DeclaredType` is the column type a property or a handler named, for an API that
+  needs it.
+- **Read it once, row by row.** The rows are made from the items as you ask for them; a provider that collects
+  them first keeps the whole batch in memory.
+- **`Rows` is valid only until `WriteBulkAsync` returns.** Do not keep it.
+- **`HasRows` reads the first item**, to say whether there is anything to write: it generates that item's key,
+  and can throw the failure of the source, as `Read` does. A reader that threw goes on throwing.
+- **Take the timeout from `TimeoutSeconds`**, not from the options of the connection.
+- **All the rows or none.** Without a caller's transaction, make the write atomic, with a transaction of your
+  own if the bulk API is not atomic by itself; with one, use it. A source fails while you read, after other rows
+  may have been sent: abandon or roll back the write, leave the connection usable, and let the source's
+  exception reach the caller. Check what your driver does when the data it is reading throws: `MySqlBulkCopy`
+  breaks the connection, so the MySQL provider ends the enumeration it gives it and throws afterwards.
+- **Use ADO.NET only on `write.Connection`.** Until `WriteBulkAsync` returns, any cl2j.Database operation on it
+  throws `InvalidOperationException`, yours included. Use another connection for that.
+- **Pass the cancellation token** to the driver, and read no further once it is cancelled.
+
+The [sample provider](../extending.md#another-database-engine) has the plainest write, one `INSERT` per row;
+it is run by `DocumentationSamplesTests` in the PostgreSQL integration tests. `BulkInsertStreamingTestsBase`
+checks a provider's write against a server: a source that fails, a cancellation, the timeout, keys on a lazy
+source and the connection afterwards.
 
 ## 3. Checklist: the integration tests `cl2j.Database.<Name>.IntegrationTests`
 
@@ -204,7 +341,7 @@ The provider-neutral tests live in `cl2j.Database.IntegrationTests.Shared` as ab
     open bare connections, which resolve their builder from it; wrap the obsolete `Register` in a targeted
     `#pragma warning disable CS0618`).
 - [ ] One `[Collection(...)] public class XxxTests(<Name>Fixture fixture) : XxxTestsBase(fixture)`
-  for each base: `BulkAndBatch`, `ConnectionGap`, `DatabaseFacade`, `DependencyInjection`, `Existence`, `GeneratedKey`,
+  for each base: `BulkAndBatch`, `BulkInsertStreaming`, `ConnectionGap`, `DatabaseFacade`, `DependencyInjection`, `Existence`, `GeneratedKey`,
   `KeyAndJsonFix`, `KnownDefect`, `NullableColumn`, `Reader`, `ReaderParity`, `RoundTrip`, `StringKeyInsert`,
   `Transaction`, `TypeEdgeValue`, `TypeKeyAndForeignTable`, `TypeMatrix`, `WideValue`.
 - [ ] Override the hooks whose default — always SQL Server's value — does not hold:

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Data.Common;
 using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
@@ -36,7 +37,8 @@ namespace cl2j.Database.CommandBuilders
     ///     <see cref="GuidKeyDeclaration"/>, <see cref="GetIdentityRetrieval"/>, <see cref="WriteBulkAsync"/>,
     ///     and one of <see cref="DefaultSchemaName"/> or <see cref="CurrentSchemaExpression"/>.
     ///     Optional: <see cref="MaxKeysPerStatement"/>, <see cref="PrepareParameter"/>,
-    ///     <see cref="CreateTypeMapper"/>, and any virtual member.
+    ///     <see cref="CreateTypeMapper"/>, the key rules <see cref="IsServerSuppliedType"/> and
+    ///     <see cref="HasIdentityReadBack"/>, and any virtual member.
     ///     </para>
     /// </summary>
     public abstract class RelationalCommandBuilder : ICommandBuilder, IDatabaseFormatter
@@ -60,10 +62,21 @@ namespace cl2j.Database.CommandBuilders
             builtInTypeMapper = new BuiltInTypeMapper(this);
         }
 
+        //The registration of the database this builder was given to; null until it is given to one.
+        //It holds a name only: the builder keeps no container alive.
+        private DatabaseExtensions.DatabaseRegistration? database;
+
+        //Gives the builder to a database unless one has it already: returns the registration that holds it.
+        internal DatabaseExtensions.DatabaseRegistration Claim(DatabaseExtensions.DatabaseRegistration claimant)
+            => Interlocked.CompareExchange(ref database, claimant, null) ?? claimant;
+
         //The tables MapTable gave this database, set when it is created; null when it has none.
         internal IReadOnlyDictionary<Type, TableName>? TableMappings { get; set; }
 
         internal TableName? MappedTable(Type type) => TableMappings?.GetValueOrDefault(type);
+
+        //IsServerSuppliedType, for the descriptor factory.
+        internal bool ServerSupplies(Type storedType) => IsServerSuppliedType(storedType);
 
         //What Entity<T> recorded for each type on this database, set when it is created; null when
         //it has none.
@@ -262,11 +275,45 @@ namespace cl2j.Database.CommandBuilders
             => CommandBuilderHelpers.GetCreateTableStatement(table, this);
 
         /// <summary>
-        ///     The insert, followed by <see cref="GetIdentityRetrieval"/> when the table has an
-        ///     identity key (<see cref="CommandBuilderHelpers.IsIdentity"/>: a key the server supplies on an
-        ///     <c>int</c> or <c>long</c>), so that executing the statement as a scalar returns the
-        ///     number the server picked. Any other key travels in the insert and a Guid key the server
-        ///     supplies comes from a column default, so neither gets a suffix.
+        ///     Whether the server can supply the value of a key stored as this type. It decides the
+        ///     source of a single key nothing else is said about: <c>KeySource.Server</c> for such a
+        ///     type, <c>KeySource.Caller</c> for any other. It also decides which keys may be declared
+        ///     <c>KeySource.Server</c>. The default answers true for <c>int</c>, <c>long</c> and
+        ///     <c>Guid</c>.
+        ///
+        ///     <para>
+        ///     The <c>INSERT</c> and the bulk insert leave such a key out, and <c>CREATE TABLE</c>
+        ///     asks the server to fill it in (<see cref="GetColumnKeyType"/>). A provider that adds a
+        ///     type says with <see cref="HasIdentityReadBack"/> whether its value can be read back.
+        ///     </para>
+        /// </summary>
+        /// <remarks>Asked when a type is described, once per type: the answer must not change.</remarks>
+        /// <param name="storedType">
+        ///     <see cref="ColumnDescriptor.StoredType"/> as it is: <c>Nullable&lt;T&gt;</c> for a nullable
+        ///     property.
+        /// </param>
+        protected virtual bool IsServerSuppliedType(Type storedType)
+            => KeyRules.IsServerSuppliedByDefault(storedType);
+
+        /// <summary>
+        ///     Whether the value the server gave a key is read back after an insert: the insert is then
+        ///     followed by <see cref="GetIdentityRetrieval"/>, and <c>Insert</c> writes the value on the
+        ///     item. The library only asks about a key the server supplies
+        ///     (<see cref="ColumnDescriptor.KeySource"/>). The default answers true unless the key is
+        ///     stored as a <c>Guid</c> or a string: both come from a column default
+        ///     (<see cref="GetColumnKeyType"/>), which no "last identity" function reports.
+        ///     <c>BulkInsert</c> reads nothing back.
+        /// </summary>
+        /// <param name="column">The key.</param>
+        public virtual bool HasIdentityReadBack(ColumnDescriptor column)
+            => KeyRules.IsReadBackByDefault(column);
+
+        /// <summary>
+        ///     The insert, followed by <see cref="GetIdentityRetrieval"/> when the table has a key the
+        ///     server supplies and <see cref="HasIdentityReadBack"/> reads back, so that executing the
+        ///     statement as a scalar returns the value the server picked. By default that is an
+        ///     <c>int</c> or <c>long</c> identity: any other key travels in the insert, and a Guid or
+        ///     string key the server supplies comes from a column default, so neither gets a suffix.
         ///
         ///     <para>
         ///     <c>Insert</c> ends in <c>ExecuteScalarAsync</c> and returns what it gets, and
@@ -284,7 +331,7 @@ namespace cl2j.Database.CommandBuilders
         {
             var statement = CommandBuilderHelpers.GetInsertStatement(table, this);
 
-            var identity = statement.TableDescriptor.Keys.FirstOrDefault(CommandBuilderHelpers.IsIdentity);
+            var identity = KeyRules.ReadBackKey(statement.TableDescriptor, this);
             if (identity is not null)
                 statement.Text += GetIdentityRetrieval(statement.TableDescriptor, identity);
 
@@ -292,8 +339,9 @@ namespace cl2j.Database.CommandBuilders
         }
 
         /// <summary>
-        ///     The text appended to the insert to read back the identity just generated, for an
-        ///     <c>int</c> or <c>long</c> key. Include the separator the server needs.
+        ///     The text appended to the insert to read back the identity just generated, for a key
+        ///     <see cref="HasIdentityReadBack"/> answers true for (by default an <c>int</c> or
+        ///     <c>long</c> one). Include the separator the server needs.
         ///
         ///     <para>
         ///     Invariant: executing the whole statement as a scalar must yield exactly one scalar
@@ -308,7 +356,7 @@ namespace cl2j.Database.CommandBuilders
         ///     </para>
         /// </summary>
         /// <param name="table">The table inserted into.</param>
-        /// <param name="identity">The identity column, as selected by <see cref="CommandBuilderHelpers.IsIdentity"/>.</param>
+        /// <param name="identity">The key to read back, as selected by <see cref="HasIdentityReadBack"/>.</param>
         protected abstract string GetIdentityRetrieval(TableDescriptor table, ColumnDescriptor identity);
 
         /// <summary>
@@ -347,7 +395,10 @@ namespace cl2j.Database.CommandBuilders
         public virtual TextStatement GetQueryStatement(Type type)
             => GetQueryStatement(TableDescriptorFactory.Create(type, this));
 
-        /// <summary><see cref="GetQueryStatement(Type)"/> for the table of a descriptor.</summary>
+        /// <summary>
+        ///     <see cref="GetQueryStatement(Type)"/> for the table of a descriptor. The filtered and
+        ///     by-key statements do not call it: each is overridden on its own.
+        /// </summary>
         public virtual TextStatement GetQueryStatement(TableDescriptor table)
             => CommandBuilderHelpers.GetQueryStatement(table, this);
 
@@ -386,21 +437,41 @@ namespace cl2j.Database.CommandBuilders
         /// <summary>
         ///     The shared preamble of a bulk insert: it builds the descriptor, selects the columns an
         ///     <c>INSERT</c> would write (everything except what the server supplies, see
-        ///     <see cref="CommandBuilderHelpers.IsSuppliedByTheServer"/>), turns the items into a
-        ///     <see cref="System.Data.DataTable"/> and hands all three to <see cref="WriteBulkAsync"/>.
-        ///     Not virtual: a provider's work goes in <see cref="WriteBulkAsync"/>.
+        ///     <see cref="IsServerSuppliedType"/>) and hands
+        ///     <see cref="WriteBulkAsync"/> a reader over the items, which are read as they are
+        ///     written. The timeout is that of the configuration of the connection; an operation of a
+        ///     database, a session or a table view gives its own. Not virtual: a provider's work goes
+        ///     in <see cref="WriteBulkAsync"/>.
         /// </summary>
         public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, CancellationToken cancellationToken, DbTransaction? transaction = null)
-            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, transaction, cancellationToken);
+            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, connection.GetDatabaseOptions(), transaction, cancellationToken);
 
-        internal async Task BulkInsertInto<TIn>(DbConnection connection, TableDescriptor tableDescriptor, IEnumerable<TIn> items, DbTransaction? transaction, CancellationToken cancellationToken)
+        internal async Task BulkInsertInto<TIn>(DbConnection connection, TableDescriptor tableDescriptor, IEnumerable<TIn> items, DatabaseOptions options, DbTransaction? transaction, CancellationToken cancellationToken)
         {
+            ArgumentNullException.ThrowIfNull(items);
+
             //The same columns as INSERT: only the keys the server fills in are left out.
-            var columns = tableDescriptor.Columns.Where(c => !CommandBuilderHelpers.IsSuppliedByTheServer(c)).ToList();
+            var columns = tableDescriptor.Columns.Where(c => c.KeySource != KeySource.Server).ToList();
 
-            var dataTable = DataTableHelpers.CreateDataTable(items, tableDescriptor.NameFormatted, columns);
+            await using var rows = new EntityDataReader<TIn>(columns, items);
+            //Held while the write runs, and released before the source is: it reads nothing until then.
+            using var writing = BulkWriteGuard.Enter(connection);
+            var timeout = options.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
 
-            await WriteBulkAsync(connection, tableDescriptor, columns, dataTable, cancellationToken, transaction);
+            await WriteBulkAsync(new BulkWrite(connection, transaction, tableDescriptor, columns, rows, timeout), cancellationToken);
+        }
+
+        //This builder, when the BulkInsert the interface calls is the one of this class: the library
+        //then calls BulkInsertInto, with what the interface cannot carry (a table, the options of the
+        //operation, items it has not read). A class that implements the interface again is called
+        //through it.
+        internal static RelationalCommandBuilder? BulkInsertingAsHere<TIn>(ICommandBuilder commandBuilder)
+        {
+            if (commandBuilder is not RelationalCommandBuilder relational)
+                return null;
+
+            Func<DbConnection, IEnumerable<TIn>, CancellationToken, DbTransaction?, Task> bulkInsert = commandBuilder.BulkInsert;
+            return bulkInsert.Method.DeclaringType == typeof(RelationalCommandBuilder) ? relational : null;
         }
 
         /// <summary>
@@ -409,23 +480,23 @@ namespace cl2j.Database.CommandBuilders
         ///     <c>INSERT</c> on MySQL.
         ///
         ///     <para>
-        ///     Cast <paramref name="connection"/> and <paramref name="transaction"/> to the provider's
-        ///     types and throw a <see cref="DatabaseException"/> naming the type received when the
-        ///     connection is of the wrong kind. <paramref name="rows"/> holds one column per entry of
-        ///     <paramref name="columns"/>, in the same order, with values already prepared (JSON
-        ///     serialized, defaults applied); an empty table means there is nothing to write.
+        ///     Cast <see cref="BulkWrite.Connection"/> and <see cref="BulkWrite.Transaction"/> to the
+        ///     provider's types and throw a <see cref="DatabaseException"/> naming the type received
+        ///     when the connection is of the wrong kind. <see cref="BulkWrite.Rows"/> gives the values
+        ///     already prepared, one column per entry of <see cref="BulkWrite.Columns"/>, in the same
+        ///     order; a reader without rows means there is nothing to write. Read it once, row by
+        ///     row: a provider that collects the rows first keeps the whole batch in memory.
+        ///     </para>
+        ///
+        ///     <para>
+        ///     All the rows are written or none is. A source that fails does so while the rows are
+        ///     being read, after others may have been sent: the write must then be abandoned or
+        ///     rolled back, and the connection left usable.
         ///     </para>
         /// </summary>
-        /// <param name="connection">An open connection that <see cref="Support"/> accepted.</param>
-        /// <param name="table">The destination table.</param>
-        /// <param name="columns">The columns to write: identity and server-generated keys are not among them, a string key is.</param>
-        /// <param name="rows">The values, one <see cref="System.Data.DataColumn"/> per entry of <paramref name="columns"/>.</param>
+        /// <param name="write">The connection, the table, the columns, the rows and the timeout.</param>
         /// <param name="cancellationToken">Cancellation of the write.</param>
-        /// <param name="transaction">The caller's transaction, or <c>null</c>.</param>
-        //The order mirrors ICommandBuilder.BulkInsert (token, then the optional transaction), which is
-        //what a caller of the extension sees; reordering here would make the two read differently.
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1068:CancellationToken parameters must come last", Justification = "Mirrors ICommandBuilder.BulkInsert, where the transaction follows the token.")]
-        protected abstract Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, System.Data.DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction);
+        protected abstract Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken);
 
         #endregion
 
@@ -578,11 +649,12 @@ namespace cl2j.Database.CommandBuilders
 
         /// <summary>
         ///     What follows the data type of a key column in <c>CREATE TABLE</c>, by its
-        ///     <see cref="ColumnDescriptor.KeySource"/>: an <c>int</c> or <c>long</c> key the server
-        ///     supplies gets <see cref="IdentityKeyDeclaration"/>, a Guid one
-        ///     <see cref="GuidKeyDeclaration"/>. Any other <c>int</c>, <c>long</c>, string or Guid
-        ///     key gets <c>" NOT NULL"</c> (its primary-key constraint is a separate line), and a key
-        ///     of any other type is a <see cref="DatabaseException"/>.
+        ///     <see cref="ColumnDescriptor.KeySource"/>. A key the server supplies gets
+        ///     <see cref="GuidKeyDeclaration"/> when it is stored as a Guid or a string, a default the
+        ///     server fills in, and <see cref="IdentityKeyDeclaration"/> otherwise. Any other
+        ///     <c>int</c>, <c>long</c>, string or Guid key gets <c>" NOT NULL"</c> (its primary-key
+        ///     constraint is a separate line), and a key of any other type is a
+        ///     <see cref="DatabaseException"/>.
         ///
         ///     <para>
         ///     Appended after the data type <see cref="GetColumnDataType"/> already wrote, so it must
@@ -593,12 +665,12 @@ namespace cl2j.Database.CommandBuilders
         {
             //Appended after the data type GetColumnDataType already wrote, so it must not repeat it:
             //the Guid branch used to add a second UNIQUEIDENTIFIER. A long key was refused outright,
-            //although INSERT and IsSuppliedByTheServer already treat it as an identity.
+            //although INSERT already left it out as an identity.
             var type = column.StoredType;
 
-            //The server supplies only a single int, long or Guid key (TableDescriptorFactory).
+            //A number is an identity; a Guid or a string (IsServerSuppliedType) takes a default.
             if (column.KeySource == KeySource.Server)
-                return type == Types.TypeGuid ? GuidKeyDeclaration : IdentityKeyDeclaration;
+                return KeyRules.IsDeclaredWithColumnDefault(column) ? GuidKeyDeclaration : IdentityKeyDeclaration;
 
             //Any other key is sent by the caller or generated by the application: plain, with the
             //primary-key constraint as a separate line.
@@ -609,8 +681,9 @@ namespace cl2j.Database.CommandBuilders
         }
 
         /// <summary>
-        ///     The declaration that makes an <c>int</c> or <c>long</c> key an auto-incremented
-        ///     primary key, with a leading space. SQL Server: <c> IDENTITY(1,1) PRIMARY KEY</c>;
+        ///     The declaration that makes a key the server numbers an auto-incremented primary key,
+        ///     with a leading space: an <c>int</c> or <c>long</c> key, and any other the server
+        ///     supplies (<see cref="IsServerSuppliedType"/>) that is not stored as a Guid or a string. SQL Server: <c> IDENTITY(1,1) PRIMARY KEY</c>;
         ///     MySQL: <c> AUTO_INCREMENT PRIMARY KEY</c>; PostgreSQL:
         ///     <c> GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY</c> (<c>BY DEFAULT</c>, not
         ///     <c>ALWAYS</c>, so an explicit value is still accepted).
@@ -618,7 +691,8 @@ namespace cl2j.Database.CommandBuilders
         protected abstract string IdentityKeyDeclaration { get; }
 
         /// <summary>
-        ///     The declaration that makes a <c>Guid</c> key a primary key the server fills in, with a
+        ///     The declaration that makes a <c>Guid</c> key (or a string key, for a provider whose
+        ///     <see cref="IsServerSuppliedType"/> adds it) a primary key the server fills in, with a
         ///     leading space. SQL Server: <c> DEFAULT NEWID() PRIMARY KEY</c>; MySQL:
         ///     <c> DEFAULT (UUID()) PRIMARY KEY</c>; PostgreSQL:
         ///     <c> DEFAULT gen_random_uuid() PRIMARY KEY</c>.

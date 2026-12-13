@@ -44,9 +44,15 @@ namespace cl2j.Database.Databases
         public Task Prepare(CancellationToken cancellationToken)
             => BeforeOperation?.Invoke(cancellationToken) ?? ConnectionExtensions.EnsureConnectionOpen(Connection, cancellationToken);
 
-        /// <summary>A command of <paramref name="sql"/> on the connection, in the transaction.</summary>
+        /// <summary>
+        ///     A command of <paramref name="sql"/> on the connection, in the transaction. Every command
+        ///     of an operation is made here.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">A bulk insert is writing on the connection.</exception>
         public DbCommand CreateCommand(string sql)
         {
+            BulkWriteGuard.ThrowIfWriting(Connection);
+
             var command = Connection.CreateCommand();
             command.Transaction = Transaction;
             command.CommandText = sql;

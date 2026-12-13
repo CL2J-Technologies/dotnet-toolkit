@@ -264,7 +264,7 @@ namespace cl2j.Database
                 return null;
 
             var type = Nullable.GetUnderlyingType(result) ?? result;
-            var identity = TableDescriptorFactory.Create(entity, formatter).Keys.FirstOrDefault(CommandBuilderHelpers.IsIdentity);
+            var identity = KeyRules.ReadBackKey(TableDescriptorFactory.Create(entity, formatter), formatter);
             if (identity?.TypeHandler is { } own && own.ClrType == type)
                 return own;
 
@@ -295,7 +295,7 @@ namespace cl2j.Database
             //is still returned as is. BulkInsert reads no identities back.
             if (result is not null and not DBNull)
             {
-                var identity = statement.TableDescriptor.Keys.FirstOrDefault(CommandBuilderHelpers.IsIdentity);
+                var identity = KeyRules.ReadBackKey(statement.TableDescriptor, commandBuilder.DatabaseFormatter);
                 if (identity is not null && item is not null && identity.Property.CanWrite)
                     identity.Property.SetValue(item, identity.TypeHandler is { } handler
                         ? handler.FromStoredValue(result)
@@ -314,24 +314,36 @@ namespace cl2j.Database
         internal static async Task BulkInsert<TIn>(OperationContext context, ViewStatements? view, IEnumerable<TIn> items, CancellationToken cancellationToken)
         {
             await context.Prepare(cancellationToken);
+            //Before anything is read from the source: a builder handed a collection would read it all.
+            BulkWriteGuard.ThrowIfWriting(context.Connection);
 
             var commandBuilder = context.CommandBuilder;
 
             var statements = view?.For(commandBuilder);
             var tableDescriptor = statements?.Descriptor ?? TableDescriptorFactory.Create(typeof(TIn), commandBuilder.DatabaseFormatter);
 
-            //Enumerate once. The keys are generated on the items, and the provider then reads the
-            //same items to build its rows: a lazy sequence (a Select with no ToList) would yield
-            //fresh items on the second pass, without the keys that were just generated.
-            var materialised = items as IReadOnlyCollection<TIn> ?? items.ToList();
-
             //Every generated key, once per row.
             var generatedKeys = tableDescriptor.Keys.Where(k => k.KeySource == Keys.KeySource.Generator).ToList();
-            if (generatedKeys.Count > 0)
+
+            //The source is read once: a lazy sequence (a Select with no ToList) would yield fresh
+            //items on a second pass, without the keys that were just generated.
+            if (RelationalCommandBuilder.BulkInsertingAsHere<TIn>(commandBuilder) is { } relational)
             {
-                foreach (var item in materialised)
+                //No item is kept: each gets its keys as the provider reads it.
+                var keyed = generatedKeys.Count == 0 ? items : items.Select(item =>
+                {
                     GenerateKeys(item, generatedKeys);
+                    return item;
+                });
+
+                await relational.BulkInsertInto(context.Connection, tableDescriptor, keyed, context.Options, context.Transaction, cancellationToken);
+                return;
             }
+
+            //A builder of another kind is handed the items, keys generated, as a collection.
+            var materialised = items as IReadOnlyCollection<TIn> ?? items.ToList();
+            foreach (var item in materialised)
+                GenerateKeys(item, generatedKeys);
 
             if (statements is null)
                 await commandBuilder.BulkInsert(context.Connection, materialised, cancellationToken, context.Transaction);

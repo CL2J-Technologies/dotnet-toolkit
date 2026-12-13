@@ -32,7 +32,7 @@ call above and removed in the next major version.
 | Identity back | `Insert<TIn, TOut>` appends `SELECT CAST(SCOPE_IDENTITY() ...)`. |
 | Strings | `varchar`; use `TypeName = "nvarchar(n)"` for Unicode. A `Json` column is `nvarchar(max)`. See [Type mapping](../type-mapping.md). |
 | `DateTime` | `datetime2`; parameters are `datetime2` too. |
-| Bulk insert | `SqlBulkCopy` with `SqlBulkCopyOptions.Default`. See [Bulk insert](../bulk-insert.md). |
+| Bulk insert | `SqlBulkCopy`: in the caller's transaction, else in one of its own (`UseInternalTransaction`) unless the connection is already in one. See [Bulk insert](../bulk-insert.md). |
 | Table existence | `INFORMATION_SCHEMA.TABLES`. |
 | Parameter declarations | `nvarchar(4000)`/`varchar(8000)` strings, `decimal(38,18)`, `datetime2`. See [Parameters and the plan cache](../parameters-and-plan-cache.md). |
 | Connection strings | `Microsoft.Data.SqlClient` defaults `Encrypt=True`: a server with a self-signed certificate needs `TrustServerCertificate=True` in development. |

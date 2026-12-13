@@ -159,12 +159,22 @@ namespace cl2j.Database.Databases
         /// <summary>
         ///     Marks the session disposed; a second call does nothing. A session that owns its
         ///     connection rolls back a transaction it did not commit (a failure is logged, not thrown),
-        ///     then closes the connection. A session from <c>Use</c> touches neither.
+        ///     then closes the connection. A session from <c>Use</c> touches neither. While a bulk
+        ///     insert writes on the connection it owns, the call is logged and does nothing.
         /// </summary>
         public async ValueTask DisposeAsync()
         {
             if (disposed)
                 return;
+
+            //A disposal neither throws nor sends anything on a connection a bulk insert is writing on:
+            //the session stays as it is, for the disposal that follows the bulk insert.
+            if (owned && BulkWriteGuard.IsWriting(Connection))
+            {
+                Database.LogFailure(BulkWriteGuard.Refused(), "Database.Session.Dispose", "\n\twhile disposing the session");
+                return;
+            }
+
             disposed = true;
 
             if (!owned)
@@ -258,6 +268,7 @@ namespace cl2j.Database.Databases
                 throw new InvalidOperationException($"This session has no transaction, so nothing to {operation}: {operation} is for a session from {nameof(IDatabase)}.{nameof(IDatabase.BeginTransaction)}.");
             if (finished)
                 throw new InvalidOperationException(FinishedMessage);
+            BulkWriteGuard.ThrowIfWriting(Connection);
 
             try
             {

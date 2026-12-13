@@ -23,7 +23,9 @@ namespace cl2j.Database.Configuration
         /// <summary>
         ///     The server supplies the value: an identity for a single <c>int</c> or <c>long</c> key, a
         ///     column default for a single <c>Guid</c> key. Any other key, a part of a composite key
-        ///     or a key with a generator makes creating the database fail.
+        ///     or a key with a generator makes creating the database fail. Those are the types the
+        ///     server supplies by default; see <c>RelationalCommandBuilder.IsServerSuppliedType</c> and
+        ///     <c>HasIdentityReadBack</c>.
         /// </summary>
         /// <returns>This builder.</returns>
         public KeyBuilder<T, TKey> FromServer()

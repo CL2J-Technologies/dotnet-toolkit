@@ -8,6 +8,8 @@
     <Project Path="cl2j.Database/cl2j.Database.SqlServer/cl2j.Database.SqlServer.csproj" />
     <Project Path="cl2j.Database/cl2j.Database.MySql/cl2j.Database.MySql.csproj" />
     <Project Path="cl2j.Database/cl2j.Database.MySql.IntegrationTests/cl2j.Database.MySql.IntegrationTests.csproj" />
+    <Project Path="cl2j.Database/cl2j.Database.Testing.DerivedMySql/cl2j.Database.Testing.DerivedMySql.csproj" />
+    <Project Path="cl2j.Database/cl2j.Database.DerivedMySql.IntegrationTests/cl2j.Database.DerivedMySql.IntegrationTests.csproj" />
     <Project Path="cl2j.Database/cl2j.Database.PostgreSql/cl2j.Database.PostgreSql.csproj" />
     <Project Path="cl2j.Database/cl2j.Database.PostgreSql.IntegrationTests/cl2j.Database.PostgreSql.IntegrationTests.csproj" />
     <Project Path="cl2j.Database/cl2j.Database.PostgreSql.Tests/cl2j.Database.PostgreSql.Tests.csproj" />

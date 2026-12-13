@@ -105,6 +105,11 @@ namespace cl2j.Database.CommandBuilders
             ? TableDescriptorFactory.Create(type, commandBuilder.DatabaseFormatter)
             : TableDescriptorFactory.Create(type, Relational).MoveTo(table, Relational);
 
+        /// <summary>
+        ///     The bulk insert of a builder that is called through the interface: the library calls
+        ///     <see cref="RelationalCommandBuilder.BulkInsertInto"/> itself for the others, with the
+        ///     descriptor of the table.
+        /// </summary>
         public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             if (table is null)
@@ -113,10 +118,7 @@ namespace cl2j.Database.CommandBuilders
             //Not virtual, so only a class that implements the interface again can have taken it over,
             //and its own has no way to be told the table.
             Func<DbConnection, IEnumerable<TIn>, CancellationToken, DbTransaction?, Task> bulkInsert = Contract.BulkInsert;
-            if (bulkInsert.Method.DeclaringType != typeof(RelationalCommandBuilder))
-                throw Refused($"'{bulkInsert.Method.DeclaringType!.Name}' has a {nameof(ICommandBuilder.BulkInsert)} of its own, which cannot be given another table.");
-
-            return Relational.BulkInsertInto(connection, Descriptor, items, transaction, cancellationToken);
+            throw Refused($"'{bulkInsert.Method.DeclaringType!.Name}' has a {nameof(ICommandBuilder.BulkInsert)} of its own, which cannot be given another table.");
         }
 
         private RelationalCommandBuilder Relational => commandBuilder as RelationalCommandBuilder

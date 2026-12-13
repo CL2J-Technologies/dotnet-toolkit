@@ -52,7 +52,9 @@ namespace cl2j.Database.Configuration
         /// <returns>
         ///     A builder to say where the value of the key comes from. Without a call to it, the key
         ///     keeps what its attribute declares, else the default of its type: the server for a single
-        ///     <c>int</c>, <c>long</c> or <c>Guid</c>, the caller for any other.
+        ///     <c>int</c>, <c>long</c> or <c>Guid</c> (by default; see
+        ///     <c>RelationalCommandBuilder.IsServerSuppliedType</c> and <c>HasIdentityReadBack</c>),
+        ///     the caller for any other.
         /// </returns>
         /// <exception cref="ArgumentException">The expression is not a direct access to a public readable property of <typeparamref name="T"/>.</exception>
         public KeyBuilder<T, TKey> Key<TKey>(Expression<Func<T, TKey>> property)
