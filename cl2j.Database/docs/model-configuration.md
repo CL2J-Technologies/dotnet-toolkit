@@ -396,7 +396,7 @@ and `delivery_note` (both of length 80).
 | `TableName(type => ...)` | A type that neither `MapTable`, `Entity<T>().Table` nor a `[Table]` with a name names. The table is in the default schema. |
 | `ColumnName(property => ...)` | A property that neither `Entity<T>().Column(...).Name` nor `[Column(Name)]` names. |
 | `Key(property => ...)` | A type that declares no key, in code or by attribute: the mapped properties matched make the key, composite when there are several, in declaration order, each with the default source of its type. It replaces the rule on `Id`. |
-| `DefaultStringLength(length)` | A column stored as a `string` that declares no length, is not JSON and names no `TypeName`. |
+| `DefaultStringLength(length)` | A column stored as a `string` that declares no length, is not JSON and names no `TypeName`. `Length(0)` in code declares "none", and stays. |
 
 `NamingConventions.SnakeCase` gives `customer_id` for `CustomerId`, `http_server` for `HTTPServer` and
 `address2_line` for `Address2Line`. A rule can be any function of the type or the property.
@@ -409,7 +409,10 @@ setting.
   everything the library writes and reads: statements and their parameters, reads, bulk insert, DDL, and
   `column.ColumnAtribute` in a type hook. A class that raw SQL rows are read into follows the column
   rule too: name the columns of the result as the rule names them. The table and key rules are not asked
-  about an anonymous filter object.
+  about an anonymous filter object. The column name `UpdateColumn` takes is the one the column has, as with
+  `[Column(Name)]`.
+- **Every class described on the database**, a class raw SQL rows are read into included: a key rule that
+  matches its properties makes them its key, which is read without a NULL check.
 - **Raw SQL parameters are the exception.** A rule never renames a parameter of SQL you write:
   `new { CustomerName }` is bound as `@CustomerName` whatever the column is called. A `[Column(Name)]`
   or an `Entity<T>` name still wins, as without conventions. A filter the library writes, such as

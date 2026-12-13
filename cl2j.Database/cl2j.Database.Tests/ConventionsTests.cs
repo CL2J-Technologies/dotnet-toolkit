@@ -413,6 +413,25 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
+        public void A_length_of_none_given_in_code_wins_over_the_default_length()
+        {
+            //ColumnBuilder.Length: 0 is "none", over an attribute that gives one too.
+            var table = Describe<CvTextRow>(b => b
+                .AddTypeHandler<CvCode, string>(c => c.Value, v => new CvCode(v))
+                .AddTypeHandler<CvNumber, int>(c => c.Value, v => new CvNumber(v))
+                .Entity<CvTextRow>(e =>
+                {
+                    e.Column(o => o.Plain).Length(0);
+                    e.Column(o => o.Sized).Length(0);
+                })
+                .Conventions(c => c.DefaultStringLength(80)));
+
+            Assert.Equal(0, Column(table, nameof(CvTextRow.Plain)).Length);
+            Assert.Equal(0, Column(table, nameof(CvTextRow.Sized)).Length);
+            Assert.Equal(80, Column(table, nameof(CvTextRow.Handled)).Length);
+        }
+
+        [Fact]
         public void Without_the_convention_a_string_keeps_no_length()
         {
             var table = Describe<CvTableOnlyRow>(b => b.Conventions(c => c.TableName(t => t.Name)));

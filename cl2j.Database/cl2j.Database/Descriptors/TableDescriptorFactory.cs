@@ -326,8 +326,9 @@ namespace cl2j.Database.Descriptors
             foreach (var column in columnsDescriptors)
             {
                 MapType(column, formatter);
-                //After the handler: the length is the one of a column stored as a string.
-                if (conventions?.DefaultStringLength is { } length && NeedsALength(column))
+                //After the handler: the length is the one of a column stored as a string. A length given
+                //in code stands, 0 ("none") included.
+                if (conventions?.DefaultStringLength is { } length && NeedsALength(column) && configuration?.Find(column.Property.Name)?.Length is null)
                 {
                     column.Length = length;
                     column.ColumnAtribute = Conventional(column.ColumnAtribute, column.ColumnAtribute.Name, length);
