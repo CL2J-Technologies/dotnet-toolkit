@@ -1,0 +1,25 @@
+# cl2j.Database.MySql
+
+The MySQL provider for [cl2j.Database](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/README.md),
+on MySqlConnector 3.0. Requires MySQL 8.0.13 or later.
+
+```csharp
+services.AddMySqlDatabase(o => o.ConnectionString = "Server=...;Database=app;User ID=...;Password=...");
+```
+
+Type mapping, bulk insert, `Guid` storage and the differences from SQL Server are on the
+[MySQL provider page](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/mysql.md).
+
+## Upgrading to 7.0
+
+The driver moves to MySqlConnector 3.0. No connection string default changed. Check these:
+
+- With `GuidFormat=Binary16`, a `varbinary(16)` column is no longer read as a `Guid` through
+  `GetValue`: change it to `binary(16)`, or make a never-null property a `Guid` (not `Guid?`) marked
+  `[Column(Required = true)]`.
+- Traces use the stable database conventions only; old tag names such as `db.system` and
+  `db.statement` are gone.
+- A `TransactionScope` with `IsolationLevel.Unspecified` is now `SERIALIZABLE`.
+
+The full list, and how to keep the old behaviour, is in
+[Upgrading to 7.0](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/mysql.md#upgrading-to-70-mysqlconnector-30).
