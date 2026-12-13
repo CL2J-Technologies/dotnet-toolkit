@@ -405,12 +405,15 @@ and `delivery_note` (both of length 80).
 then defaults.** Several `Conventions` calls for one database add up, and the last one wins for a
 setting.
 
-- **Names.** A name a rule gives behaves as the same name given by `[Table]` or `[Column(Name)]`:
-  statements, parameters, reads, bulk insert, DDL, and `column.ColumnAtribute` in a type hook. A class
-  that raw SQL rows are read into follows the column rule too: name the columns of the result as the
-  rule names them. The table and key rules are not asked about an anonymous filter object.
-- **Raw SQL parameters.** A parameter object is bound under the column names, as with `[Column(Name)]`:
-  under snake_case, write `@customer_name` for `new { CustomerName }`.
+- **Names.** A name a rule gives behaves as the same name given by `[Table]` or `[Column(Name)]` in
+  everything the library writes and reads: statements and their parameters, reads, bulk insert, DDL, and
+  `column.ColumnAtribute` in a type hook. A class that raw SQL rows are read into follows the column
+  rule too: name the columns of the result as the rule names them. The table and key rules are not asked
+  about an anonymous filter object.
+- **Raw SQL parameters are the exception.** A rule never renames a parameter of SQL you write:
+  `new { CustomerName }` is bound as `@CustomerName` whatever the column is called. A `[Column(Name)]`
+  or an `Entity<T>` name still wins, as without conventions. A filter the library writes, such as
+  `QuerySingle<T>(object)` or `QueryStream`, uses the column names.
 - **The `Id` rule** compares the name before any convention, so a naming rule that makes `Id` into
   `id` keeps the key. A database with a `Key` rule does not apply the `Id` rule.
 - **Foreign keys.** The table a rule names is the type's own table on that database. The table, column

@@ -160,16 +160,17 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        public async Task A_parameter_object_of_raw_sql_is_bound_under_the_column_names()
+        public async Task Raw_sql_keeps_the_property_names_and_a_filter_of_the_library_hits_the_column()
         {
             await snake.Table<CvShipment>().Insert(Shipment("bound", 1), Cancel);
             await using var session = await snake.OpenSession(Cancel);
+            var sql = await TestSql.QuoteAsync(fixture, "SELECT * FROM [cv_shipment] WHERE [customer_name] = @CustomerName");
 
-            var rows = await session.Query<CvShipment>(
-                await TestSql.QuoteAsync(fixture, "SELECT * FROM [cv_shipment] WHERE [customer_name] = @customer_name"),
-                new { CustomerName = "bound" }, Cancel);
+            var raw = await session.Query<CvShipment>(sql, new { CustomerName = "bound" }, Cancel);
+            var filtered = await snake.Table<CvShipment>().QuerySingle(new { CustomerName = "bound" }, Cancel);
 
-            Assert.Equal("bound", Assert.Single(rows).CustomerName);
+            Assert.Equal("bound", Assert.Single(raw).CustomerName);
+            Assert.Equal("bound", filtered!.CustomerName);
         }
 
         [Fact]

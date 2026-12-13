@@ -260,13 +260,15 @@ namespace cl2j.Database.Descriptors
                 if (code is not null)
                     attribute = code.Over(attribute);
                 var columnName = code?.Name ?? property.GetColumnName();
+                var namedByConvention = false;
                 //The merged attribute carries the name the code or the property gives; without one, the
                 //convention of the database names the column.
                 if (conventions?.ColumnName is { } columnRule && string.IsNullOrEmpty(attribute.Name))
                 {
                     columnName = NameByConvention(columnRule, property, NameOf(property));
                     attribute = Conventional(attribute, columnName, attribute.Length);
-                    changedByConvention |= columnName != property.Name;
+                    namedByConvention = columnName != property.Name;
+                    changedByConvention |= namedByConvention;
                 }
 
                 var foreignKey = property.GetAttribute<ForeignKeyAttribute>();
@@ -275,6 +277,7 @@ namespace cl2j.Database.Descriptors
                     Name = columnName,
                     NameFormatted = formatter.FormatColumnName(columnName),
                     Property = property,
+                    NamedByConvention = namedByConvention,
                     ColumnAtribute = attribute,
                     //null is "not set": the attribute's empty default does not say anything.
                     TypeName = NullIfEmpty(attribute.TypeName),

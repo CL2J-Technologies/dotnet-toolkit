@@ -1,4 +1,5 @@
 using System.Data;
+using System.Data.Common;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
@@ -11,6 +12,7 @@ using cl2j.Database.PostgreSql;
 using cl2j.Database.SqlServer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -458,6 +460,61 @@ namespace cl2j.Database.Tests
             var builder = new ServiceCollection().AddSqlServerDatabase(o => o.ConnectionString = ConnectionString);
 
             Assert.Throws<ArgumentOutOfRangeException>(() => builder.Conventions(c => c.DefaultStringLength(length)));
+        }
+
+        #endregion
+
+        #region Parameters of raw SQL and of filters
+
+        //A database over a connection that records its commands.
+        private sealed class CvDatabase(ICommandBuilder commandBuilder) : BaseDatabase(commandBuilder, new DatabaseOptions(), NullLogger.Instance)
+        {
+            public RecordingDbConnection Connection { get; } = new();
+
+            public override Task<DbConnection> CreateConnection()
+            {
+                Connection.Open();
+                return Task.FromResult<DbConnection>(Attach(Connection));
+            }
+        }
+
+        private static string[] BoundNames(CvDatabase database)
+            => [.. database.Connection.Commands[^1].Parameters.Cast<DbParameter>().Select(p => p.ParameterName)];
+
+        [Fact]
+        public async Task Raw_sql_binds_a_parameter_object_under_its_property_names()
+        {
+            var database = new CvDatabase(Builder(b => b.Conventions(SnakeCase)));
+
+            await database.Execute("UPDATE [cv_order_line] SET [unit_label]=@UnitLabel WHERE [customer_id]=@CustomerId", new { CustomerId = 1, UnitLabel = "box" });
+            Assert.Equal(["CustomerId", "UnitLabel"], BoundNames(database));
+
+            await database.Query<CvOrderLine>("SELECT * FROM [cv_order_line] WHERE [customer_id]=@CustomerId", new { CustomerId = 1 });
+            Assert.Equal(["CustomerId"], BoundNames(database));
+        }
+
+        [Fact]
+        public async Task Raw_sql_binds_a_name_given_by_an_attribute_or_in_code_under_that_name()
+        {
+            var database = new CvDatabase(Builder(b => b.Conventions(SnakeCase)
+                .Entity<CvOrderLine>(e => e.Column(o => o.CustomerId).Name("Client"))));
+
+            await database.Execute("DELETE FROM t WHERE a=@Cust", new CvNamedRow { CustomerId = 1 });
+            Assert.Equal(["Id", "Cust", "OtherValue"], BoundNames(database));
+
+            await database.Execute("DELETE FROM t WHERE a=@Client", new CvOrderLine { CustomerId = 1 });
+            Assert.Equal(["Id", "Client", "UnitLabel"], BoundNames(database));
+        }
+
+        [Fact]
+        public async Task A_filter_the_library_writes_binds_under_the_names_of_its_columns()
+        {
+            var database = new CvDatabase(Builder(b => b.Conventions(SnakeCase)));
+
+            await database.QuerySingle<CvOrderLine>(new { CustomerId = 1 });
+
+            Assert.EndsWith("WHERE [customer_id]=@customer_id", database.Connection.Commands[^1].CommandText, StringComparison.Ordinal);
+            Assert.Equal(["customer_id"], BoundNames(database));
         }
 
         #endregion
