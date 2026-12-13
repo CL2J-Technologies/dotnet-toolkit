@@ -160,6 +160,19 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        public async Task A_parameter_object_of_raw_sql_is_bound_under_the_column_names()
+        {
+            await snake.Table<CvShipment>().Insert(Shipment("bound", 1), Cancel);
+            await using var session = await snake.OpenSession(Cancel);
+
+            var rows = await session.Query<CvShipment>(
+                await TestSql.QuoteAsync(fixture, "SELECT * FROM [cv_shipment] WHERE [customer_name] = @customer_name"),
+                new { CustomerName = "bound" }, Cancel);
+
+            Assert.Equal("bound", Assert.Single(rows).CustomerName);
+        }
+
+        [Fact]
         public async Task A_string_key_takes_the_default_length_and_is_supplied_by_the_caller()
         {
             var table = snake.Table<CvCountry>();

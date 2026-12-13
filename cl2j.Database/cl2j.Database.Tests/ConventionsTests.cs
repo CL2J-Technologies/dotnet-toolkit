@@ -372,6 +372,21 @@ namespace cl2j.Database.Tests
             Assert.True(DbReaderExtensions.GetRowReader<CvSameKeyReadRow>(table).IsGenerated);
         }
 
+        [Fact]
+        public void GetKeys_on_a_list_of_columns_still_takes_the_column_named_Id()
+        {
+            List<ColumnDescriptor> columns =
+            [
+                new() { Name = "Code", ColumnAtribute = new ColumnAttribute() },
+                new() { Name = "Id", ColumnAtribute = new ColumnAttribute() }
+            ];
+
+            var key = Assert.Single(columns.GetKeys());
+
+            Assert.Same(columns[1], key);
+            Assert.True(key.IsKey);
+        }
+
         #endregion
 
         #region String length

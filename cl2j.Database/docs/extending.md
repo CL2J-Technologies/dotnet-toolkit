@@ -15,6 +15,9 @@
 | [change which keys the server supplies](#key-rules) | two members of the command builder of a derived or own provider | A class. It applies to every entity of the database. |
 | [support another database engine](#another-database-engine) | a provider, on `RelationalCommandBuilder` | The largest: SQL dialect, type map, bulk insert, tests. |
 
+A rule about every class rather than one type (table and column naming, the key, the default string
+length) is a [convention](model-configuration.md#conventions).
+
 Except for [a table view](#another-table), which you make where you need it, everything here belongs
 to one database: you set it up when you register that database in the container, so two databases of
 one application can be extended differently.
