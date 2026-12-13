@@ -49,6 +49,17 @@ namespace cl2j.Database.MySql.IntegrationTests
         public Guid? Optional { get; set; }
     }
 
+    /// <summary>A required <c>Guid?</c>: it has no typed getter, so it is read like an optional one.</summary>
+    [Table("My_GuidRequiredNullable")]
+    public sealed class MyGuidRequiredNullableRow
+    {
+        [Column(Name = "Id", TypeName = "varbinary(16)", Key = KeyType.Key, KeySource = KeySource.Caller)]
+        public Guid Id { get; set; }
+
+        [Column(Name = "Value", TypeName = "varbinary(16)", Required = true)]
+        public Guid? Value { get; set; }
+    }
+
     /// <summary>A Guid key the library generates, on <c>varbinary(16)</c>.</summary>
     [Table("My_GuidGenerated")]
     public sealed class MyGuidGeneratedRow
@@ -77,7 +88,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     {
         private static readonly Type[] Tables =
         [
-            typeof(MyGuidDefaultRow), typeof(MyGuidBinaryRow), typeof(MyGuidVarBinaryRow), typeof(MyHashRow), typeof(MyGuidGeneratedRow),
+            typeof(MyGuidDefaultRow), typeof(MyGuidBinaryRow), typeof(MyGuidVarBinaryRow), typeof(MyHashRow), typeof(MyGuidGeneratedRow), typeof(MyGuidRequiredNullableRow),
         ];
 
         private static readonly Guid Key = new("00112233-4455-6677-8899-aabbccddeeff");
@@ -181,6 +192,17 @@ namespace cl2j.Database.MySql.IntegrationTests
 
         [Theory]
         [MemberData(nameof(Writes))]
+        public async Task Under_Binary16_a_required_nullable_Guid_is_not_read_from_a_varbinary_16_column_either(string how)
+        {
+            await using var connection = await Open(how, MySqlGuidFormat.Binary16);
+            await connection.CreateTable<MyGuidRequiredNullableRow>();
+            await Write(connection, how, new MyGuidRequiredNullableRow { Id = Key, Value = Value });
+
+            await Assert.ThrowsAsync<InvalidCastException>(() => connection.QueryKey<MyGuidRequiredNullableRow>(Key));
+        }
+
+        [Theory]
+        [MemberData(nameof(Writes))]
         public async Task Under_Binary16_a_generated_Guid_key_is_no_longer_read_from_a_varbinary_16_column(string how)
         {
             //A key with a generator is read as an optional column, through GetValue.
@@ -262,11 +284,14 @@ namespace cl2j.Database.MySql.IntegrationTests
         [InlineData("batched")]
         public async Task Under_Binary16_an_INSERT_does_not_store_a_Guid_in_the_default_char_36_column(string how)
         {
-            //The default column type is for the default GuidFormat: 16 bytes are not utf8mb4 text.
+            //The default column type is for the default GuidFormat. These 16 bytes are not utf8mb4 text;
+            //bytes that happen to be would be stored as 16 characters instead.
             await using var connection = await Open(how, MySqlGuidFormat.Binary16);
             await connection.CreateTable<MyGuidDefaultRow>();
 
-            await Assert.ThrowsAnyAsync<Exception>(() => Write(connection, how, new MyGuidDefaultRow { Value = new Guid("f0e1d2c3-b4a5-9687-78f9-eadbccbdae9f") }));
+            var ex = await Assert.ThrowsAsync<MySqlException>(() => Write(connection, how, new MyGuidDefaultRow { Value = new Guid("f0e1d2c3-b4a5-9687-78f9-eadbccbdae9f") }));
+
+            Assert.Contains("Value", ex.Message, StringComparison.Ordinal);
 
             Assert.Equal("0", await Raw(connection, "SELECT COUNT(*) FROM `My_GuidDefault`"));
         }

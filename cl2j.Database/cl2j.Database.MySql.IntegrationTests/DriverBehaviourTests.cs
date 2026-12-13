@@ -136,6 +136,9 @@ namespace cl2j.Database.MySql.IntegrationTests
             Assert.DoesNotContain("db.system", tags);
             Assert.DoesNotContain("db.statement", tags);
             Assert.DoesNotContain("db.connection_string", tags);
+            Assert.DoesNotContain("db.name", tags);
+            Assert.DoesNotContain("db.user", tags);
+            Assert.DoesNotContain(tags, tag => tag.StartsWith("net.", StringComparison.Ordinal));
         }
 
         [Fact]
