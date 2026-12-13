@@ -18,7 +18,7 @@ namespace cl2j.Database.Helpers
         //why every conversion in DbReaderValues reads all three providers' shapes.
         private static readonly ConcurrentDictionary<Type, object> RowReaders = [];
 
-        //Handlers and Entity<T> are what a database adds to the mapping: a reader built from either
+        //Handlers, Entity<T> and conventions are what a database adds to the mapping: a reader built from one
         //belongs to the descriptor that resolved it, one per database.
         private static readonly ConcurrentDictionary<(Type, TableDescriptor), object> HandledRowReaders = [];
 
@@ -66,7 +66,8 @@ namespace cl2j.Database.Helpers
         /// <summary>
         ///     The reader that turns a row into a <typeparamref name="T"/>, for code that walks a
         ///     <see cref="DbDataReader"/> itself (streaming, several result sets). Cached per type, and
-        ///     per descriptor when a column has a type handler or the type is configured in code.
+        ///     per descriptor when a column has a type handler, the type is configured in code or a
+        ///     convention of its database changed what a read maps.
         ///
         ///     <para>
         ///     The reader the source generator wrote at build time when there is one, otherwise one
@@ -79,7 +80,7 @@ namespace cl2j.Database.Helpers
         {
             ArgumentNullException.ThrowIfNull(tableDescriptor);
 
-            if (tableDescriptor.HasTypeHandler || tableDescriptor.IsConfiguredInCode)
+            if (tableDescriptor.HasTypeHandler || tableDescriptor.IsConfiguredInCode || tableDescriptor.IsChangedByConvention)
             {
                 //A descriptor of another table reads as the one it was made from does, and there is no
                 //end to the table names a program can make up.

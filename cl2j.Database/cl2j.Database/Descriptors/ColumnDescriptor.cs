@@ -28,7 +28,11 @@ namespace cl2j.Database.Descriptors
 
         //What a parameter object of raw SQL is bound under. The caller wrote the names of its
         //properties in the SQL, so a name stays even where another differs by case alone.
-        internal string ObjectParameterName => KeepsName ? Name : ParameterName;
+        //A convention renames the column, never a parameter the caller wrote in SQL.
+        internal string ObjectParameterName => NamedByConvention ? Property.Name : KeepsName ? Name : ParameterName;
+
+        /// <summary>Set when a naming convention gave <see cref="Name"/> and it differs from the property's.</summary>
+        internal bool NamedByConvention { get; set; }
 
         public PropertyInfo Property { get; set; } = null!;
 

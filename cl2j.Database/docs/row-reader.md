@@ -29,7 +29,8 @@ can be stepped through in the debugger like any other source.
 Before it uses a generated reader, `cl2j.Database` compares the mapping the generator saw (property,
 column name, and whether the column is a key, required or JSON) with the one it reads from the type at
 run time. They differ when the entity assembly was built against another version of the mapping
-rules, or when a [configuration in code](model-configuration.md) changes what a read maps; then the
+rules, or when a [configuration in code](model-configuration.md) or a
+[convention](model-configuration.md#conventions) changes what a read maps; then the
 generated reader is ignored and the run-time one below is used.
 
 A type whose code configuration changes a column's name, `Json`, `Required` or key strictness (whether

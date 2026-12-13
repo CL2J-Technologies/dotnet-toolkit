@@ -91,6 +91,7 @@ Every page lists what the repository's tests prove and says plainly what the lib
 | Tables as classes: `[Table]`, `[Column]`, `[ForeignKey]`, `[Ignore]` | [Entities and attributes](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/entities-and-attributes.md) |
 | The same entity in another table: a view named at run time, or a table mapped per database | [Another table](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/extending.md#another-table) |
 | A class described in code with `Entity<T>`, per database, for a class that cannot carry the attributes | [Model configuration](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/model-configuration.md) |
+| Rules for every class of one database: table and column naming, the key, the default string length | [Conventions](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/model-configuration.md#conventions) |
 | Who supplies a key (server, key generator, caller), key generators of any type, typed ids, `NewKey<TKey>`, identity, string keys | [Keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/keys.md) |
 | Queries by example, by key and by batch of keys, raw SQL, interpolated SQL with `Sql($"...")` (every hole a parameter), `AnsiString` for a `varchar` column, `Exists`, streaming with `IAsyncEnumerable<T>` | [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md) |
 | Insert, update (whole row or one column), delete | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
@@ -237,6 +238,8 @@ public class Sample
 Details: [Entities and attributes](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/entities-and-attributes.md).
 
 A class that cannot carry these attributes, or whose attributes should say something else on one database, is described in code with `Entity<T>` on the database's builder: its table, its keys, and the settings of its columns. Code wins over the attribute, setting by setting, and an invalid model stops the host at start. See [Model configuration](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/model-configuration.md).
+
+Rules that apply to every class of one database (a naming scheme such as snake_case, the property that is the key, a default string length) are set once with `Conventions`. See [Conventions](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/model-configuration.md#conventions).
 
 ## Keys
 

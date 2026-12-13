@@ -120,7 +120,8 @@ namespace cl2j.Database
                 provider.GetServices<TableMapRegistration>().Where(r => r.Name == name).ToDictionary(r => r.Type, r => r.Table),
                 [.. provider.GetServices<TypeHandlerRegistration>().Where(r => r.Name == name).Select(r => r.Handler)],
                 [.. provider.GetServices<TypeMapperRegistration>().Where(r => r.Name == name).Select(r => r.Mapper)],
-                [.. provider.GetServices<EntityConfigurationRegistration>().Where(r => r.Name == name).Select(r => r.Configuration)]);
+                [.. provider.GetServices<EntityConfigurationRegistration>().Where(r => r.Name == name).Select(r => r.Configuration)],
+                provider.GetServices<ConventionsRegistration>().FirstOrDefault(r => r.Name == name)?.Conventions);
 
             ICommandBuilder ResolveCommandBuilder(IServiceProvider provider) => name is null
                 ? provider.GetRequiredService<ICommandBuilder>()
@@ -254,6 +255,50 @@ namespace cl2j.Database
         }
 
         /// <summary>
+        ///     Sets rules that apply to every class of this database, so that a consistent naming scheme
+        ///     or key rule needs nothing per class. What <c>Entity&lt;T&gt;</c>, <c>MapTable</c> or an
+        ///     attribute says wins over a rule, and a rule wins over the default.
+        /// </summary>
+        /// <param name="builder">The builder of the database, as <c>AddSqlServerDatabase</c> and its siblings return it.</param>
+        /// <param name="configure">
+        ///     Sets the rules, run once, now. Several calls for the same database add up, and the last
+        ///     one wins for a setting.
+        /// </param>
+        /// <returns>The builder, to configure the database further.</returns>
+        /// <remarks>
+        ///     <para>
+        ///     For this database only. A name a rule gives behaves as the same name given by
+        ///     <c>[Table]</c> or <c>[Column(Name)]</c>: statements, parameters, reads, bulk insert and
+        ///     DDL. A type whose column names a rule changes is read by the reader built at run time.
+        ///     </para>
+        ///     <para>
+        ///     A rule that returns no name, or throws, gives a <see cref="DatabaseException"/> naming
+        ///     the type, when it is first described on the database; a type configured with
+        ///     <c>Entity&lt;T&gt;</c> is described when the host starts. The command builder of the
+        ///     database must derive from <see cref="RelationalCommandBuilder"/>, as those of the
+        ///     provider packages do: resolving it fails with a <see cref="DatabaseException"/> otherwise.
+        ///     </para>
+        /// </remarks>
+        public static IDatabaseBuilder Conventions(this IDatabaseBuilder builder, Action<ConventionsBuilder> configure)
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+            ArgumentNullException.ThrowIfNull(configure);
+
+            var registration = builder.Services
+                .Where(d => d.ServiceType == typeof(ConventionsRegistration))
+                .Select(d => (ConventionsRegistration)d.ImplementationInstance!)
+                .FirstOrDefault(r => r.Name == builder.Name);
+            if (registration is null)
+            {
+                registration = new ConventionsRegistration(builder.Name, new ModelConventions());
+                builder.Services.AddSingleton(registration);
+            }
+
+            configure(new ConventionsBuilder(registration.Conventions));
+            return builder;
+        }
+
+        /// <summary>
         ///     Stores the properties of one type in this database through <paramref name="handler"/>.
         /// </summary>
         /// <param name="builder">The builder of the database, as <c>AddSqlServerDatabase</c> and its siblings return it.</param>
@@ -357,21 +402,21 @@ namespace cl2j.Database
         }
 
         /// <summary>
-        ///     Hands a new command builder the table mappings, handlers, type mappers and entity
-        ///     configurations registered on its database, and the key generators the configurations
+        ///     Hands a new command builder the table mappings, handlers, type mappers, entity
+        ///     configurations and conventions registered on its database, and the key generators the configurations
         ///     name, resolved from the service provider now. The descriptor of every configured entity
         ///     is built here, so that an invalid model fails when the database is created rather than
         ///     on its first query. The builder keeps no reference to the provider.
         /// </summary>
-        private static ICommandBuilder WithMapping(ICommandBuilder commandBuilder, IServiceProvider provider, string? name, Dictionary<Type, TableName> tables, List<TypeHandler> handlers, List<Func<TypeMapper, TypeMapper>> mappers, List<EntityConfiguration> entities)
+        private static ICommandBuilder WithMapping(ICommandBuilder commandBuilder, IServiceProvider provider, string? name, Dictionary<Type, TableName> tables, List<TypeHandler> handlers, List<Func<TypeMapper, TypeMapper>> mappers, List<EntityConfiguration> entities, ModelConventions? conventions)
         {
-            if (tables.Count == 0 && handlers.Count == 0 && mappers.Count == 0 && entities.Count == 0)
+            if (tables.Count == 0 && handlers.Count == 0 && mappers.Count == 0 && entities.Count == 0 && conventions is null)
                 return commandBuilder;
 
             var database = Describe(name);
             if (commandBuilder is not RelationalCommandBuilder relational)
             {
-                var registered = handlers.Count > 0 ? "Type handlers are" : mappers.Count > 0 ? "A type mapper is" : tables.Count > 0 ? "A table mapping is" : "An entity configuration is";
+                var registered = handlers.Count > 0 ? "Type handlers are" : mappers.Count > 0 ? "A type mapper is" : tables.Count > 0 ? "A table mapping is" : entities.Count > 0 ? "An entity configuration is" : "Conventions are";
                 throw new DatabaseException($"{registered} registered on {database}, but its command builder '{commandBuilder.GetType().Name}' does not derive from {nameof(RelationalCommandBuilder)}.");
             }
 
@@ -390,6 +435,8 @@ namespace cl2j.Database
                 relational.EntityConfigurations = entities.ToDictionary(e => e.Type);
                 relational.ConfiguredKeyGenerators = ResolveKeyGenerators(entities, provider);
             }
+
+            relational.Conventions = conventions;
 
             //After the handlers: the mapper of the provider serves them.
             relational.UseTypeMappers(mappers, database);

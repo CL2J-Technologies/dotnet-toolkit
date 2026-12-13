@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
@@ -183,6 +184,62 @@ namespace cl2j.Database.Descriptors
             return formatter is RelationalCommandBuilder builder ? builder.AttributeKeyGenerator(type, Make) : Make();
         }
 
+        //A type whose [Table] names nothing is named by the convention. An anonymous type is a
+        //filter object, never a table: a rule written for entities need not expect one.
+        private static bool NamesItsTable(Type type)
+            => string.IsNullOrEmpty(type.GetAttribute<TableAttribute>()?.Name) && !IsAnonymous(type);
+
+        private static bool IsAnonymous(Type type) => type.IsDefined(typeof(CompilerGeneratedAttribute), false);
+
+        private static bool IsKeyByConvention(Func<PropertyInfo, bool> rule, PropertyInfo property)
+        {
+            try
+            {
+                return rule(property);
+            }
+            catch (Exception exception)
+            {
+                throw new DatabaseException($"{NameOf(property)}: the key convention failed: {exception.Message}", exception);
+            }
+        }
+
+        private static string NameByConvention<T>(Func<T, string> rule, T subject, string named)
+        {
+            string name;
+            try
+            {
+                name = rule(subject);
+            }
+            catch (Exception exception)
+            {
+                throw new DatabaseException($"{named}: the naming convention failed: {exception.Message}", exception);
+            }
+
+            return string.IsNullOrWhiteSpace(name)
+                ? throw new DatabaseException($"{named}: the naming convention gave no name.")
+                : name;
+        }
+
+        private static bool NeedsALength(ColumnDescriptor column)
+            => !column.Json && column.TypeName is null && column.Length == 0 && column.StoredType == Types.TypeString;
+
+        //A copy that carries what a convention gave, for a hook that reads the attribute: the one of
+        //the property, or the shared default, is left as it is.
+        private static ColumnAttribute Conventional(ColumnAttribute attribute, string name, int length) => new()
+        {
+            Name = name,
+            TypeName = attribute.TypeName,
+            Length = length,
+            Decimals = attribute.Decimals,
+            Required = attribute.Required,
+            Json = attribute.Json,
+            Default = attribute.Default,
+            Key = attribute.Key,
+            KeyPrefix = attribute.KeyPrefix,
+            KeySource = attribute.KeySource,
+            KeyGenerator = attribute.KeyGenerator
+        };
+
         private static TableDescriptor InternalCreate(Type type, IDatabaseFormatter formatter)
         {
             //What Entity<T> recorded for the type on this database: merged over the attributes, one
@@ -192,6 +249,9 @@ namespace cl2j.Database.Descriptors
                 ? type.GetTableProperties()
                 : type.GetProperties().Where(p => p.CanRead && (configuration.Find(p.Name)?.Included ?? !p.HasAttribute<IgnoreAttribute>()));
 
+            var conventions = (formatter as RelationalCommandBuilder)?.Conventions;
+            var changedByConvention = false;
+
             var columnsDescriptors = new List<ColumnDescriptor>();
             foreach (var property in properties)
             {
@@ -200,12 +260,24 @@ namespace cl2j.Database.Descriptors
                 if (code is not null)
                     attribute = code.Over(attribute);
                 var columnName = code?.Name ?? property.GetColumnName();
+                var namedByConvention = false;
+                //The merged attribute carries the name the code or the property gives; without one, the
+                //convention of the database names the column.
+                if (conventions?.ColumnName is { } columnRule && string.IsNullOrEmpty(attribute.Name))
+                {
+                    columnName = NameByConvention(columnRule, property, NameOf(property));
+                    attribute = Conventional(attribute, columnName, attribute.Length);
+                    namedByConvention = columnName != property.Name;
+                    changedByConvention |= namedByConvention;
+                }
+
                 var foreignKey = property.GetAttribute<ForeignKeyAttribute>();
                 columnsDescriptors.Add(new ColumnDescriptor
                 {
                     Name = columnName,
                     NameFormatted = formatter.FormatColumnName(columnName),
                     Property = property,
+                    NamedByConvention = namedByConvention,
                     ColumnAtribute = attribute,
                     //null is "not set": the attribute's empty default does not say anything.
                     TypeName = NullIfEmpty(attribute.TypeName),
@@ -227,7 +299,20 @@ namespace cl2j.Database.Descriptors
                 ParameterNaming.Assign(columnsDescriptors, ParameterNaming.IsReadByAKnownDriver, StringComparer.OrdinalIgnoreCase);
 
             var tableMetaData = type.GetTableMetaData();
-            var keys = columnsDescriptors.GetKeys();
+            //A type that declares no key takes the one of the database's key convention, else the
+            //column named Id. The Id rule reads the name before any naming convention, so renaming Id
+            //does not drop the key.
+            var keys = columnsDescriptors.GetKeys(undeclared =>
+            {
+                var byId = undeclared.Where(c => (configuration?.Find(c.Property.Name)?.Name ?? c.Property.GetColumnName()) == "Id").Take(1);
+                if (conventions?.Key is not { } keyRule || IsAnonymous(type))
+                    return byId;
+
+                var matched = undeclared.Where(c => IsKeyByConvention(keyRule, c.Property)).ToList();
+                //Other keys than the Id rule gives change which columns are read without a NULL check.
+                changedByConvention |= !matched.SequenceEqual(byId);
+                return matched;
+            });
 
             //Several key columns make one composite primary key, and none of them can be generated
             //by the server. The statements ask the column, which does not know its table.
@@ -239,7 +324,16 @@ namespace cl2j.Database.Descriptors
 
             //Last, so that a type mapper sees the whole column, its key included.
             foreach (var column in columnsDescriptors)
+            {
                 MapType(column, formatter);
+                //After the handler: the length is the one of a column stored as a string. A length given
+                //in code stands, 0 ("none") included.
+                if (conventions?.DefaultStringLength is { } length && NeedsALength(column) && configuration?.Find(column.Property.Name)?.Length is null)
+                {
+                    column.Length = length;
+                    column.ColumnAtribute = Conventional(column.ColumnAtribute, column.ColumnAtribute.Name, length);
+                }
+            }
 
             //After the types: a key's source depends on the type it is stored as, and its generator
             //may make that type.
@@ -248,9 +342,11 @@ namespace cl2j.Database.Descriptors
 
             //MapTable and a table given in code replace both parts: a mapping without a schema does
             //not keep the type's. The two are never given for the same type and database.
-            var table = (formatter as RelationalCommandBuilder)?.MappedTable(type)
-                ?? configuration?.Table
-                ?? new TableName(tableMetaData.Table, tableMetaData.Schema);
+            var given = (formatter as RelationalCommandBuilder)?.MappedTable(type) ?? configuration?.Table;
+            var ownName = tableMetaData.Table;
+            if (given is null && conventions?.TableName is { } tableRule && NamesItsTable(type))
+                ownName = NameByConvention(tableRule, type, type.Name);
+            var table = given ?? new TableName(ownName, tableMetaData.Schema);
 
             var tableDescriptor = new TableDescriptor
             {
@@ -260,10 +356,11 @@ namespace cl2j.Database.Descriptors
                 //The type's own table, whichever one the database gives it: a table given in code is
                 //another one, as a mapped table is, so the foreign keys of its attributes are renamed
                 //there and two databases on one server can each have one.
-                DeclaredName = tableMetaData.Table,
+                DeclaredName = ownName,
                 Keys = keys,
                 Columns = columnsDescriptors,
-                IsConfiguredInCode = configuration is not null
+                IsConfiguredInCode = configuration is not null,
+                IsChangedByConvention = changedByConvention
             };
             return tableDescriptor;
         }

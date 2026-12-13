@@ -1,5 +1,6 @@
 using System.Data.Common;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
@@ -254,6 +255,73 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
             await connection.BulkInsert(Array.Empty<Note>(), Token);
 
             Assert.Equal([null, "kept"], (await connection.Query<Note>((object?)null, Token)).OrderBy(n => n.Id).Select(n => n.Text));
+        }
+    }
+}
+
+//The sample "Conventions" of model-configuration.md, as the page shows it.
+namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
+{
+    public class CustomerOrder
+    {
+        public int Code { get; set; }
+
+        public string CustomerName { get; set; } = string.Empty;
+
+        public string? DeliveryNote { get; set; }
+    }
+
+    public static class ConventionSamples
+    {
+        public static IDatabaseBuilder AddShopDatabase(this IServiceCollection services, string connectionString)
+            => services.AddPostgreSqlDatabase(o => o.ConnectionString = connectionString)
+                .Conventions(c => c
+                    .TableName(type => NamingConventions.SnakeCase(type.Name))
+                    .ColumnName(property => NamingConventions.SnakeCase(property.Name))
+                    .Key(property => property.Name == "Code")
+                    .DefaultStringLength(80));
+    }
+
+    [Collection(PostgreSqlGroup.Name)]
+    public class ConventionSamplesTests(PostgreSqlFixture fixture)
+    {
+        private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+        [Fact]
+        public async Task The_conventions_of_the_model_configuration_page_name_the_table_and_its_columns()
+        {
+            var services = new ServiceCollection();
+            services.AddShopDatabase(fixture.ConnectionString);
+            await using var provider = services.BuildServiceProvider();
+            var database = provider.GetRequiredService<IDatabase>();
+            var orders = database.Table<CustomerOrder>();
+            await orders.DropTableIfExists(Token);
+            try
+            {
+                await orders.CreateTable(Token);
+                var order = new CustomerOrder { CustomerName = "first" };
+                await orders.Insert(order, Token);
+
+                await using var session = await database.OpenSession(Token);
+                var columns = await session.Query<Column>(
+                    "SELECT column_name, character_maximum_length FROM information_schema.columns WHERE table_name = 'customer_order' AND table_schema = current_schema() ORDER BY ordinal_position",
+                    cancellationToken: Token);
+
+                Assert.True(order.Code > 0);
+                Assert.Equal(["code:", "customer_name:80", "delivery_note:80"], columns.Select(c => $"{c.ColumnName}:{c.CharacterMaximumLength}"));
+            }
+            finally
+            {
+                await orders.DropTableIfExists(CancellationToken.None);
+            }
+        }
+
+        //Read on the same database: the column rule makes these column_name and character_maximum_length.
+        private sealed class Column
+        {
+            public string ColumnName { get; set; } = string.Empty;
+
+            public int? CharacterMaximumLength { get; set; }
         }
     }
 }

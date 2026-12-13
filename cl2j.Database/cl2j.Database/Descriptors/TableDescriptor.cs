@@ -33,6 +33,12 @@
         internal bool IsConfiguredInCode { get; set; }
 
         /// <summary>
+        ///     True when the conventions of the database this descriptor was built for changed what a
+        ///     read maps: its mapping may then differ from one database to the next.
+        /// </summary>
+        internal bool IsChangedByConvention { get; set; }
+
+        /// <summary>
         ///     The same mapping in another table. Not kept anywhere: its name may only be known at run
         ///     time.
         /// </summary>
@@ -45,6 +51,7 @@
             Keys = Keys,
             DeclaredName = DeclaredName,
             IsConfiguredInCode = IsConfiguredInCode,
+            IsChangedByConvention = IsChangedByConvention,
             Origin = Origin ?? this
         };
 

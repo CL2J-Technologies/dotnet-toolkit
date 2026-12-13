@@ -84,6 +84,10 @@ namespace cl2j.Database.CommandBuilders
 
         internal EntityConfiguration? ConfigurationOf(Type type) => EntityConfigurations?.GetValueOrDefault(type);
 
+        //The rules Conventions recorded for this database, set when it is created; null when it has
+        //none.
+        internal ModelConventions? Conventions { get; set; }
+
         //The generator of each type Entity<T>().Key(...).Generated<TGenerator>() named on this
         //database, resolved from its service provider when it is created; null when it has none.
         //The builder keeps the generators, not the provider: the static descriptor cache holds every
