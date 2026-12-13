@@ -74,6 +74,24 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
+        public void A_command_builder_that_is_not_relational_cannot_take_conventions()
+        {
+            var services = new ServiceCollection();
+            services.AddDatabaseProvider(
+                    null,
+                    o => o.ConnectionString = "Server=localhost",
+                    () => new BareCommandBuilder(),
+                    (_, _, _) => throw new NotSupportedException())
+                .Conventions(c => c.TableName(t => t.Name));
+
+            using var provider = services.BuildServiceProvider();
+
+            var exception = Assert.Throws<DatabaseException>(() => provider.GetRequiredService<IDatabase>());
+
+            Assert.Contains("Conventions are registered", exception.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void A_command_builder_that_is_not_relational_cannot_take_handlers()
         {
             var services = new ServiceCollection();

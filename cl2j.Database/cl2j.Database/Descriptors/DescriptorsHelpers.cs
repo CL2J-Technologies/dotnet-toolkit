@@ -31,6 +31,10 @@ namespace cl2j.Database.Descriptors
         }
 
         public static List<ColumnDescriptor> GetKeys(this List<ColumnDescriptor> columns)
+            => columns.GetKeys(c => c.Name == "Id");
+
+        //byDefault is the key rule of a type that declares no key.
+        internal static List<ColumnDescriptor> GetKeys(this List<ColumnDescriptor> columns, Func<ColumnDescriptor, bool> byDefault)
         {
             var list = new List<ColumnDescriptor>();
 
@@ -42,7 +46,7 @@ namespace cl2j.Database.Descriptors
 
             if (list.Count == 0)
             {
-                var column = columns.FirstOrDefault(c => c.Name == "Id");
+                var column = columns.FirstOrDefault(byDefault);
                 if (column is not null)
                 {
                     //The 6.7 translation of the convention: the attribute is rewritten as a plain

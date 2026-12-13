@@ -170,6 +170,8 @@ method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configu
 method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.Required(bool required = true)
 method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.TypeName(string typeName)
 method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.EntityBuilder<T>.Column<TProperty>(System.Linq.Expressions.Expression<System.Func<T, TProperty>> property)
+method public cl2j.Database.Configuration.ConventionsBuilder cl2j.Database.Configuration.ConventionsBuilder.ColumnName(System.Func<System.Reflection.PropertyInfo, string> name)
+method public cl2j.Database.Configuration.ConventionsBuilder cl2j.Database.Configuration.ConventionsBuilder.TableName(System.Func<System.Type, string> name)
 method public cl2j.Database.Configuration.EntityBuilder<T> cl2j.Database.Configuration.EntityBuilder<T>.Ignore<TProperty>(System.Linq.Expressions.Expression<System.Func<T, TProperty>> property)
 method public cl2j.Database.Configuration.EntityBuilder<T> cl2j.Database.Configuration.EntityBuilder<T>.Table(string name, string? schema = null)
 method public cl2j.Database.Configuration.KeyBuilder<T, TKey> cl2j.Database.Configuration.EntityBuilder<T>.Key<TKey>(System.Linq.Expressions.Expression<System.Func<T, TKey>> property)
@@ -274,6 +276,7 @@ method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.Data
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddDatabaseProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string? name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, System.Func<cl2j.Database.CommandBuilders.ICommandBuilder> commandBuilderFactory, System.Func<cl2j.Database.Databases.DatabaseOptions, cl2j.Database.CommandBuilders.ICommandBuilder, Microsoft.Extensions.Logging.ILogger, cl2j.Database.Databases.IDatabase> databaseFactory)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddTypeHandler(this cl2j.Database.Databases.IDatabaseBuilder builder, cl2j.Database.TypeHandlers.TypeHandler handler)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddTypeHandler<T, TStored>(this cl2j.Database.Databases.IDatabaseBuilder builder, System.Func<T, TStored> toStored, System.Func<TStored, T> fromStored)
+method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.Conventions(this cl2j.Database.Databases.IDatabaseBuilder builder, System.Action<cl2j.Database.Configuration.ConventionsBuilder> configure)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.Entity<T>(this cl2j.Database.Databases.IDatabaseBuilder builder, System.Action<cl2j.Database.Configuration.EntityBuilder<T>> configure) where T : class
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.MapTable<T>(this cl2j.Database.Databases.IDatabaseBuilder builder, string name, string? schema = null)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.UseTypeMapper(this cl2j.Database.Databases.IDatabaseBuilder builder, System.Func<cl2j.Database.TypeHandlers.TypeMapper, cl2j.Database.TypeHandlers.TypeMapper> mapper)
@@ -281,6 +284,7 @@ method public static cl2j.Database.Descriptors.TableDescriptor cl2j.Database.Des
 method public static cl2j.Database.Descriptors.TableMetaData cl2j.Database.Descriptors.DescriptorsHelpers.GetTableMetaData(this System.Type type)
 method public static cl2j.Database.Helpers.DbRowReader<T> cl2j.Database.Helpers.DbReaderExtensions.GetRowReader<T>(cl2j.Database.Descriptors.TableDescriptor tableDescriptor)
 method public static float cl2j.Database.Helpers.DbReaderValues.ToSingle(object value)
+method public static string cl2j.Database.Configuration.NamingConventions.SnakeCase(string name)
 method public static string cl2j.Database.ConnectionExtensions.BuildSelectStatement<T>(this System.Data.Common.DbConnection connection, string? sqlStatement = null)
 method public static string cl2j.Database.ConnectionExtensions.ToJsonString<T>(T value)
 method public static string cl2j.Database.Descriptors.DescriptorsHelpers.GetColumnName(this System.Reflection.PropertyInfo propertyInfo)
@@ -461,6 +465,7 @@ type public ref struct cl2j.Database.SqlInterpolatedStringHandler
 type public sealed class cl2j.Database.CommandBuilders.BulkWrite
 type public sealed class cl2j.Database.CommandBuilders.StatementParameter
 type public sealed class cl2j.Database.Configuration.ColumnBuilder<T> where T : class
+type public sealed class cl2j.Database.Configuration.ConventionsBuilder
 type public sealed class cl2j.Database.Configuration.EntityBuilder<T> where T : class
 type public sealed class cl2j.Database.Configuration.KeyBuilder<T, TKey> where T : class
 type public sealed class cl2j.Database.DatabaseTable<T>
@@ -470,6 +475,7 @@ type public sealed class cl2j.Database.Keys.PrefixedStringKeyGenerator : cl2j.Da
 type public sealed class cl2j.Database.SqlStatement
 type public sealed class cl2j.Database.TypeHandlers.TypeHandlerCollection
 type public sealed record cl2j.Database.Descriptors.ColumnForeignKey : System.IEquatable<cl2j.Database.Descriptors.ColumnForeignKey>
+type public static class cl2j.Database.Configuration.NamingConventions
 type public static class cl2j.Database.ConnectionExtensions
 type public static class cl2j.Database.DatabaseExtensions
 type public static class cl2j.Database.DatabaseTableExtensions
