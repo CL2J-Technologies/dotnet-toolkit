@@ -44,7 +44,7 @@ Build after each step: the compiler lists what is left.
 |---|---|
 | `SqlServer.Register()`, `MySql.Register()`, `PostgreSql.Register()` | Nothing to call. The registration below carries its own command builder. |
 | `host.UseDatabase()`, `serviceProvider.UseDatabase()` | Nothing to call after the host is built. |
-| `services.AddDatabase(o => ...)` | `services.AddSqlServerDatabase(o => ...)` (or `AddMySqlDatabase`, `AddPostgreSqlDatabase`). `AddDatabase` still exists, but it only configures `DatabaseOptions`: it registers no `IDatabase`. Remove it. |
+| `services.AddDatabase(o => ...)` | `services.AddSqlServerDatabase(o => ...)` (or `AddMySqlDatabase`, `AddPostgreSqlDatabase`): the call that registers `IDatabase`. `AddDatabase` is removed, so a 6.x call fails to compile. The lambda moves to the provider call and sets the same `DatabaseOptions`; the `register` callback it took (an `Action<IServiceCollection>`) is gone: register your own services on the collection yourself. |
 | `new SqlServerDatabase(connectionString, options, logger)` and the MySQL and PostgreSQL equivalents | Resolve the registered `IDatabase`, or pass the command builder yourself, as below. |
 | `AddSqlServerDatabase(o => ..., identifierGenerator)` and the MySQL and PostgreSQL equivalents | The parameter is gone: see [Keys](#4-keys). |
 | `CommandBuilderFactory.Register`, `GetCommandBuilder` | The type is gone. A database owns its command builder. |
@@ -168,8 +168,11 @@ What is different, besides the call:
 - **`Insert` returns what the server gave back, not the entity.** The view returns `object?` (the identity, when
   the provider reads one back). The keys a key generator makes and the identity are written onto the entity
   you passed, so `var saved = await db.Insert(x)` becomes `await db.Table<T>().Insert(x)` and `x` is the saved
-  entity. `Update` returns `object?` too (the number of rows changed). `Insert<TOut>(x)` gives the server's value
-  as a `TOut`.
+  entity. `Insert<TOut>(x)` gives the server's value as a `TOut`.
+- **`Update`, `Delete` and `DeleteKey` return the number of rows changed, as an `int`.** 6.x boxed it in an `object?`
+  on the view, and `db.Update(x)` returned the entity. Code that kept the result as an `object?` keeps compiling; code
+  that cast it (`(int)(await view.Update(x))!`) drops the cast, and a fake of `IDatabaseTable<T>` returns
+  `Task<int>` from the three. `UpdateColumn` returns nothing, as before.
 - **`QueryKeys` takes `IEnumerable<object>`.** A `string[]` or a `List<string>` passes as it is; keys that
   are `int`, `long` or `Guid` need `keys.Cast<object>()`.
 - **`BuildSelectStatement` is asynchronous** on the view (it was `Task<string>` on `IDatabase`, but a plain
@@ -188,8 +191,8 @@ var archived = await database.Table<Order>("OrderArchive", "sales").Query();
   as members.** The `Table<T>` extension methods are removed. A class that implements `IDatabase` or
   `IDatabaseSession` directly (a decorator, a fake) must implement them: see [Testing and fakes](#8-testing-and-fakes).
 
-What stays on `IDatabase` and on a session: the raw-SQL forms `Query<T>(sql, param)`, `QuerySingle<T>(sql, param)`,
-`QueryStream<T>(sql, param, token)` and `Execute(sql, param)`, `Sql($"...")`, `OpenSession`, `BeginTransaction` and
+What stays on `IDatabase` and on a session: the raw-SQL forms `Query<T>(sql, param, token)`, `QuerySingle<T>(sql, param, token)`,
+`QueryStream<T>(sql, param, token)` and `Execute(sql, param, token)`, `Sql($"...")`, `OpenSession`, `BeginTransaction` and
 `Use`. `db.QueryStream<T>()` and `db.QueryStream<T>(token)` no longer compile.
 `db.QueryStream<T>(default)` does compile, and binds to the raw-SQL overload with a `null` text: it throws an
 `ArgumentNullException` naming `sql` when the stream is first enumerated.
@@ -471,8 +474,8 @@ package that has `DbConnection` extensions of the same names now binds to that p
 
 ## 6. Raw SQL
 
-`Query<T>(sql, param)`, `QuerySingle<T>(sql, param)`, `QueryStream<T>(sql, param)` and `Execute(sql, param)` are
-unchanged on `IDatabase` and on a session, and `Query<T>($"... {value}")` is still a plain `string`: the text is
+`Query<T>(sql, param)`, `QuerySingle<T>(sql, param)`, `QueryStream<T>(sql, param)` and `Execute(sql, param)` still work
+on `IDatabase` and on a session, and `Query<T>($"... {value}")` is still a plain `string`: the text is
 never turned into parameters behind your back. 7.0 adds two things you can adopt one query at a time:
 
 - `db.Sql($"...")` is a distinct entry that turns every interpolated value into a parameter.
@@ -488,6 +491,15 @@ var part = await database.Query<Part>("SELECT * FROM [Part] WHERE [Code] = @code
 
 A helper that wrapped key parameters to get `varchar` can be replaced by `AnsiString`. See [Queries](queries.md) for what
 `Sql(...)` refuses.
+
+**`Query`, `QuerySingle` and `Execute` of a database take a `CancellationToken`.** 6.x:
+`Execute(string sql, object? param = null)`, with no token on `Query<T>`, `QuerySingle<T>` and `Execute` of `IDatabase`
+(a session, `QueryStream` and the table operations already had one). 7.0: `CancellationToken cancellationToken = default`
+as the last parameter of the three, so a call that passes no token compiles and runs as before. A cancelled token stops
+the call before it opens a connection, a token cancelled on the way stops it, and the cancellation is not logged as a
+failure of the database. A class that implements `IDatabase` adds the parameter to the three members: see
+[Testing and fakes](#8-testing-and-fakes). No existing call binds to another member: the token is a new last
+parameter, and a call that already passed a third positional argument did not compile.
 
 **A `null` text is refused.** `Query<T>(null, ...)`, `QuerySingle<T>(null, ...)`, `QueryStream<T>(null, ...)` and
 `Execute(null, ...)`, on a database or a session, throw an `ArgumentNullException` naming `sql` and send no
@@ -581,6 +593,10 @@ from the reader it is given ([Writing or extending a provider](#10-writing-or-ex
 
 A class that implements `IDatabase` or `IDatabaseSession` itself, a decorator or a fake, has two things to do in 7.0.
 
+**Add the token to the raw-SQL members.** `Execute`, `Query<T>` and `QuerySingle<T>` of `IDatabase` take a
+`CancellationToken cancellationToken = default` as their last parameter: a class that implements `IDatabase` declares it
+and forwards it (the sample below does).
+
 **Implement `Table<T>()` and `Table<T>(name, schema)`.** In 6.x a fake answered the entity members of
 `IDatabase` (`Insert<T>`, `Query<T>`, ...). Those are gone, and the table operations are on the view, so a fake answers
 `Table<T>()` with a fake view. `IDatabaseTable<T>` is an interface: nothing about the real database is needed.
@@ -639,11 +655,11 @@ public sealed class CountingDatabase(IDatabase inner) : IDatabase
 {
     public int Calls { get; private set; }
 
-    public Task<int> Execute(string sql, object? param = null) { Calls++; return inner.Execute(sql, param); }
+    public Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default) { Calls++; return inner.Execute(sql, param, cancellationToken); }
 
-    public Task<List<T>> Query<T>(string sql, object? param = null) { Calls++; return inner.Query<T>(sql, param); }
+    public Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default) { Calls++; return inner.Query<T>(sql, param, cancellationToken); }
 
-    public Task<T?> QuerySingle<T>(string sql, object? param = null) { Calls++; return inner.QuerySingle<T>(sql, param); }
+    public Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default) { Calls++; return inner.QuerySingle<T>(sql, param, cancellationToken); }
 
     public IDatabaseTable<T> Table<T>() => inner.Table<T>();
 
@@ -725,6 +741,7 @@ This section is for an application that derives a command builder, implements `I
 | `GuidIdentifierGenerator`, and its static `Default` | Gone with `IIdentifierGenerator`. It made the prefix and `Guid.NewGuid().ToString("N")`: use `PrefixedStringKeyGenerator` for a string key of the same shape (made from a version 7 `Guid`, see [A generated string key with a prefix](#a-generated-string-key-with-a-prefix)), or `GuidV7KeyGenerator` for a `Guid` key. |
 | `DatabaseConnectionContext` (`GetDatabaseOptions(connection)`, for provider packages) | Gone: a connection carries no context. A provider reads the timeout from `BulkWrite.TimeoutSeconds`, and an application hands a connection of its own to `db.Use(connection, transaction)`. |
 | `WriteBulkAsync(DbConnection, TableDescriptor, IReadOnlyList<ColumnDescriptor>, DataTable, CancellationToken, DbTransaction?)` | `WriteBulkAsync(BulkWrite, CancellationToken)`. `BulkWrite.Rows` is a forward-only `DbDataReader` of stored values. |
+| The ten public `CommandBuilderHelpers.Get...Statement(Type, ...)` statics (`GetInsertStatement(typeof(T), formatter)` and so on), and `CommandBuilderHelpers` itself | Gone: the class is internal. A statement is written by the builder: override `GetInsertStatement(TableDescriptor)` and the others to change one, or call the builder's own member with `TableDescriptorFactory.Create(type, formatter)` for the descriptor. |
 | `CommandBuilderHelpers.IsSuppliedByTheServer(column)` | `column.KeySource == KeySource.Server` |
 | `CommandBuilderHelpers.IsIdentity(column)` | `builder.HasIdentityReadBack(column)` |
 | `DataTableHelpers.CreateDataTable` | Gone: read `BulkWrite.Rows`. |
@@ -811,7 +828,14 @@ implement `Table<T>()` ([Testing and fakes](#8-testing-and-fakes)).
 - **Two databases that map one type differently** each read it through their own mapping.
 - **Table mapping and foreign keys:** a table given in code or by `MapTable` digests an attribute `[ForeignKey]`
   name, so one type mapped to two tables on one server does not emit the same constraint twice.
-- **`ToJsonString<T>` and `JsonSerializeOptions`** stay on `ConnectionExtensions`, which has no other public member.
+- **The JSON write options are fixed.** 6.x: `ConnectionExtensions.JsonSerializeOptions` was a public static field, and
+  `ConnectionExtensions.ToJsonString<T>` a public method, so a program could change how every `Json` column is written
+  for the whole process. 7.0: both are internal, and `ConnectionExtensions` has no public member left. The write options
+  are those of [JSON columns](json-columns.md#write-options): they cannot be changed. A property that needs another
+  shape is handled on the type itself: `System.Text.Json` attributes on its properties (for example `[JsonPropertyName]`
+  or `[JsonConverter]`) apply when the column is written and when it is read.
+- **`cl2j.Database.Helpers.Types`** (the `Type` constants `TypeInt`, `TypeString` and so on) is internal. A provider
+  writes `typeof(int)`, `typeof(string)` and the like.
 
 ## Calls that still compile
 
@@ -823,7 +847,6 @@ Every removed call fails to compile, with these exceptions. Search for them.
 | `builder.BulkInsert(connection, items, default, default)` | Binds `options = null` and throws an `ArgumentNullException` at run time. |
 | A derived builder's `BulkInsert` with the old signature | Compiles, and is never called: see [Bulk insert](#the-builders-bulkinsert-takes-the-options). |
 | `connection.Query<T>(...)` and its siblings, with another package's `DbConnection` extensions of the same names in scope | Bind to that package. |
-| `services.AddDatabase(...)` | Compiles. It configures `DatabaseOptions` only. |
 | `builder.GetInsertStatement(null)`, `GetQueryStatement(null, null)`, and the same with `default`, on an `ICommandBuilder` or a `RelationalCommandBuilder` | Compile, and bind to the `TableDescriptor` member. The `Type` member they bound to in 6.x is gone, and a `null` descriptor throws an `ArgumentNullException` naming `table`: there is no table to describe. |
 | `db.Query<T>(null)`, `QuerySingle<T>(null)`, `Execute(null)` | Bind to the raw-SQL overload, as in 6.x, and now throw an `ArgumentNullException` naming `sql` instead of passing `null` to the driver. |
 

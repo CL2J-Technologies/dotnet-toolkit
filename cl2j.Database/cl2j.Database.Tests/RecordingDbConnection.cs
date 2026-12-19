@@ -16,6 +16,9 @@ namespace cl2j.Database.Tests
         /// <summary>The columns of the empty result set a reader command returns.</summary>
         public DataTable ReaderShape { get; set; } = new();
 
+        /// <summary>The number of rows a non-query command reports it affected.</summary>
+        public int RowsAffected { get; set; } = 1;
+
         /// <summary>What a scalar command returns.</summary>
         public object? ScalarResult { get; set; }
 
@@ -100,7 +103,7 @@ namespace cl2j.Database.Tests
         public override int ExecuteNonQuery()
         {
             connection.RequireOpen();
-            return 1;
+            return connection.RowsAffected;
         }
 
         public override object? ExecuteScalar()

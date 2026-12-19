@@ -16,18 +16,6 @@ namespace cl2j.Database
 {
     public static class DatabaseExtensions
     {
-        public static IServiceCollection AddDatabase(this IServiceCollection services, Action<DatabaseOptions>? databaseOptions = null, Action<IServiceCollection>? register = null)
-        {
-            if (databaseOptions is null)
-                services.AddOptions<DatabaseOptions>();
-            else
-                services.Configure(databaseOptions);
-
-            register?.Invoke(services);
-
-            return services;
-        }
-
         /// <summary>
         ///     Registers one database for a provider package: its <see cref="ICommandBuilder"/>, its
         ///     <see cref="DatabaseOptions"/> (validated when the host starts) and the

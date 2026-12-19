@@ -117,7 +117,7 @@ Call `base` for what does not differ. What is private in a provider builder is n
 
 | Concern | Where | Provider involvement |
 |---|---|---|
-| Every statement (create, drop, exists, insert, update, update column, delete, query, query by key, query by keys) | `RelationalCommandBuilder`, `CommandBuilderHelpers` | none, unless the engine needs different SQL (every statement is `virtual`, see 2.3) |
+| Every statement (create, drop, exists, insert, update, update column, delete, query, query by key, query by keys) | `RelationalCommandBuilder` | none, unless the engine needs different SQL (every statement is `virtual`, see 2.3) |
 | Another table than the type's ([table views and `MapTable`](../extending.md#another-table)) | `RelationalCommandBuilder` | none: `QuoteIdentifier` and the table the statement methods are given are enough |
 | Which columns an INSERT and a bulk insert leave out | keys whose `ColumnDescriptor.KeySource` is `Server` (by default a single int, long or Guid key, see [Keys](../keys.md)) | override `IsServerSuppliedType` to supply other types; the key DDL must make the server fill those in |
 | Which key is read back | `HasIdentityReadBack` (by default a `Server` key that is neither a Guid nor a string) | supply the retrieval suffix, override the rule if needed |

@@ -185,7 +185,7 @@ namespace cl2j.Database.Tests
         {
             var database = NewDatabase();
 
-            await database.Execute("DELETE FROM t WHERE Code = @Code", new { Code = new AnsiString("code-007", 20) });
+            await database.Execute("DELETE FROM t WHERE Code = @Code", new { Code = new AnsiString("code-007", 20) }, TestContext.Current.CancellationToken);
 
             var parameter = SingleParameter(database);
             Assert.Equal("Code", parameter.ParameterName);

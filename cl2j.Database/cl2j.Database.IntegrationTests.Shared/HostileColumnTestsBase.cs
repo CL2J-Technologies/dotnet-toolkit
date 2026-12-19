@@ -181,7 +181,7 @@ namespace cl2j.Database.IntegrationTests
 
             first.Bracket = "changed";
             first.Dot = 1000;
-            Assert.Equal(1, Convert.ToInt32(await session.Table<HostileRow>().Update(first, Cancel), CultureInfo.InvariantCulture));
+            Assert.Equal(1, await session.Table<HostileRow>().Update(first, Cancel));
             await session.Table<HostileRow>().UpdateColumn(first, "a]b", "column", Cancel);
             first.Bracket = "column";
             await session.Table<HostileRow>().UpdateColumn(first, "x]; DROP TABLE y;--", "statement", Cancel);
@@ -198,8 +198,8 @@ namespace cl2j.Database.IntegrationTests
             var sql = await session.Table<HostileRow>().BuildSelectStatement($"WHERE {accented} = @Café");
             Same(first, Assert.Single(await session.Query<HostileRow>(sql, first, Cancel)));
 
-            Assert.Equal(1, Convert.ToInt32(await session.Table<HostileRow>().Delete(bulk, Cancel), CultureInfo.InvariantCulture));
-            Assert.Equal(1, Convert.ToInt32(await session.Table<HostileRow>().DeleteKey(first.Id, Cancel), CultureInfo.InvariantCulture));
+            Assert.Equal(1, await session.Table<HostileRow>().Delete(bulk, Cancel));
+            Assert.Equal(1, await session.Table<HostileRow>().DeleteKey(first.Id, Cancel));
             Assert.Equal(300, Assert.Single(await session.Table<HostileRow>().Query()).Space);
 
             await session.Table<HostileRow>().DropTable();

@@ -133,7 +133,7 @@ namespace cl2j.Database.IntegrationTests
 
             first.Label = "a2";
             first.Quantity = 10;
-            Assert.Equal(1, Convert.ToInt32(await view.Update(first, Cancel), CultureInfo.InvariantCulture));
+            Assert.Equal(1, await view.Update(first, Cancel));
             await Untouched();
             await view.UpdateColumn(second, nameof(ViewItem.Quantity), 20, Cancel);
             await Untouched();
@@ -150,9 +150,9 @@ namespace cl2j.Database.IntegrationTests
             var select = await view.BuildSelectStatement(cancellationToken: Cancel);
             Assert.Equal(4, (await session.Query<ViewItem>(select, null, Cancel)).Count);
 
-            Assert.Equal(1, Convert.ToInt32(await view.Delete(bulk[0], Cancel), CultureInfo.InvariantCulture));
+            Assert.Equal(1, await view.Delete(bulk[0], Cancel));
             await Untouched();
-            Assert.Equal(1, Convert.ToInt32(await view.DeleteKey(bulk[1].Id, Cancel), CultureInfo.InvariantCulture));
+            Assert.Equal(1, await view.DeleteKey(bulk[1].Id, Cancel));
             await Untouched();
             Assert.Equal("2", await Scalar(connection, $"SELECT COUNT(*) FROM {Qualified(ItemCopy, schema)}"));
 

@@ -72,7 +72,7 @@ namespace cl2j.Database.Tests
         {
             var database = Connect(Declaring(), () => new SqlParameter());
 
-            await database.Execute("SELECT 1", new NoteKey { Id = new DocumentId("é"), At = new DateTime(2026, 1, 2) });
+            await database.Execute("SELECT 1", new NoteKey { Id = new DocumentId("é"), At = new DateTime(2026, 1, 2) }, TestContext.Current.CancellationToken);
 
             var parameters = database.Commands.Single().Parameters.Cast<DbParameter>().ToList();
             //Not AnsiString, which would drop what the nvarchar key holds; not datetime2 for a
@@ -87,7 +87,7 @@ namespace cl2j.Database.Tests
             var handler = new StampHandler();
             var database = Connect(PostgreSql(b => b.AddTypeHandler(handler)), () => new NpgsqlParameter());
 
-            await database.Execute("SELECT 1", new { At = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc), Gone = (DateTime?)null, Other = 1 });
+            await database.Execute("SELECT 1", new { At = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc), Gone = (DateTime?)null, Other = 1 }, TestContext.Current.CancellationToken);
 
             Assert.Equal(["At", "Gone"], handler.Prepared.Select(p => p.Column));
             //The provider had already made the value Unspecified.
@@ -150,7 +150,7 @@ namespace cl2j.Database.Tests
         {
             var database = Connect(Places(), () => new SqlParameter());
 
-            await database.Execute("SELECT 1", new Visit { Id = 1, Where = new Place(1, 2) });
+            await database.Execute("SELECT 1", new Visit { Id = 1, Where = new Place(1, 2) }, TestContext.Current.CancellationToken);
 
             var parameters = database.Commands.Single().Parameters.Cast<DbParameter>().ToList();
             Assert.Equal(new Coordinates(1, 2), parameters[1].Value);

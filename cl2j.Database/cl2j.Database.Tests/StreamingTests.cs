@@ -171,7 +171,7 @@ namespace cl2j.Database.Tests
 
             public List<string> Calls { get; } = [];
 
-            public Task<List<T>> Query<T>(string sql, object? param = null) => Record<T>($"Query({sql})");
+            public Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => Record<T>($"Query({sql})");
 
             private Task<List<T>> Record<T>(string call)
             {
@@ -179,8 +179,8 @@ namespace cl2j.Database.Tests
                 return Task.FromResult(rows.Cast<T>().ToList());
             }
 
-            public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<T?> QuerySingle<T>(string sql, object? param = null) => throw new NotSupportedException();
+            public Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         }
 
         [Fact]

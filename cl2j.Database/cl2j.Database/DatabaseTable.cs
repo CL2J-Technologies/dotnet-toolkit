@@ -80,16 +80,16 @@ namespace cl2j.Database
         public Task BulkInsert(IEnumerable<T> items, CancellationToken cancellationToken = default)
             => Run(nameof(BulkInsert), c => Done(ConnectionExtensions.BulkInsert(c, view, items, cancellationToken)), cancellationToken);
 
-        public Task<object?> Update(T item, CancellationToken cancellationToken = default)
+        public Task<int> Update(T item, CancellationToken cancellationToken = default)
             => Run(nameof(Update), c => ConnectionExtensions.Update(c, view, item, cancellationToken), cancellationToken);
 
         public Task UpdateColumn<TValue>(T item, string columnName, TValue? value, CancellationToken cancellationToken = default)
             => Run(nameof(UpdateColumn), c => Done(ConnectionExtensions.UpdateColumn(c, view, item, columnName, value, cancellationToken)), cancellationToken);
 
-        public Task<object?> Delete(T item, CancellationToken cancellationToken = default)
+        public Task<int> Delete(T item, CancellationToken cancellationToken = default)
             => Run(nameof(Delete), c => ConnectionExtensions.Delete(c, view, item, cancellationToken), cancellationToken);
 
-        public Task<object?> DeleteKey(object key, CancellationToken cancellationToken = default)
+        public Task<int> DeleteKey(object key, CancellationToken cancellationToken = default)
             => Run(nameof(DeleteKey), c => ConnectionExtensions.DeleteKey<T>(c, view, key, cancellationToken), cancellationToken);
 
         #endregion

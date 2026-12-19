@@ -19,12 +19,12 @@ namespace cl2j.Database
     ///     The JSON serialization the library stores a <c>Json</c> column with. The operations on a
     ///     database are on <see cref="Databases.IDatabase"/>, its table views and its sessions.
     /// </summary>
-    public static class ConnectionExtensions
+    internal static class ConnectionExtensions
     {
         //No DefaultIgnoreCondition: every property is written. WhenWritingDefault used to skip a
         //value equal to its type's default, so Count = 0 on a class whose initializer is 3 was
         //stored as {} and read back as 3, silently.
-        public static readonly JsonSerializerOptions JsonSerializeOptions = new()
+        internal static readonly JsonSerializerOptions JsonSerializeOptions = new()
         {
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         };
@@ -52,7 +52,7 @@ namespace cl2j.Database
 
         #region Helpers
 
-        public static string ToJsonString<T>(T value)
+        internal static string ToJsonString<T>(T value)
         {
             return JsonSerializer.Serialize(value, JsonSerializeOptions);
         }
@@ -259,7 +259,7 @@ namespace cl2j.Database
             await statements.BulkInsert(context.Connection, materialised, context.Options, context.Transaction, cancellationToken);
         }
 
-        internal static async Task<object?> Update<TIn>(OperationContext context, ViewStatements view, TIn item, CancellationToken cancellationToken)
+        internal static async Task<int> Update<TIn>(OperationContext context, ViewStatements view, TIn item, CancellationToken cancellationToken)
         {
             await context.Prepare(cancellationToken);
 
@@ -289,7 +289,7 @@ namespace cl2j.Database
             context.Trace($"{statement.Text} --> '{result}'");
         }
 
-        internal static async Task<object?> Delete<TIn>(OperationContext context, ViewStatements view, TIn item, CancellationToken cancellationToken)
+        internal static async Task<int> Delete<TIn>(OperationContext context, ViewStatements view, TIn item, CancellationToken cancellationToken)
         {
             await context.Prepare(cancellationToken);
 
@@ -305,7 +305,7 @@ namespace cl2j.Database
             return result;
         }
 
-        internal static async Task<object?> DeleteKey<TIn>(OperationContext context, ViewStatements view, object key, CancellationToken cancellationToken)
+        internal static async Task<int> DeleteKey<TIn>(OperationContext context, ViewStatements view, object key, CancellationToken cancellationToken)
         {
             await context.Prepare(cancellationToken);
 

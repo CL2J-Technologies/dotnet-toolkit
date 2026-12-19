@@ -62,6 +62,10 @@ var again = await jobs.QueryKey(job.Id);                  // again!.Retry.Count 
 
 Tested for `Insert`, `Update` and `BulkInsert` on every provider (`DefectFixTests`).
 
+These options are the library's own, and not a setting: no member of the public API changes them, for the process
+or for one column. A type that must be stored in another shape carries `System.Text.Json` attributes on its
+properties (for example `[JsonPropertyName]`), which the write side honours (`StoredValuesTests`).
+
 > **Migration note (6.6.0).** Before 6.6.0 the write side skipped properties holding their type's default, so
 > `Count = 0` was stored as `{}` and read back as the initializer's value. That was silent data loss. Rows
 > written before 6.6.0 are not changed: a property that was skipped is still missing from the stored text, and

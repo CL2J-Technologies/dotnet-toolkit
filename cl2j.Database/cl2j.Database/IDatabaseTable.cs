@@ -114,16 +114,16 @@ namespace cl2j.Database
         Task BulkInsert(IEnumerable<T> items, CancellationToken cancellationToken = default);
 
         /// <summary>Updates every non-key column of the row with the keys of the item. Returns the number of rows changed.</summary>
-        Task<object?> Update(T item, CancellationToken cancellationToken = default);
+        Task<int> Update(T item, CancellationToken cancellationToken = default);
 
         /// <summary>Updates one non-key column of the row with the keys of the item.</summary>
         Task UpdateColumn<TValue>(T item, string columnName, TValue? value, CancellationToken cancellationToken = default);
 
         /// <summary>Deletes the row with the keys of the item. Returns the number of rows deleted.</summary>
-        Task<object?> Delete(T item, CancellationToken cancellationToken = default);
+        Task<int> Delete(T item, CancellationToken cancellationToken = default);
 
         /// <summary>Deletes the row with this key, for a type with exactly one. Returns the number of rows deleted.</summary>
-        Task<object?> DeleteKey(object key, CancellationToken cancellationToken = default);
+        Task<int> DeleteKey(object key, CancellationToken cancellationToken = default);
 
         #endregion
 

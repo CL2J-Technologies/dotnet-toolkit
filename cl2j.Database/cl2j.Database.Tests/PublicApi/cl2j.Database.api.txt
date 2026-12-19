@@ -1,4 +1,3 @@
-ctor protected cl2j.Database.CommandBuilders.CommandBuilderHelpers()
 ctor protected cl2j.Database.CommandBuilders.RelationalCommandBuilder()
 ctor protected cl2j.Database.Databases.BaseDatabase(cl2j.Database.CommandBuilders.ICommandBuilder commandBuilder, cl2j.Database.Databases.DatabaseOptions options, Microsoft.Extensions.Logging.ILogger logger)
 ctor protected cl2j.Database.Keys.KeyGenerator<TKey>()
@@ -29,24 +28,6 @@ enum-value cl2j.Database.Keys.KeySource.Generator = 2
 enum-value cl2j.Database.Keys.KeySource.Server = 1
 field protected readonly Microsoft.Extensions.Logging.ILogger cl2j.Database.Databases.BaseDatabase.logger
 field public const string cl2j.Database.Helpers.DbReaderExtensions.DisableGeneratedReadersSwitch = "cl2j.Database.DisableGeneratedReaders"
-field public static System.Type cl2j.Database.Helpers.Types.TypeBool
-field public static System.Type cl2j.Database.Helpers.Types.TypeByte
-field public static System.Type cl2j.Database.Helpers.Types.TypeByteArray
-field public static System.Type cl2j.Database.Helpers.Types.TypeChar
-field public static System.Type cl2j.Database.Helpers.Types.TypeDateOnly
-field public static System.Type cl2j.Database.Helpers.Types.TypeDateTime
-field public static System.Type cl2j.Database.Helpers.Types.TypeDateTimeOffset
-field public static System.Type cl2j.Database.Helpers.Types.TypeDecimal
-field public static System.Type cl2j.Database.Helpers.Types.TypeDouble
-field public static System.Type cl2j.Database.Helpers.Types.TypeFloat
-field public static System.Type cl2j.Database.Helpers.Types.TypeGuid
-field public static System.Type cl2j.Database.Helpers.Types.TypeInt
-field public static System.Type cl2j.Database.Helpers.Types.TypeLong
-field public static System.Type cl2j.Database.Helpers.Types.TypeShort
-field public static System.Type cl2j.Database.Helpers.Types.TypeString
-field public static System.Type cl2j.Database.Helpers.Types.TypeTimeOnly
-field public static System.Type cl2j.Database.Helpers.Types.TypeTimeSpan
-field public static readonly System.Text.Json.JsonSerializerOptions cl2j.Database.ConnectionExtensions.JsonSerializeOptions
 method protected abstract System.Threading.Tasks.Task cl2j.Database.CommandBuilders.RelationalCommandBuilder.WriteBulkAsync(cl2j.Database.CommandBuilders.BulkWrite write, System.Threading.CancellationToken cancellationToken)
 method protected abstract System.Threading.Tasks.Task<System.Data.Common.DbConnection> cl2j.Database.Databases.BaseDatabase.CreateConnection()
 method protected abstract string cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetIdentityRetrieval(cl2j.Database.Descriptors.TableDescriptor table, cl2j.Database.Descriptors.ColumnDescriptor identity)
@@ -73,15 +54,15 @@ method public System.Threading.Tasks.Task cl2j.Database.IDatabaseTable<T>.Create
 method public System.Threading.Tasks.Task cl2j.Database.IDatabaseTable<T>.DropTable(System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task cl2j.Database.IDatabaseTable<T>.DropTableIfExists(System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task cl2j.Database.IDatabaseTable<T>.UpdateColumn<TValue>(T item, string columnName, TValue? value, System.Threading.CancellationToken cancellationToken = default)
-method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.Databases.BaseDatabase.Query<T>(string sql, object? param = null)
-method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.Databases.IDatabase.Query<T>(string sql, object? param = null)
+method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.Databases.BaseDatabase.Query<T>(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.Databases.IDatabase.Query<T>(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.Databases.IDatabaseSession.Query<T>(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.IDatabaseTable<T>.Query(System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.IDatabaseTable<T>.Query(object? filter, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.IDatabaseTable<T>.QueryKeys(System.Collections.Generic.IEnumerable<object> keys, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.SqlStatement.Query<T>(System.Threading.CancellationToken cancellationToken = default)
-method public System.Threading.Tasks.Task<T?> cl2j.Database.Databases.BaseDatabase.QuerySingle<T>(string sql, object? param = null)
-method public System.Threading.Tasks.Task<T?> cl2j.Database.Databases.IDatabase.QuerySingle<T>(string sql, object? param = null)
+method public System.Threading.Tasks.Task<T?> cl2j.Database.Databases.BaseDatabase.QuerySingle<T>(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task<T?> cl2j.Database.Databases.IDatabase.QuerySingle<T>(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<T?> cl2j.Database.Databases.IDatabaseSession.QuerySingle<T>(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<T?> cl2j.Database.IDatabaseTable<T>.QueryKey(object key, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<T?> cl2j.Database.IDatabaseTable<T>.QuerySingle(object filter, System.Threading.CancellationToken cancellationToken = default)
@@ -94,14 +75,14 @@ method public System.Threading.Tasks.Task<cl2j.Database.Databases.IDatabaseSessi
 method public System.Threading.Tasks.Task<cl2j.Database.Databases.IDatabaseSession> cl2j.Database.Databases.BaseDatabase.OpenSession(System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<cl2j.Database.Databases.IDatabaseSession> cl2j.Database.Databases.IDatabase.BeginTransaction(System.Data.IsolationLevel isolationLevel = System.Data.IsolationLevel.Unspecified, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<cl2j.Database.Databases.IDatabaseSession> cl2j.Database.Databases.IDatabase.OpenSession(System.Threading.CancellationToken cancellationToken = default)
-method public System.Threading.Tasks.Task<int> cl2j.Database.Databases.BaseDatabase.Execute(string sql, object? param = null)
-method public System.Threading.Tasks.Task<int> cl2j.Database.Databases.IDatabase.Execute(string sql, object? param = null)
+method public System.Threading.Tasks.Task<int> cl2j.Database.Databases.BaseDatabase.Execute(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task<int> cl2j.Database.Databases.IDatabase.Execute(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<int> cl2j.Database.Databases.IDatabaseSession.Execute(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task<int> cl2j.Database.IDatabaseTable<T>.Delete(T item, System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task<int> cl2j.Database.IDatabaseTable<T>.DeleteKey(object key, System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task<int> cl2j.Database.IDatabaseTable<T>.Update(T item, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<int> cl2j.Database.SqlStatement.Execute(System.Threading.CancellationToken cancellationToken = default)
-method public System.Threading.Tasks.Task<object?> cl2j.Database.IDatabaseTable<T>.Delete(T item, System.Threading.CancellationToken cancellationToken = default)
-method public System.Threading.Tasks.Task<object?> cl2j.Database.IDatabaseTable<T>.DeleteKey(object key, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<object?> cl2j.Database.IDatabaseTable<T>.Insert(T item, System.Threading.CancellationToken cancellationToken = default)
-method public System.Threading.Tasks.Task<object?> cl2j.Database.IDatabaseTable<T>.Update(T item, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<string> cl2j.Database.IDatabaseTable<T>.BuildSelectStatement(string? sqlStatement = null, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<string> cl2j.Database.IDatabaseTable<T>.NewKey(System.Threading.CancellationToken cancellationToken = default)
 method public T cl2j.Database.Helpers.DbRowReader<T>.Read(System.Data.Common.DbDataReader reader, int[] ordinals)
@@ -166,7 +147,6 @@ method public override string cl2j.Database.Descriptors.ColumnDescriptor.ToStrin
 method public override string cl2j.Database.Descriptors.TableDescriptor.ToString()
 method public override string cl2j.Database.Keys.PrefixedStringKeyGenerator.NewKey(cl2j.Database.Descriptors.ColumnDescriptor column)
 method public override string? cl2j.Database.TypeHandlers.DelegatingTypeMapper.GetColumnType(cl2j.Database.Descriptors.ColumnDescriptor column)
-method public static Microsoft.Extensions.DependencyInjection.IServiceCollection cl2j.Database.DatabaseExtensions.AddDatabase(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<cl2j.Database.Databases.DatabaseOptions>? databaseOptions = null, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? register = null)
 method public static System.Collections.Generic.IEnumerable<System.Reflection.PropertyInfo> cl2j.Database.Descriptors.DescriptorsHelpers.GetTableProperties(this System.Type type)
 method public static System.Collections.Generic.List<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.Descriptors.DescriptorsHelpers.GetKeys(this System.Collections.Generic.List<cl2j.Database.Descriptors.ColumnDescriptor> columns)
 method public static System.DateOnly cl2j.Database.Helpers.DbReaderValues.ToDateOnly(object value)
@@ -184,16 +164,6 @@ method public static TAttribute? cl2j.Database.Helpers.AttributeHelpers.GetAttri
 method public static bool cl2j.Database.Helpers.AttributeHelpers.HasAttribute<TAttribute>(this System.Reflection.PropertyInfo propertyInfo) where TAttribute : class
 method public static byte cl2j.Database.Helpers.DbReaderValues.ToByte(object value)
 method public static char cl2j.Database.Helpers.DbReaderValues.ToChar(object value)
-method public static cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.CommandBuilderHelpers.GetCreateTableStatement(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
-method public static cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.CommandBuilderHelpers.GetDeleteStatement(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
-method public static cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.CommandBuilderHelpers.GetDropTableStatement(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
-method public static cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.CommandBuilderHelpers.GetInsertStatement(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
-method public static cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.CommandBuilderHelpers.GetQueryByKeyStatement(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
-method public static cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.CommandBuilderHelpers.GetQueryByKeysStatement(System.Type type, System.Collections.Generic.IEnumerable<object> values, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
-method public static cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.CommandBuilderHelpers.GetQueryStatement(System.Type type, System.Type paramType, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
-method public static cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.CommandBuilderHelpers.GetQueryStatement(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
-method public static cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.CommandBuilderHelpers.GetUpdateColumnStatement(System.Type type, string columnName, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
-method public static cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.CommandBuilderHelpers.GetUpdateStatement(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddDatabaseProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string? name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, System.Func<System.IServiceProvider, cl2j.Database.CommandBuilders.ICommandBuilder> commandBuilderFactory, System.Func<cl2j.Database.Databases.DatabaseOptions, cl2j.Database.CommandBuilders.ICommandBuilder, Microsoft.Extensions.Logging.ILogger, cl2j.Database.Databases.IDatabase> databaseFactory)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddDatabaseProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string? name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, System.Func<cl2j.Database.CommandBuilders.ICommandBuilder> commandBuilderFactory, System.Func<cl2j.Database.Databases.DatabaseOptions, cl2j.Database.CommandBuilders.ICommandBuilder, Microsoft.Extensions.Logging.ILogger, cl2j.Database.Databases.IDatabase> databaseFactory)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddTypeHandler(this cl2j.Database.Databases.IDatabaseBuilder builder, cl2j.Database.TypeHandlers.TypeHandler handler)
@@ -207,7 +177,6 @@ method public static cl2j.Database.Descriptors.TableMetaData cl2j.Database.Descr
 method public static cl2j.Database.Helpers.DbRowReader<T> cl2j.Database.Helpers.DbReaderExtensions.GetRowReader<T>(cl2j.Database.Descriptors.TableDescriptor tableDescriptor)
 method public static float cl2j.Database.Helpers.DbReaderValues.ToSingle(object value)
 method public static string cl2j.Database.Configuration.NamingConventions.SnakeCase(string name)
-method public static string cl2j.Database.ConnectionExtensions.ToJsonString<T>(T value)
 method public static string cl2j.Database.Descriptors.DescriptorsHelpers.GetColumnName(this System.Reflection.PropertyInfo propertyInfo)
 method public static void cl2j.Database.Helpers.GeneratedDbReaders.Register<T>(string shape, string[] columnNames, System.Func<System.Data.Common.DbDataReader, int[], object?[]?, T> read)
 method public string cl2j.Database.Descriptors.IDatabaseFormatter.FormatColumnName(string name)
@@ -330,7 +299,6 @@ property public string? cl2j.Database.Descriptors.ColumnForeignKey.ReferenceSche
 property public string? cl2j.Database.Descriptors.TableDescriptor.Schema { get; set; }
 property public string? cl2j.Database.Descriptors.TableMetaData.Schema { get; set; }
 property public virtual int cl2j.Database.CommandBuilders.RelationalCommandBuilder.MaxKeysPerStatement { get; }
-type public abstract class cl2j.Database.CommandBuilders.CommandBuilderHelpers
 type public abstract class cl2j.Database.CommandBuilders.RelationalCommandBuilder : cl2j.Database.CommandBuilders.ICommandBuilder, cl2j.Database.Descriptors.IDatabaseFormatter
 type public abstract class cl2j.Database.Databases.BaseDatabase : cl2j.Database.Databases.IDatabase
 type public abstract class cl2j.Database.Keys.KeyGenerator<TKey> : cl2j.Database.Keys.IKeyGenerator, cl2j.Database.Keys.IKeyGenerator<TKey>
@@ -372,7 +340,6 @@ type public sealed class cl2j.Database.SqlStatement
 type public sealed class cl2j.Database.TypeHandlers.TypeHandlerCollection
 type public sealed record cl2j.Database.Descriptors.ColumnForeignKey : System.IEquatable<cl2j.Database.Descriptors.ColumnForeignKey>
 type public static class cl2j.Database.Configuration.NamingConventions
-type public static class cl2j.Database.ConnectionExtensions
 type public static class cl2j.Database.DatabaseExtensions
 type public static class cl2j.Database.Descriptors.DescriptorsHelpers
 type public static class cl2j.Database.Descriptors.TableDescriptorFactory
@@ -380,4 +347,3 @@ type public static class cl2j.Database.Helpers.AttributeHelpers
 type public static class cl2j.Database.Helpers.DbReaderExtensions
 type public static class cl2j.Database.Helpers.DbReaderValues
 type public static class cl2j.Database.Helpers.GeneratedDbReaders
-type public static class cl2j.Database.Helpers.Types

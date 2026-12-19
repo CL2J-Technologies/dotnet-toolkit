@@ -81,7 +81,7 @@ namespace cl2j.Database.Tests
             var keys = MemberKeys();
 
             Assert.Contains("IDatabaseSession.Query<T>(String, Object, CancellationToken)", keys);
-            Assert.Contains("IDatabase.Query<T>(String, Object)", keys);
+            Assert.Contains("IDatabase.Query<T>(String, Object, CancellationToken)", keys);
             Assert.Contains("IDatabaseTable`1.Insert<TOut>(T, CancellationToken)", keys);
             Assert.Contains("IDatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)", keys);
             Assert.Contains("IDatabaseTable`1.TableExists(CancellationToken)", keys);

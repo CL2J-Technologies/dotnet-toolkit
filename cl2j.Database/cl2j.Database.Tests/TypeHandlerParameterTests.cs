@@ -237,7 +237,7 @@ namespace cl2j.Database.Tests
             var builder = TypeHandlerHarness.SqlServer(b => b.AddTypeHandler<Email, string>(_ => null!, a => new Email(a)));
             var database = Connect(builder);
 
-            await database.Execute("SELECT 1", new { Email = new Email("dropped") });
+            await database.Execute("SELECT 1", new { Email = new Email("dropped") }, TestContext.Current.CancellationToken);
 
             Assert.Equal(["Email DBNull: String size=4000 precision=0,0"], Parameters(database.Commands.Single()));
         }
@@ -248,7 +248,7 @@ namespace cl2j.Database.Tests
             var failure = new InvalidTimeZoneException("handler");
             var builder = TypeHandlerHarness.SqlServer(b => b.AddTypeHandler<Email, string>(_ => throw failure, a => new Email(a)));
 
-            var thrown = await Assert.ThrowsAsync<InvalidTimeZoneException>(() => Connect(builder).Execute("SELECT 1", new { Email = new Email("x") }));
+            var thrown = await Assert.ThrowsAsync<InvalidTimeZoneException>(() => Connect(builder).Execute("SELECT 1", new { Email = new Email("x") }, TestContext.Current.CancellationToken));
 
             Assert.Same(failure, thrown);
         }
@@ -265,7 +265,7 @@ namespace cl2j.Database.Tests
         {
             var database = Connect(TypeHandlerHarness.SqlServer(b => b.AddTypeHandler<string, string>(s => $"<{s}>", s => s)));
 
-            await database.Execute("SELECT 1", new { Name = "a", Count = 5 });
+            await database.Execute("SELECT 1", new { Name = "a", Count = 5 }, TestContext.Current.CancellationToken);
 
             Assert.Equal(["Name String:<a> String size=4000 precision=0,0", "Count Int32:5 Int32 size=0 precision=0,0"], Parameters(database.Commands.Single()));
         }

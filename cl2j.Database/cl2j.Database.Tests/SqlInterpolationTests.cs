@@ -536,7 +536,7 @@ namespace cl2j.Database.Tests
             Spot? none = null;
 
             var fromHole = await Assert.ThrowsAsync<ArgumentException>(() => database.Sql($"UPDATE `x` SET `a` = {none}").Execute(Token));
-            var fromProperty = await Assert.ThrowsAsync<ArgumentException>(() => database.Execute("UPDATE `x` SET `a` = @a", new { a = none }));
+            var fromProperty = await Assert.ThrowsAsync<ArgumentException>(() => database.Execute("UPDATE `x` SET `a` = @a", new { a = none }, TestContext.Current.CancellationToken));
 
             Assert.Equal(fromProperty.Message, fromHole.Message);
         }
@@ -733,7 +733,7 @@ namespace cl2j.Database.Tests
             var database = NewDatabase();
             var id = 42;
 
-            await database.Query<Parcel>($"{Select} WHERE `Id` = {id}");
+            await database.Query<Parcel>($"{Select} WHERE `Id` = {id}", null, TestContext.Current.CancellationToken);
 
             var command = Assert.Single(Assert.Single(database.Connections).Commands);
             Assert.Equal(Select + " WHERE `Id` = 42", command.CommandText);
@@ -1228,9 +1228,9 @@ namespace cl2j.Database.Tests
         {
             public IDatabaseTable<T> Table<T>() => throw new NotSupportedException();
             public IDatabaseTable<T> Table<T>(string name, string? schema = null) => throw new NotSupportedException();
-            public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<List<T>> Query<T>(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<T?> QuerySingle<T>(string sql, object? param = null) => throw new NotSupportedException();
+            public Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         }
 
         #endregion

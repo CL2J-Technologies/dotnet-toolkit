@@ -79,7 +79,7 @@ var id = await database.Table<Counter>().Insert<int>(new Counter { Label = "a" }
   - **A non-nullable `DateTimeOffset` column given `null` is stamped with the current UTC time.** A
     `DateTimeOffset?` given `null` is set to `NULL`. This is the one place the library writes "now" for you
     (`UpdateColumn_with_no_value_for_a_timestamp_stamps_the_current_time`).
-- `Update`, `UpdateColumn` and `Delete` return the number of rows changed, as an `object?`. An update that
+- `Update`, `Delete` and `DeleteKey` return the number of rows changed, as an `int`; `UpdateColumn` returns nothing. An update that
   matches no row is not an error: check that number, or use `Execute` (it returns the affected count) with SQL
   of your own, when you need to know.
 

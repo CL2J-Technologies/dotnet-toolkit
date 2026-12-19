@@ -69,6 +69,18 @@ namespace cl2j.Database.Tests
             Assert.Contains("hi", (string)stored, StringComparison.Ordinal);
         }
 
+        public sealed class Renamed
+        {
+            [System.Text.Json.Serialization.JsonPropertyName("note")]
+            public string Text { get; set; } = string.Empty;
+        }
+
+        [Fact]
+        public void A_json_value_is_written_with_the_system_text_json_attributes_of_its_type()
+        {
+            //The write options are fixed, so a type reshapes what it stores with its own attributes.
+            Assert.Equal("{\"note\":\"hi\"}", ConnectionExtensions.ToJsonString(new Renamed { Text = "hi" }));
+        }
         [Fact]
         public void A_DateTimeOffset_without_a_default_keeps_the_value_it_has()
         {

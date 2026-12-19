@@ -5,7 +5,6 @@ using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
-using cl2j.Database.Helpers;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -107,37 +106,37 @@ namespace cl2j.Database.PostgreSql
         {
             if (type.IsEnum)
                 return "integer";
-            if (type == Types.TypeBool)
+            if (type == typeof(bool))
                 return "boolean";
-            if (type == Types.TypeByte || type == Types.TypeShort)
+            if (type == typeof(byte) || type == typeof(short))
                 return "smallint";
-            if (type == Types.TypeInt)
+            if (type == typeof(int))
                 return "integer";
-            if (type == Types.TypeLong)
+            if (type == typeof(long))
                 return "bigint";
-            if (type == Types.TypeDouble)
+            if (type == typeof(double))
                 return "double precision";
-            if (type == Types.TypeFloat)
+            if (type == typeof(float))
                 return "real";
-            if (type == Types.TypeDecimal)
+            if (type == typeof(decimal))
                 return FormatDecimal(DecimalSettings(column), "numeric");
-            if (type == Types.TypeGuid)
+            if (type == typeof(Guid))
                 return "uuid";
-            if (type == Types.TypeString)
+            if (type == typeof(string))
                 return column.Length > 0 ? $"varchar({column.Length})" : "text";
-            if (type == Types.TypeByteArray)
+            if (type == typeof(byte[]))
                 return "bytea";
-            if (type == Types.TypeDateTimeOffset)
+            if (type == typeof(DateTimeOffset))
                 return "timestamptz";
-            if (type == Types.TypeDateTime)
+            if (type == typeof(DateTime))
                 return "timestamp";
-            if (type == Types.TypeDateOnly)
+            if (type == typeof(DateOnly))
                 return "date";
-            if (type == Types.TypeTimeOnly)
+            if (type == typeof(TimeOnly))
                 return "time";
-            if (type == Types.TypeTimeSpan)
+            if (type == typeof(TimeSpan))
                 return "interval";
-            if (type == Types.TypeChar)
+            if (type == typeof(char))
                 return "char(1)";
 
             return null;
@@ -282,40 +281,40 @@ namespace cl2j.Database.PostgreSql
                 await writer.WriteAsync(Normalize(value), cancellationToken);
             else if (type.IsEnum)
                 await writer.WriteAsync(Convert.ToInt32(value, CultureInfo.InvariantCulture), NpgsqlDbType.Integer, cancellationToken);
-            else if (type == Types.TypeBool)
+            else if (type == typeof(bool))
                 await writer.WriteAsync((bool)value, NpgsqlDbType.Boolean, cancellationToken);
-            else if (type == Types.TypeByte)
+            else if (type == typeof(byte))
                 await writer.WriteAsync((short)(byte)value, NpgsqlDbType.Smallint, cancellationToken);
-            else if (type == Types.TypeShort)
+            else if (type == typeof(short))
                 await writer.WriteAsync((short)value, NpgsqlDbType.Smallint, cancellationToken);
-            else if (type == Types.TypeInt)
+            else if (type == typeof(int))
                 await writer.WriteAsync((int)value, NpgsqlDbType.Integer, cancellationToken);
-            else if (type == Types.TypeLong)
+            else if (type == typeof(long))
                 await writer.WriteAsync((long)value, NpgsqlDbType.Bigint, cancellationToken);
-            else if (type == Types.TypeDouble)
+            else if (type == typeof(double))
                 await writer.WriteAsync((double)value, NpgsqlDbType.Double, cancellationToken);
-            else if (type == Types.TypeFloat)
+            else if (type == typeof(float))
                 await writer.WriteAsync((float)value, NpgsqlDbType.Real, cancellationToken);
-            else if (type == Types.TypeDecimal)
+            else if (type == typeof(decimal))
                 await writer.WriteAsync((decimal)value, NpgsqlDbType.Numeric, cancellationToken);
-            else if (type == Types.TypeGuid)
+            else if (type == typeof(Guid))
                 await writer.WriteAsync((Guid)value, NpgsqlDbType.Uuid, cancellationToken);
-            else if (type == Types.TypeString)
+            else if (type == typeof(string))
                 await writer.WriteAsync((string)value, NpgsqlDbType.Varchar, cancellationToken);
-            else if (type == Types.TypeChar)
+            else if (type == typeof(char))
                 await writer.WriteAsync(((char)value).ToString(), NpgsqlDbType.Char, cancellationToken);
-            else if (type == Types.TypeByteArray)
+            else if (type == typeof(byte[]))
                 await writer.WriteAsync((byte[])value, NpgsqlDbType.Bytea, cancellationToken);
-            else if (type == Types.TypeDateTimeOffset)
+            else if (type == typeof(DateTimeOffset))
                 await writer.WriteAsync(((DateTimeOffset)value).UtcDateTime, NpgsqlDbType.TimestampTz, cancellationToken);
-            else if (type == Types.TypeDateTime)
+            else if (type == typeof(DateTime))
                 //Whatever its kind: with the type named, Npgsql writes the ticks as they are.
                 await writer.WriteAsync((DateTime)value, NpgsqlDbType.Timestamp, cancellationToken);
-            else if (type == Types.TypeDateOnly)
+            else if (type == typeof(DateOnly))
                 await writer.WriteAsync((DateOnly)value, NpgsqlDbType.Date, cancellationToken);
-            else if (type == Types.TypeTimeOnly)
+            else if (type == typeof(TimeOnly))
                 await writer.WriteAsync((TimeOnly)value, NpgsqlDbType.Time, cancellationToken);
-            else if (type == Types.TypeTimeSpan)
+            else if (type == typeof(TimeSpan))
                 await writer.WriteAsync((TimeSpan)value, NpgsqlDbType.Interval, cancellationToken);
             else
                 await writer.WriteAsync(value, cancellationToken);

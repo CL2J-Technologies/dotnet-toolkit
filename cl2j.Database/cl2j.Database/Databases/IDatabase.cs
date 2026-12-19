@@ -31,17 +31,17 @@ namespace cl2j.Database.Databases
         ///     operations on a table (<c>Insert</c>, <c>Update</c>, <c>Delete</c>, <c>Query</c> and the
         ///     others) are on <c>Table&lt;T&gt;()</c>.
         /// </summary>
-        Task<int> Execute(string sql, object? param = null);
+        Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         ///     Runs raw SQL and returns every row as a <typeparamref name="T"/>. The properties of
         ///     <paramref name="param"/> are the parameters of the statement. To read a table by
         ///     example, use <c>Table&lt;T&gt;().Query(filter)</c>.
         /// </summary>
-        Task<List<T>> Query<T>(string sql, object? param = null);
+        Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default);
 
         /// <summary>
-        ///     <see cref="Query{T}(string, object?)"/>, streamed: rows are handed over one at a time as they are read,
+        ///     <see cref="Query{T}(string, object?, CancellationToken)"/>, streamed: rows are handed over one at a time as they are read,
         ///     so memory stays flat whatever the size of the result.
         ///
         ///     <para>
@@ -54,13 +54,13 @@ namespace cl2j.Database.Databases
         ///     <para>
         ///     This member has a default implementation so that a class implementing this interface
         ///     before streaming existed keeps compiling. The default does not stream: it awaits
-        ///     <see cref="Query{T}(string, object?)"/>, buffers the whole result, then yields the rows,
+        ///     <see cref="Query{T}(string, object?, CancellationToken)"/>, buffers the whole result, then yields the rows,
         ///     checking the token before the query and between rows. <see cref="BaseDatabase"/>
         ///     overrides it with real streaming; an implementation that wants streaming does the same.
         ///     </para>
         /// </summary>
         IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
-            => Buffered(() => Query<T>(sql, param), cancellationToken);
+            => Buffered(() => Query<T>(sql, param, cancellationToken), cancellationToken);
 
         private static async IAsyncEnumerable<T> Buffered<T>(Func<Task<List<T>>> query, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
@@ -78,7 +78,7 @@ namespace cl2j.Database.Databases
         ///     <typeparamref name="T"/> when there is none. To read a row of a table by example, use
         ///     <c>Table&lt;T&gt;().QuerySingle(filter)</c>.
         /// </summary>
-        Task<T?> QuerySingle<T>(string sql, object? param = null);
+        Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         ///     A session over a connection of this database, opened from the pool, with no
@@ -129,7 +129,7 @@ namespace cl2j.Database.Databases
         /// </summary>
         /// <remarks>
         ///     <para>
-        ///     A distinct entry, not an overload of <see cref="Query{T}(string, object?)"/>: an
+        ///     A distinct entry, not an overload of <see cref="Query{T}(string, object?, CancellationToken)"/>: an
         ///     interpolated string passed to the <c>string</c> members keeps its meaning, its values
         ///     written into the text. See <see cref="SqlStatement"/> for the parameters, and
         ///     <see cref="SqlInterpolatedStringHandler"/> for the holes it refuses.

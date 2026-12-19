@@ -7,11 +7,8 @@ using cl2j.Database.Keys;
 
 namespace cl2j.Database.CommandBuilders
 {
-    public abstract class CommandBuilderHelpers
+    internal static class CommandBuilderHelpers
     {
-        public static TextStatement GetCreateTableStatement(Type type, IDatabaseFormatter formatter)
-            => GetCreateTableStatement(TableDescriptorFactory.Create(type, formatter), formatter);
-
         internal static TextStatement GetCreateTableStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
             //More than one key column is a composite primary key: one table-level constraint over
@@ -104,9 +101,6 @@ namespace cl2j.Database.CommandBuilders
             };
         }
 
-        public static TextStatement GetDropTableStatement(Type type, IDatabaseFormatter formatter)
-            => GetDropTableStatement(TableDescriptorFactory.Create(type, formatter), formatter);
-
         internal static TextStatement GetDropTableStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
             return new TextStatement
@@ -115,9 +109,6 @@ namespace cl2j.Database.CommandBuilders
                 Text = $"DROP TABLE {tableDescriptor.NameFormatted}"
             };
         }
-
-        public static TextStatement GetInsertStatement(Type type, IDatabaseFormatter formatter)
-            => GetInsertStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
         internal static TextStatement GetInsertStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
@@ -131,9 +122,6 @@ namespace cl2j.Database.CommandBuilders
                 Text = $"INSERT INTO {tableDescriptor.NameFormatted} ({string.Join(',', fields)}) VALUES ({string.Join(',', parameters)})"
             };
         }
-
-        public static TextStatement GetUpdateStatement(Type type, IDatabaseFormatter formatter)
-            => GetUpdateStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
         internal static TextStatement GetUpdateStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
@@ -155,9 +143,6 @@ namespace cl2j.Database.CommandBuilders
             };
         }
 
-        public static TextStatement GetUpdateColumnStatement(Type type, string columnName, IDatabaseFormatter formatter)
-            => GetUpdateColumnStatement(TableDescriptorFactory.Create(type, formatter), columnName, formatter);
-
         internal static TextStatement GetUpdateColumnStatement(TableDescriptor tableDescriptor, string columnName, IDatabaseFormatter formatter)
         {
             var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name == columnName && !c.IsKey) ?? throw new ArgumentException($"Column '{columnName}' not found or is a key column.");
@@ -172,9 +157,6 @@ namespace cl2j.Database.CommandBuilders
             };
         }
 
-        public static TextStatement GetDeleteStatement(Type type, IDatabaseFormatter formatter)
-            => GetDeleteStatement(TableDescriptorFactory.Create(type, formatter), formatter);
-
         internal static TextStatement GetDeleteStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
             var where = GetColumnWhereClause(tableDescriptor.Keys, formatter);
@@ -185,9 +167,6 @@ namespace cl2j.Database.CommandBuilders
                 Text = $"DELETE FROM {tableDescriptor.NameFormatted} WHERE {where}"
             };
         }
-
-        public static TextStatement GetQueryStatement(Type type, IDatabaseFormatter formatter)
-            => GetQueryStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
         internal static TextStatement GetQueryStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
@@ -200,9 +179,6 @@ namespace cl2j.Database.CommandBuilders
             };
         }
 
-        public static TextStatement GetQueryStatement(Type type, Type paramType, IDatabaseFormatter formatter)
-            => GetQueryStatement(TableDescriptorFactory.Create(type, formatter), paramType, formatter);
-
         internal static TextStatement GetQueryStatement(TableDescriptor tableDescriptor, Type paramType, IDatabaseFormatter formatter)
         {
             var statement = GetQueryStatement(tableDescriptor, formatter);
@@ -214,9 +190,6 @@ namespace cl2j.Database.CommandBuilders
 
             return statement;
         }
-
-        public static TextStatement GetQueryByKeyStatement(Type type, IDatabaseFormatter formatter)
-            => GetQueryByKeyStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
         internal static TextStatement GetQueryByKeyStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
@@ -239,9 +212,6 @@ namespace cl2j.Database.CommandBuilders
 
             return statement;
         }
-
-        public static TextStatement GetQueryByKeysStatement(Type type, IEnumerable<object> values, IDatabaseFormatter formatter)
-            => GetQueryByKeysStatement(TableDescriptorFactory.Create(type, formatter), values, formatter);
 
         internal static TextStatement GetQueryByKeysStatement(TableDescriptor tableDescriptor, IEnumerable<object> values, IDatabaseFormatter formatter)
         {

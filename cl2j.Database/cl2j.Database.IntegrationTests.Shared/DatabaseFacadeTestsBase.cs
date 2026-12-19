@@ -139,7 +139,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("IDatabase.Query<T>(String, Object)")]
+        [Exercises("IDatabase.Query<T>(String, Object, CancellationToken)")]
         public async Task Query_with_a_statement_binds_the_parameters()
         {
             var database = CreateDatabase();
@@ -192,7 +192,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("IDatabase.QuerySingle<T>(String, Object)")]
+        [Exercises("IDatabase.QuerySingle<T>(String, Object, CancellationToken)")]
         public async Task QuerySingle_with_a_statement_returns_the_matching_row()
         {
             var database = CreateDatabase();
@@ -331,7 +331,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("IDatabase.Execute(String, Object)")]
+        [Exercises("IDatabase.Execute(String, Object, CancellationToken)")]
         public async Task Execute_reports_the_rows_it_touched()
         {
             var database = CreateDatabase();
@@ -395,11 +395,11 @@ namespace cl2j.Database.IntegrationTests
 
             public IDatabaseTable<T> Table<T>(string name, string? schema = null) => inner.Table<T>(name, schema);
 
-            public Task<int> Execute(string sql, object? param = null) => inner.Execute(sql, param);
+            public Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default) => inner.Execute(sql, param, cancellationToken);
 
-            public Task<List<T>> Query<T>(string sql, object? param = null) => inner.Query<T>(sql, param);
+            public Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => inner.Query<T>(sql, param, cancellationToken);
 
-            public Task<T?> QuerySingle<T>(string sql, object? param = null) => inner.QuerySingle<T>(sql, param);
+            public Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => inner.QuerySingle<T>(sql, param, cancellationToken);
         }
 
         [Fact]

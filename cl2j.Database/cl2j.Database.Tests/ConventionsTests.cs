@@ -506,10 +506,10 @@ namespace cl2j.Database.Tests
         {
             var database = new CvDatabase(Builder(b => b.Conventions(SnakeCase)));
 
-            await database.Execute("UPDATE [cv_order_line] SET [unit_label]=@UnitLabel WHERE [customer_id]=@CustomerId", new { CustomerId = 1, UnitLabel = "box" });
+            await database.Execute("UPDATE [cv_order_line] SET [unit_label]=@UnitLabel WHERE [customer_id]=@CustomerId", new { CustomerId = 1, UnitLabel = "box" }, TestContext.Current.CancellationToken);
             Assert.Equal(["CustomerId", "UnitLabel"], BoundNames(database));
 
-            await database.Query<CvOrderLine>("SELECT * FROM [cv_order_line] WHERE [customer_id]=@CustomerId", new { CustomerId = 1 });
+            await database.Query<CvOrderLine>("SELECT * FROM [cv_order_line] WHERE [customer_id]=@CustomerId", new { CustomerId = 1 }, TestContext.Current.CancellationToken);
             Assert.Equal(["CustomerId"], BoundNames(database));
         }
 
@@ -519,10 +519,10 @@ namespace cl2j.Database.Tests
             var database = new CvDatabase(Builder(b => b.Conventions(SnakeCase)
                 .Entity<CvOrderLine>(e => e.Column(o => o.CustomerId).Name("Client"))));
 
-            await database.Execute("DELETE FROM t WHERE a=@Cust", new CvNamedRow { CustomerId = 1 });
+            await database.Execute("DELETE FROM t WHERE a=@Cust", new CvNamedRow { CustomerId = 1 }, TestContext.Current.CancellationToken);
             Assert.Equal(["Id", "Cust", "OtherValue"], BoundNames(database));
 
-            await database.Execute("DELETE FROM t WHERE a=@Client", new CvOrderLine { CustomerId = 1 });
+            await database.Execute("DELETE FROM t WHERE a=@Client", new CvOrderLine { CustomerId = 1 }, TestContext.Current.CancellationToken);
             Assert.Equal(["Id", "Client", "UnitLabel"], BoundNames(database));
         }
 

@@ -152,21 +152,22 @@ namespace cl2j.Database.Databases
             }
         }
 
-        public async Task<List<T>> Query<T>(string sql, object? param = null)
+        public async Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(sql);
+            cancellationToken.ThrowIfCancellationRequested();
 
             try
             {
                 var sw = Stopwatch.StartNew();
                 using var connection = await CreateConnection();
-                var list = await ConnectionExtensions.ReadRows<T>(ContextOf(connection), sql, param, false, CancellationToken.None);
+                var list = await ConnectionExtensions.ReadRows<T>(ContextOf(connection), sql, param, false, cancellationToken);
                 if (logger.IsEnabled(options.TraceLevel))
                     logger.Log(options.TraceLevel, $"GetAll<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
 
                 return list;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 if (logger.IsEnabled(options.ExceptionLevel))
                     logger.Log(options.ExceptionLevel, ex, $"Database.GetAll<{typeof(T).Name}> - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");
@@ -186,16 +187,17 @@ namespace cl2j.Database.Databases
                 logger.Log(options.ExceptionLevel, ex, $"{operation} - Exception thrown{details}\n\tException={ex.Message}");
         }
 
-        public async Task<T?> QuerySingle<T>(string sql, object? param = null)
+        public async Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(sql);
+            cancellationToken.ThrowIfCancellationRequested();
 
             try
             {
                 using var connection = await CreateConnection();
-                return await ConnectionExtensions.ReadRow<T>(ContextOf(connection), sql, param, CancellationToken.None);
+                return await ConnectionExtensions.ReadRow<T>(ContextOf(connection), sql, param, cancellationToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 if (logger.IsEnabled(options.ExceptionLevel))
                     logger.Log(options.ExceptionLevel, ex, $"Database.Get<{typeof(T).Name}> - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");
@@ -203,16 +205,17 @@ namespace cl2j.Database.Databases
             }
         }
 
-        public async Task<int> Execute(string sql, object? param = null)
+        public async Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(sql);
+            cancellationToken.ThrowIfCancellationRequested();
 
             try
             {
                 using var connection = await CreateConnection();
-                return await ConnectionExtensions.Execute(ContextOf(connection), sql, param, CancellationToken.None);
+                return await ConnectionExtensions.Execute(ContextOf(connection), sql, param, cancellationToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 if (logger.IsEnabled(options.ExceptionLevel))
                     logger.Log(options.ExceptionLevel, ex, $"Database.Execute - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");

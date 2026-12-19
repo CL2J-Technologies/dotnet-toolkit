@@ -785,11 +785,11 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
     {
         public int Calls { get; private set; }
 
-        public Task<int> Execute(string sql, object? param = null) { Calls++; return inner.Execute(sql, param); }
+        public Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default) { Calls++; return inner.Execute(sql, param, cancellationToken); }
 
-        public Task<List<T>> Query<T>(string sql, object? param = null) { Calls++; return inner.Query<T>(sql, param); }
+        public Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default) { Calls++; return inner.Query<T>(sql, param, cancellationToken); }
 
-        public Task<T?> QuerySingle<T>(string sql, object? param = null) { Calls++; return inner.QuerySingle<T>(sql, param); }
+        public Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default) { Calls++; return inner.QuerySingle<T>(sql, param, cancellationToken); }
 
         public IDatabaseTable<T> Table<T>() => inner.Table<T>();
 
@@ -1197,11 +1197,11 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
 
             public IDatabaseTable<T> Table<T>(string name, string? schema = null) => throw new NotSupportedException();
 
-            public Task<int> Execute(string sql, object? param = null) => Task.FromResult(0);
+            public Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default) => Task.FromResult(0);
 
-            public Task<List<T>> Query<T>(string sql, object? param = null) => Task.FromResult(new List<T>());
+            public Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => Task.FromResult(new List<T>());
 
-            public Task<T?> QuerySingle<T>(string sql, object? param = null) => Task.FromResult(default(T));
+            public Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => Task.FromResult(default(T));
         }
 
         #endregion
@@ -1242,9 +1242,9 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             var database = new SingleConnectionDatabase(new MigrationBuilder(), connection);
             await using var session = database.Use(connection);
 
-            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => database.Query<Order>(null!))).ParamName);
-            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => database.QuerySingle<Order>(null!))).ParamName);
-            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => database.Execute(null!))).ParamName);
+            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => database.Query<Order>(null!, null, Token))).ParamName);
+            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => database.QuerySingle<Order>(null!, null, Token))).ParamName);
+            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => database.Execute(null!, null, Token))).ParamName);
             Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => session.Query<Order>(null!, cancellationToken: Token))).ParamName);
             Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => session.QuerySingle<Order>(null!, cancellationToken: Token))).ParamName);
             Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => session.Execute(null!, cancellationToken: Token))).ParamName);
@@ -1519,6 +1519,11 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
         [InlineData(@"\bAttach\(")]
         [InlineData(@"(?<![A-Za-z])DatabaseTable<")]
         [InlineData(@"Insert<T\w*, ?T\w*>")]
+        [InlineData(@"services\.AddDatabase\(")]
+        [InlineData(@"\bCommandBuilderHelpers\b")]
+        [InlineData(@"JsonSerializeOptions")]
+        [InlineData(@"\bToJsonString\b")]
+        [InlineData(@"\bTypes\.Type[A-Z]\w+")]
         public void No_page_but_the_guide_uses_a_removed_name(string removed)
         {
             var offenders = new List<string>();

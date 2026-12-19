@@ -977,9 +977,9 @@ namespace cl2j.Database.Tests
         {
             public IDatabaseTable<T> Table<T>() => throw new NotSupportedException();
             public IDatabaseTable<T> Table<T>(string name, string? schema = null) => throw new NotSupportedException();
-            public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<List<T>> Query<T>(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<T?> QuerySingle<T>(string sql, object? param = null) => throw new NotSupportedException();
+            public Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         }
 
         /// <summary>
