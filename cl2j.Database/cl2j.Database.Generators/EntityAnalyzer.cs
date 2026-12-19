@@ -282,6 +282,7 @@ namespace cl2j.Database.Generators
             _ when IsSystemType(type, "DateOnly") => "ToDateOnly",
             _ when IsSystemType(type, "TimeOnly") => "ToTimeOnly",
             _ when IsSystemType(type, "DateTimeOffset") => "ToDateTimeOffset",
+            SpecialType.System_DateTime => "ToDateTime",
             _ => null
         };
 

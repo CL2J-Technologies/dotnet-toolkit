@@ -83,6 +83,16 @@ namespace cl2j.Database.Tests
             Assert.Throws<InvalidCastException>(() => ReadOne(data, generated));
         }
 
+        [Fact]
+        public void The_conversion_helper_takes_a_DateTime_or_a_DateOnly_and_nothing_else()
+        {
+            Assert.Equal(Instant, DbReaderValues.ToDateTime(Instant));
+            Assert.Equal(DateTimeKind.Utc, DbReaderValues.ToDateTime(Instant).Kind);
+            Assert.Equal(DateTimeKind.Unspecified, DbReaderValues.ToDateTime(Date).Kind);
+            Assert.Equal(new DateTime(2026, 3, 4), DbReaderValues.ToDateTime(Date));
+            Assert.Throws<InvalidCastException>(() => DbReaderValues.ToDateTime(5));
+        }
+
         private static DataTable Row(Type type, params object[] values)
         {
             var table = new DataTable();
