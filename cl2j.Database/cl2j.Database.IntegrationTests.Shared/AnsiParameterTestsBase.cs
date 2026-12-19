@@ -28,6 +28,8 @@ namespace cl2j.Database.IntegrationTests
 
             await database.Table<AnsiRow>().DropTableIfExists(Cancel);
             await database.Table<AnsiRow>().CreateTable(Cancel);
+            await database.Table<AnsiWideRow>().DropTableIfExists(Cancel);
+            await database.Table<AnsiWideRow>().CreateTable(Cancel);
             await database.Table<AnsiRow>().BulkInsert(
             [
                 new AnsiRow { Id = "code-a", Label = "apple" },
@@ -39,6 +41,7 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask DisposeAsync()
         {
             await database.Table<AnsiRow>().DropTableIfExists(CancellationToken.None);
+            await database.Table<AnsiWideRow>().DropTableIfExists(CancellationToken.None);
             await provider.DisposeAsync();
             GC.SuppressFinalize(this);
         }
@@ -95,6 +98,34 @@ namespace cl2j.Database.IntegrationTests
 
             Assert.Contains("label", thrown.Message, StringComparison.Ordinal);
             Assert.Null(await Read("code-f"));
+        }
+
+        [Fact]
+        public async Task An_empty_AnsiString_is_written_as_an_empty_text_and_not_as_a_null()
+        {
+            var inserted = await database.Execute("INSERT INTO ansi_rows (id, label) VALUES (@id, @label)", new { id = new AnsiString("code-k"), label = new AnsiString("") });
+            var selected = await database.Query<AnsiRow>("SELECT id, label FROM ansi_rows WHERE label = @label", new { label = new AnsiString("") }, Cancel);
+
+            Assert.Equal(1, inserted);
+            Assert.Equal("", (await Read("code-k"))!.Label);
+            Assert.Equal("code-k", Assert.Single(selected).Id);
+        }
+
+        [Theory]
+        [InlineData(8001, 8001)]
+        [InlineData(9000, 8500)]
+        [InlineData(9000, 10)]
+        [InlineData(20000, 8500)]
+        public async Task A_Length_above_8000_that_holds_the_value_is_accepted_and_the_value_written_whole(int length, int textLength)
+        {
+            //Past what a varchar that is not max can be: the declaration is the provider's to make of it,
+            //and no character may be lost.
+            var text = string.Concat(Enumerable.Range(0, textLength).Select(i => (char)('a' + (i % 26))));
+
+            await database.Execute("INSERT INTO ansi_wide_rows (id, body) VALUES (@id, @body)", new { id = new AnsiString("wide"), body = new AnsiString(text, length) });
+
+            var row = await database.Table<AnsiWideRow>().QueryKey("wide", Cancel);
+            Assert.Equal(text, row!.Body);
         }
 
         [Fact]
@@ -164,6 +195,17 @@ namespace cl2j.Database.IntegrationTests
 
             Assert.Null(await Read("code-j"));
         }
+    }
+
+    //No length: the longest text the provider has, which holds what a Length above 8000 declares.
+    [Table("ansi_wide_rows")]
+    public sealed class AnsiWideRow
+    {
+        [Column(Name = "id", IsKey = true, Length = 20)]
+        public string Id { get; set; } = string.Empty;
+
+        [Column(Name = "body")]
+        public string? Body { get; set; }
     }
 
     [Table("ansi_rows")]

@@ -28,6 +28,22 @@ namespace cl2j.Database.Tests
             Assert.Equal(DbType.String, parameter.DbType);
         }
 
+        //A type of our own that no provider infers a type from, and that has no type handler.
+        public readonly struct Opaque
+        {
+        }
+
+        [Fact]
+        public void A_null_of_a_stored_type_the_provider_cannot_infer_and_no_handler_declares_is_refused()
+        {
+            //The probe asks the provider to infer a type from a default value. SqlClient refuses one it
+            //knows nothing of, and with no handler to declare the parameter instead, that refusal is
+            //the caller's to read: it is not swallowed into a parameter of the provider's default type.
+            var shape = new { Thing = (Opaque?)null };
+
+            Assert.Throws<ArgumentException>(() => ParameterDeclaration.Bind(new SqlCommand(), "Thing", Column(shape, "Thing"), shape.Thing));
+        }
+
         [Fact]
         public void A_null_byte_array_is_declared_binary()
         {

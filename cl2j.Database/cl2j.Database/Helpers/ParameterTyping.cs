@@ -12,9 +12,10 @@ namespace cl2j.Database.Helpers
     ///     explained where it is decided. First: a .NET <c>string</c> infers as <c>nvarchar</c>. Compared against
     ///     a <c>varchar</c> column, SQL Server's data-type precedence puts <c>nvarchar</c> higher
     ///     and converts <b>the column</b> rather than the parameter — and a converted column cannot
-    ///     be seeked. The index is still there; the query simply stops using it and scans instead.
-    ///     Measured on a million-row table, reading one row by its primary key: 34,235 logical
-    ///     reads against 3.
+    ///     be seeked. The index is still there; the query simply stops using it and scans instead,
+    ///     so the cost grows with the table. The plan shows the conversion as <c>CONVERT_IMPLICIT</c>
+    ///     on the column, which <c>ParameterTypingPlanTests</c> checks; the cost itself is not
+    ///     measured here.
     ///     </para>
     ///
     ///     <para>

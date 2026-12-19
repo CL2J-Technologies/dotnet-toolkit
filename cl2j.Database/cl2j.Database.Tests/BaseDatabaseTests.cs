@@ -74,10 +74,10 @@ namespace cl2j.Database.Tests
             var thrown = await Assert.ThrowsAnyAsync<Exception>(() => call(new UnsupportedDatabase(options, logger)));
 
             var entry = Assert.Single(logger.Entries);
-            Assert.Equal(LogLevel.Warning, entry.Level);
+            //The operation names the failure: a Func has no name of its own to report.
+            Assert.True(entry.Level == LogLevel.Warning, $"{operation} logged at {entry.Level}");
             Assert.Same(thrown, entry.Exception);
             Assert.Contains("Exception thrown", entry.Message, StringComparison.Ordinal);
-            Assert.NotEmpty(operation);
         }
 
         [Theory]
@@ -89,27 +89,25 @@ namespace cl2j.Database.Tests
 
             await Assert.ThrowsAnyAsync<Exception>(() => call(new UnsupportedDatabase(options, logger)));
 
-            Assert.Empty(logger.Entries);
-            Assert.NotEmpty(operation);
+            Assert.True(logger.Entries.Count == 0, $"{operation} logged {logger.Entries.Count} entries");
         }
 
-        public static TheoryData<string, Func<IDatabase, Task>, string> RawSqlOperations => new()
+        public static TheoryData<Func<IDatabase, Task>, string> RawSqlOperations => new()
         {
-            { "Query", db => db.Query<Customer>("SELECT 1", null, TestContext.Current.CancellationToken), "Database.Query<Customer> - Exception thrown" },
-            { "QuerySingle", db => db.QuerySingle<Customer>("SELECT 1", null, TestContext.Current.CancellationToken), "Database.QuerySingle<Customer> - Exception thrown" },
-            { "Execute", db => db.Execute("DELETE FROM Customer", null, TestContext.Current.CancellationToken), "Database.Execute - Exception thrown" },
+            { db => db.Query<Customer>("SELECT 1", null, TestContext.Current.CancellationToken), "Database.Query<Customer> - Exception thrown" },
+            { db => db.QuerySingle<Customer>("SELECT 1", null, TestContext.Current.CancellationToken), "Database.QuerySingle<Customer> - Exception thrown" },
+            { db => db.Execute("DELETE FROM Customer", null, TestContext.Current.CancellationToken), "Database.Execute - Exception thrown" },
         };
 
         [Theory]
         [MemberData(nameof(RawSqlOperations))]
-        public async Task A_raw_sql_failure_is_logged_under_the_name_of_the_member_that_failed(string operation, Func<IDatabase, Task> call, string expected)
+        public async Task A_raw_sql_failure_is_logged_under_the_name_of_the_member_that_failed(Func<IDatabase, Task> call, string expected)
         {
             var logger = new RecordingLogger(LogLevel.Trace);
 
             await Assert.ThrowsAnyAsync<Exception>(() => call(new UnsupportedDatabase(new DatabaseOptions(), logger)));
 
             Assert.StartsWith(expected, Assert.Single(logger.Entries).Message, StringComparison.Ordinal);
-            Assert.NotEmpty(operation);
         }
 
         [Fact]
