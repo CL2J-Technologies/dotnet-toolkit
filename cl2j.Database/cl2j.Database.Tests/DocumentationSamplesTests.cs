@@ -530,6 +530,7 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
     using cl2j.Database.Databases;
     using cl2j.Database.Descriptors;
     using cl2j.Database.Exceptions;
+    using cl2j.Database.Helpers;
     using cl2j.Database.Keys;
     using cl2j.Database.PostgreSql;
     using cl2j.Database.SqlServer;
@@ -599,6 +600,13 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
 
         [Column(Name = "Total", Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
+    }
+
+    [Table("CallerCounter")]
+    public sealed class CallerCounter
+    {
+        [Column(IsKey = true, KeySource = KeySource.Caller)]
+        public int Id { get; set; }
     }
 
     //sample: SnowflakeKeys
@@ -1376,6 +1384,57 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             Assert.Equal(3, connection.Commands.Count);
             Assert.Equal("SELECT * FROM [Order] WHERE [Total] > @min", connection.Commands[0].CommandText);
             Assert.Equal("SELECT * FROM [Order] WHERE [Total] < @p0", connection.Commands[1].CommandText);
+        }
+
+        #endregion
+
+        #region The final state of the surface
+
+        [Fact]
+        public void A_caller_key_without_a_generator_is_read_strictly_and_one_with_a_generator_as_optional()
+        {
+            var formatter = new MigrationBuilder().DatabaseFormatter;
+
+            Assert.Contains("|Id=Id:S", RuntimeRowReader.Shape(TableDescriptorFactory.Create(typeof(CallerCounter), formatter)), StringComparison.Ordinal);
+            Assert.Contains("|Id=Id:O", RuntimeRowReader.Shape(TableDescriptorFactory.Create(typeof(Invoice), formatter)), StringComparison.Ordinal);
+            Assert.Contains("|Id=Id:O", RuntimeRowReader.Shape(TableDescriptorFactory.Create(typeof(Shipment), formatter)), StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task A_null_text_is_refused_by_the_raw_operations_of_a_database_and_a_session_naming_sql()
+        {
+            var connection = new RecordingDbConnection();
+            var database = new SingleConnectionDatabase(new MigrationBuilder(), connection);
+            await using var session = database.Use(connection);
+
+            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => database.Query<Order>(null!))).ParamName);
+            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => database.QuerySingle<Order>(null!))).ParamName);
+            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => database.Execute(null!))).ParamName);
+            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => session.Query<Order>(null!, cancellationToken: Token))).ParamName);
+            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => session.QuerySingle<Order>(null!, cancellationToken: Token))).ParamName);
+            Assert.Equal("sql", (await Assert.ThrowsAsync<ArgumentNullException>(() => session.Execute(null!, cancellationToken: Token))).ParamName);
+            Assert.Empty(connection.Commands);
+        }
+
+        [Fact]
+        public void A_null_or_default_argument_binds_to_the_table_member_of_the_command_builder_and_fails()
+        {
+#pragma warning disable CA1859 // the interface is what the guide talks about
+            ICommandBuilder builder = new MigrationBuilder();
+#pragma warning restore CA1859
+
+            Assert.ThrowsAny<Exception>(() => builder.GetInsertStatement(null!));
+            Assert.ThrowsAny<Exception>(() => builder.GetInsertStatement(default!));
+            Assert.ThrowsAny<Exception>(() => builder.GetQueryStatement(default!, default!));
+        }
+
+        [Fact]
+        public void Nothing_on_the_command_builder_takes_a_type_in_place_of_a_table()
+        {
+            var statements = typeof(ICommandBuilder).GetMethods().Where(m => m.Name.StartsWith("Get", StringComparison.Ordinal) && m.Name.EndsWith("Statement", StringComparison.Ordinal)).ToList();
+
+            Assert.Equal(11, statements.Count);
+            Assert.All(statements, m => Assert.Equal(typeof(TableDescriptor), m.GetParameters()[0].ParameterType));
         }
 
         #endregion
