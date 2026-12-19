@@ -13,7 +13,8 @@ namespace cl2j.Database.MySql
     ///     <para>
     ///     In the connection string, add <c>AllowLoadLocalInfile=true</c> to make bulk inserts use
     ///     <c>MySqlBulkCopy</c> (the server needs <c>local_infile=ON</c> too); without it they use
-    ///     batched multi-row <c>INSERT</c> statements.
+    ///     batched multi-row <c>INSERT</c> statements, which they also use when it says
+    ///     <c>NoBackslashEscapes=true</c> (for a server in <c>NO_BACKSLASH_ESCAPES</c> mode).
     ///     </para>
     /// </summary>
     public class MySqlDatabase : BaseDatabase

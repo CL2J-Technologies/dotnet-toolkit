@@ -21,8 +21,8 @@ namespace cl2j.Database.MySql
     ///     <para>
     ///     Bulk insert has two strategies, chosen by the connection string and both all-or-nothing:
     ///     <see cref="MySqlBulkCopy"/> (<c>LOAD DATA LOCAL INFILE</c>) when it says
-    ///     <c>AllowLoadLocalInfile=true</c>, otherwise multi-row <c>INSERT</c> statements. See
-    ///     <see cref="WriteBulkAsync"/>.
+    ///     <c>AllowLoadLocalInfile=true</c> and not <c>NoBackslashEscapes=true</c>, otherwise multi-row
+    ///     <c>INSERT</c> statements. See <see cref="WriteBulkAsync"/>.
     ///     </para>
     ///
     ///     <para>
@@ -72,6 +72,10 @@ namespace cl2j.Database.MySql
         {
             return ";SELECT LAST_INSERT_ID()";
         }
+
+        //MySQL has no DEFAULT VALUES: an empty column list and an empty row say the same.
+        /// <inheritdoc />
+        protected override string InsertDefaultsClause => "() VALUES ()";
 
         /// <inheritdoc />
         protected override string IdentityKeyDeclaration => " AUTO_INCREMENT PRIMARY KEY";
@@ -165,6 +169,15 @@ namespace cl2j.Database.MySql
         ///     </para>
         ///
         ///     <para>
+        ///     <c>NoBackslashEscapes=true</c> (the connection string option for a server in
+        ///     <c>NO_BACKSLASH_ESCAPES</c> mode) selects the <c>INSERT</c> statements even with
+        ///     <c>AllowLoadLocalInfile=true</c>: <see cref="MySqlBulkCopy"/> writes its escape character
+        ///     into the <c>LOAD DATA</c> statement as the literal <c>'\\'</c>, which that mode reads as two
+        ///     characters, and the server refuses it (<c>Field separator argument is not what is
+        ///     expected</c>). The driver has no setting for it, in version 3 either.
+        ///     </para>
+        ///
+        ///     <para>
         ///     Neither is atomic on its own (the load keeps the rows around a skipped duplicate, and
         ///     each INSERT statement commits by itself). When the caller passes no transaction this
         ///     method opens one and rolls it back on failure, which gives MySQL the all-or-nothing
@@ -195,7 +208,10 @@ namespace cl2j.Database.MySql
         private Task WriteRowsAsync(MySqlConnection connection, BulkWrite write, MySqlTransaction? transaction, CancellationToken cancellationToken)
         {
             var builder = new MySqlConnectionStringBuilder(connection.ConnectionString);
-            return builder.AllowLoadLocalInfile
+            //The option, not the mode of the session: it is what the driver is told to escape by, so
+            //it is known without a round trip, and it must agree with the server for any statement to
+            //store what it was given.
+            return builder.AllowLoadLocalInfile && !builder.NoBackslashEscapes
                 ? BulkCopyAsync(connection, transaction, write, cancellationToken)
                 : BatchedInsertAsync(connection, transaction, write, cancellationToken);
         }

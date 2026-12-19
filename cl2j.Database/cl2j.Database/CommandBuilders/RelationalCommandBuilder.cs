@@ -319,6 +319,8 @@ namespace cl2j.Database.CommandBuilders
             ArgumentNullException.ThrowIfNull(table);
 
             var statement = CommandBuilderHelpers.GetInsertStatement(table, this);
+            if (!HasColumnsToWrite(table))
+                statement.Text = GetInsertDefaultsText(table);
 
             var identity = KeyRules.ReadBackKey(statement.TableDescriptor, this);
             if (identity is not null)
@@ -326,6 +328,23 @@ namespace cl2j.Database.CommandBuilders
 
             return statement;
         }
+
+        /// <summary>
+        ///     What follows <c>INSERT INTO &lt;table&gt;</c> to store a row made only of the defaults of
+        ///     its columns, for a table with nothing to write: every column of it is a key the server
+        ///     supplies. <c>DEFAULT VALUES</c> by default, which SQL Server and PostgreSQL take; MySQL
+        ///     has no such clause and says <c>() VALUES ()</c>. An insert with an empty column list is
+        ///     refused by all three servers but MySQL.
+        /// </summary>
+        protected virtual string InsertDefaultsClause => "DEFAULT VALUES";
+
+        //Whether an INSERT of the table has a column to write: a column that is not a key the server
+        //supplies.
+        private static bool HasColumnsToWrite(TableDescriptor table)
+            => table.Columns.Any(c => c.KeySource != KeySource.Server);
+
+        private string GetInsertDefaultsText(TableDescriptor table)
+            => $"INSERT INTO {table.NameFormatted} {InsertDefaultsClause}";
 
         /// <summary>
         ///     The text appended to the insert to read back the identity just generated, for a key
@@ -442,12 +461,55 @@ namespace cl2j.Database.CommandBuilders
             //The same columns as INSERT: only the keys the server fills in are left out.
             var columns = tableDescriptor.Columns.Where(c => c.KeySource != KeySource.Server).ToList();
 
+            //Nothing to write: each item is a row of defaults, which no provider's bulk path can send.
+            if (columns.Count == 0)
+            {
+                await InsertDefaultRowsAsync(connection, transaction, tableDescriptor, items.Count(), options.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout), cancellationToken);
+                return;
+            }
+
             await using var rows = new EntityDataReader<TIn>(columns, items);
             //Held while the write runs, and released before the source is: it reads nothing until then.
             using var writing = BulkWriteGuard.Enter(connection);
             var timeout = options.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
 
             await WriteBulkAsync(new BulkWrite(connection, transaction, tableDescriptor, columns, rows, timeout), cancellationToken);
+        }
+
+        //Statements sent together by InsertDefaultRowsAsync: more makes a long text for no gain.
+        private const int DefaultRowsPerCommand = 1000;
+
+        //One row of defaults for each item, in batches of statements and all or none, as the bulk
+        //path of a provider is: the caller's transaction is used as it is, and without one the rows
+        //are written in a transaction of their own, rolled back on a failure. The items are counted
+        //and not kept: a failing source stores nothing.
+        private async Task InsertDefaultRowsAsync(DbConnection connection, DbTransaction? transaction, TableDescriptor table, int count, int timeoutSeconds, CancellationToken cancellationToken)
+        {
+            if (count == 0)
+                return;
+
+            if (transaction is not null)
+            {
+                await InsertDefaultRowsAsync(connection, transaction, GetInsertDefaultsText(table), count, timeoutSeconds, cancellationToken);
+                return;
+            }
+
+            //Disposing a transaction that was not committed rolls it back.
+            await using var own = await connection.BeginTransactionAsync(cancellationToken);
+            await InsertDefaultRowsAsync(connection, own, GetInsertDefaultsText(table), count, timeoutSeconds, cancellationToken);
+            await own.CommitAsync(cancellationToken);
+        }
+
+        private static async Task InsertDefaultRowsAsync(DbConnection connection, DbTransaction transaction, string insert, int count, int timeoutSeconds, CancellationToken cancellationToken)
+        {
+            for (var done = 0; done < count; done += DefaultRowsPerCommand)
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandTimeout = timeoutSeconds;
+                command.CommandText = string.Join(';', Enumerable.Repeat(insert, Math.Min(DefaultRowsPerCommand, count - done)));
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
 
         //This builder, when the BulkInsert the interface calls is the one of this class: the library

@@ -30,7 +30,8 @@ namespace cl2j.Database
     ///     a longer value, so the declaration does not change with the value and a plan is reused. A
     ///     <paramref name="Length"/> shorter than the value is refused with
     ///     <see cref="ArgumentException"/> when the parameter is bound: the value is never cut
-    ///     silently. A <paramref name="Length"/> of -1 declares <c>max</c>.
+    ///     silently. A <paramref name="Length"/> of -1 declares <c>max</c>. A <paramref name="Length"/>
+    ///     above 8000 is handed to the provider as it is, and the value is written whole.
     ///     </para>
     ///     <para>
     ///     A <c>null</c> <paramref name="Value"/>, like an <c>AnsiString?</c> that is <c>null</c>, is sent as

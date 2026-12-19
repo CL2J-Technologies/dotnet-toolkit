@@ -17,11 +17,12 @@ namespace cl2j.Database.Helpers
         public static object Of(object? item, ColumnDescriptor column)
         {
             var v = column.Property.GetValue(item);
-            //The same rule as Insert: a null DateTimeOffset with no column default becomes the
-            //current time, and a value is kept. This branch used to replace every value of a
-            //DateTimeOffset property by UtcNow, whatever the caller had set, offset included.
+            //A null is NULL, as Insert stores it, including a DateTimeOffset? with no column default.
+            //No "now" is made up here: a property holds a null only when its type can, and a
+            //DateTimeOffset? is not of the type that was once given the current time. The only null
+            //that becomes it is the one a caller hands UpdateColumn for a DateTimeOffset column.
             if (v is null)
-                return column.Property.PropertyType == Types.TypeDateTimeOffset && string.IsNullOrEmpty(column.Default) ? DateTimeOffset.UtcNow : DBNull.Value;
+                return DBNull.Value;
             if (column.Json)
                 return ConnectionExtensions.ToJsonString(v);
             if (column.TypeHandler is { } handler)

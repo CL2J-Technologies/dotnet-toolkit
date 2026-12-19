@@ -1,3 +1,5 @@
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Keys;
 using Xunit;
 
 namespace cl2j.Database.IntegrationTests
@@ -27,6 +29,8 @@ namespace cl2j.Database.IntegrationTests
             var session = fixture.Database.Use(connection);
             await session.Table<NullableRow>().DropTableIfExists(CancellationToken.None);
             await session.Table<NullableRow>().CreateTable();
+            await session.Table<NullableMomentRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<NullableMomentRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
@@ -34,6 +38,7 @@ namespace cl2j.Database.IntegrationTests
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
             await session.Table<NullableRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<NullableMomentRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
@@ -72,6 +77,25 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
+        public async Task Insert_and_BulkInsert_store_the_same_value_for_a_null_DateTimeOffset()
+        {
+            //No current time is made up on either path: a null DateTimeOffset? with no column default
+            //is stored as NULL, as the value says (issue #211).
+            await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
+            var inserted = await session.Table<NullableMomentRow>().NewKey();
+            var bulk = await session.Table<NullableMomentRow>().NewKey();
+
+            await session.Table<NullableMomentRow>().Insert(new NullableMomentRow { Id = inserted, Moment = null });
+            await session.Table<NullableMomentRow>().BulkInsert([new NullableMomentRow { Id = bulk, Moment = null }]);
+
+            var viaInsert = await session.Table<NullableMomentRow>().QueryKey(inserted);
+            var viaBulk = await session.Table<NullableMomentRow>().QueryKey(bulk);
+            Assert.Null(viaInsert!.Moment);
+            Assert.Equal(viaInsert.Moment, viaBulk!.Moment);
+        }
+
+        [Fact]
         public async Task The_columns_are_declared_with_the_types_they_wrap()
         {
             await using var connection = await fixture.OpenAsync();
@@ -92,5 +116,16 @@ namespace cl2j.Database.IntegrationTests
             Assert.Equal(DateTimeTypeName, types["MaybeWhen"]);
             Assert.Equal(GuidTypeName, types["MaybeRef"]);
         }
+    }
+
+    /// <summary>A nullable <c>DateTimeOffset</c> with no column default: what Insert and BulkInsert store for a null (issue #211).</summary>
+    [Table("NullableMoment")]
+    public sealed class NullableMomentRow
+    {
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
+        public string Id { get; set; } = string.Empty;
+
+        [Column(Name = "Moment")]
+        public DateTimeOffset? Moment { get; set; }
     }
 }

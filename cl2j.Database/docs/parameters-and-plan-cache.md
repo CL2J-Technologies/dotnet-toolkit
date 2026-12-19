@@ -11,7 +11,7 @@ index stays usable.
 | Value | Declared as | Why |
 |---|---|---|
 | `string` | `nvarchar(4000)`, or `nvarchar(max)` above 4000 characters | One signature whatever the length. |
-| `string` bound to a **key** column (a key of any source), in the statements the library builds from an entity | `varchar(8000)`, or `varchar(max)` above 8000 characters | An `nvarchar` parameter against a `varchar` key column converts the column and defeats the index (the source measures 34,235 logical reads against 3 on a million rows). Not applied when the column's `TypeName` is `nvarchar`/`nchar`/`ntext`, and never to non-key columns: free text stays Unicode so nothing is lost. |
+| `string` bound to a **key** column (a key of any source), in the statements the library builds from an entity | `varchar(8000)`, or `varchar(max)` above 8000 characters | An `nvarchar` parameter against a `varchar` key column converts the column and defeats the index (the plan shows `CONVERT_IMPLICIT` on the column, which `ParameterTypingPlanTests` checks; the query scans instead of seeking, so its cost grows with the table). Not applied when the column's `TypeName` is `nvarchar`/`nchar`/`ntext`, and never to non-key columns: free text stays Unicode so nothing is lost. |
 | `DateTime` | `datetime2` | The default `datetime` loses precision and range. Not applied when `TypeName` names another type. |
 | `decimal` of scale 18 or less and magnitude below 10^10 | `decimal(38,18)` | One signature for every amount. Any other value keeps the provider's own declaration, so it is never truncated. |
 | a `null` | the type of the property | A bare `NULL` has no type, so a null would otherwise get its own plan. |

@@ -99,6 +99,29 @@ namespace cl2j.Database.Tests
             Assert.Equal("abc", parameter.Value);
         }
 
+        [Theory]
+        [InlineData(8001)]
+        [InlineData(20000)]
+        public void A_Length_above_8000_is_the_declared_size_as_it_is(int length)
+        {
+            //Whether SqlClient sends that as varchar(max) is the provider's to say: the integration
+            //tests write a value through it. The library neither refuses nor changes it.
+            var parameter = Bind(new { Code = new AnsiString("abc", length) }, "Code");
+
+            Assert.Equal(SqlDbType.VarChar, parameter.SqlDbType);
+            Assert.Equal(length, parameter.Size);
+        }
+
+        [Fact]
+        public void An_empty_AnsiString_is_an_empty_text_and_not_a_null()
+        {
+            var parameter = Bind(new { Code = new AnsiString("") }, "Code");
+
+            Assert.Equal(SqlDbType.VarChar, parameter.SqlDbType);
+            Assert.Equal("", parameter.Value);
+            Assert.Equal(8000, parameter.Size);
+        }
+
         [Fact]
         public void A_Length_of_minus_one_declares_max()
         {

@@ -59,6 +59,10 @@ namespace cl2j.Database.Tests
             ["Execute"] = async db => { await db.Execute("DELETE FROM `sales`.`Parcels` WHERE `Id` = @Id", new { Id = 3 }); return null; },
         };
 
+        //The operations that make no statement: a key is made by its generator, which no command
+        //builder is asked about, so there is nothing of the builder to find in what they do.
+        private static readonly string[] MakeNoStatement = ["NewKey", "NewKeyOfTKey"];
+
         public static TheoryData<string> ViewOperationNames => [.. ViewOperations.Keys];
 
         public static TheoryData<string> DatabaseOperationNames => [.. DatabaseOperations.Keys];
@@ -76,18 +80,33 @@ namespace cl2j.Database.Tests
 
         //Every command sent, and the statement an operation returned, was written by the test
         //provider: quoted with its backticks, which no other builder uses, or, for a catalog query
-        //that names no table, with parameters it was shown.
-        private static void AssertWrittenBy(TestProviderCommandBuilder builder, DetachedDatabase database, string? returned)
+        //that names no table, with parameters it was shown. The table of a bulk write is quoted by it
+        //too. How many things were checked: a command sent, a statement returned, a bulk write. An
+        //operation that does none of them proves nothing.
+        private static int AssertWrittenBy(TestProviderCommandBuilder builder, DetachedDatabase database, string? returned)
         {
+            var checkedCount = 0;
             foreach (var command in database.Connections.SelectMany(c => c.Commands))
             {
+                checkedCount++;
                 var parameters = command.Parameters.Cast<DbParameter>().ToList();
                 Assert.True(command.CommandText.Contains('`', StringComparison.Ordinal)
                     || (parameters.Count > 0 && parameters.TrueForAll(p => builder.Prepared.Exists(prepared => ReferenceEquals(prepared.Parameter, p)))), command.CommandText);
             }
 
+            if (builder.LastBulk is { } bulk)
+            {
+                checkedCount++;
+                Assert.Contains('`', bulk.Table.NameFormatted);
+            }
+
             if (returned is not null)
+            {
+                checkedCount++;
                 Assert.Contains('`', returned);
+            }
+
+            return checkedCount;
         }
 
         [Theory]
@@ -102,7 +121,8 @@ namespace cl2j.Database.Tests
 
                 var returned = await ViewOperations[operation](view, database.Table<OcKeyed>());
 
-                AssertWrittenBy(builder, database, returned);
+                var checks = AssertWrittenBy(builder, database, returned);
+                Assert.True(checks > 0 || MakeNoStatement.Contains(operation), $"{operation} sent no command, returned no statement and wrote no rows: nothing was checked.");
             }
         }
 
@@ -115,7 +135,8 @@ namespace cl2j.Database.Tests
 
             var returned = await DatabaseOperations[operation](database);
 
-            AssertWrittenBy(builder, database, returned);
+            var checks = AssertWrittenBy(builder, database, returned);
+            Assert.True(checks > 0, $"{operation} sent no command and returned no statement: nothing was checked.");
         }
 
         [Fact]

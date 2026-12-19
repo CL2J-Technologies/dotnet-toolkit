@@ -185,6 +185,9 @@ May override:
 - [ ] **`void PrepareParameter(DbParameter parameter, ColumnDescriptor? column)`** — see 2.2.
 - [ ] **`bool IsServerSuppliedType(Type storedType)`** and **`bool HasIdentityReadBack(ColumnDescriptor column)`**
   — which keys the server supplies and which are read back: [key rules](../keys.md#key-rules-a-provider-can-change).
+- [ ] **`string InsertDefaultsClause`** — what follows `INSERT INTO <table>` to store a row made of defaults, for a
+  table whose every column is a key the server supplies. `DEFAULT VALUES` by default (SQL Server, PostgreSQL);
+  MySQL says `() VALUES ()`. The core writes such rows itself: `WriteBulkAsync` is not called for them.
 - [ ] **`string GetColumnKeyType(ColumnDescriptor column)`** — what follows the data type of a key column, for a
   server key that takes neither of the two declarations above.
 - [ ] **`bool IsParameterName(string name)`** — whether a column name can name a parameter as it is.
