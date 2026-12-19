@@ -4,8 +4,8 @@ namespace cl2j.Database.Configuration
 {
     /// <summary>
     ///     Where the value of a key of <typeparamref name="T"/> comes from, given in code. Calling any
-    ///     of these replaces the whole key declaration of the property's attribute (<c>Key</c>,
-    ///     <c>KeyPrefix</c>, <c>KeySource</c>, <c>KeyGenerator</c>); calling none keeps it. The rules
+    ///     of these replaces the whole key declaration of the property's attribute (<c>IsKey</c>,
+    ///     <c>KeySource</c>, <c>KeyGenerator</c>); calling none keeps it. The rules
     ///     are those of <c>KeySource</c> and <c>KeyGenerator</c> on <c>[Column]</c>, checked when the
     ///     database is created. Returned by <see cref="EntityBuilder{T}.Key{TKey}"/>.
     /// </summary>

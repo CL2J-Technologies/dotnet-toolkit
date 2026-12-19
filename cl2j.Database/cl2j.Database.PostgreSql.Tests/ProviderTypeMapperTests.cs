@@ -47,8 +47,8 @@ namespace cl2j.Database.PostgreSql.Tests
 
         private static async Task<(bool, bool?)[]> Read(ServiceProvider provider)
         {
-            await using var connection = await provider.GetRequiredService<IDatabase>().CreateConnection();
-            return [.. (await connection.Query<Switch>()).Select(s => (s.Active, s.Archived))];
+            await using var session = await provider.GetRequiredService<IDatabase>().OpenSession();
+            return [.. (await session.Table<Switch>().Query()).Select(s => (s.Active, s.Archived))];
         }
 
         [Fact]
@@ -66,7 +66,7 @@ namespace cl2j.Database.PostgreSql.Tests
         {
             using var provider = Build(new RecordingDbConnection());
 
-            var text = provider.GetRequiredService<ICommandBuilder>().GetCreateTableStatement(typeof(Switch)).Text;
+            var text = provider.GetRequiredService<ICommandBuilder>().CreateTableStatement(typeof(Switch)).Text;
 
             Assert.Contains("\"Active\" number(1)", text, StringComparison.Ordinal);
             Assert.Contains("\"Label\" text", text, StringComparison.Ordinal);
@@ -139,11 +139,7 @@ namespace cl2j.Database.PostgreSql.Tests
 
         private class NumericFlagsCommandBuilder : RelationalCommandBuilder
         {
-            public NumericFlagsCommandBuilder() : base(null)
-            {
-            }
-
-            protected override TypeMapper CreateTypeMapper(TypeMapper builtIn) => new NumericFlags(builtIn);
+                        protected override TypeMapper CreateTypeMapper(TypeMapper builtIn) => new NumericFlags(builtIn);
 
             public override bool Support(DbConnection connection) => connection is RecordingDbConnection;
 
@@ -174,7 +170,7 @@ namespace cl2j.Database.PostgreSql.Tests
         private sealed class FlagsDatabase(ICommandBuilder commandBuilder, DatabaseOptions options, ILogger logger, DbConnection connection)
             : BaseDatabase(commandBuilder, options, logger)
         {
-            public override Task<DbConnection> CreateConnection() => Task.FromResult(Attach(connection));
+            protected override Task<DbConnection> CreateConnection() => Task.FromResult(connection);
         }
     }
 }

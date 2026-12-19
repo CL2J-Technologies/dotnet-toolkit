@@ -24,14 +24,16 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(WideValuesRow), CancellationToken.None);
-            await connection.CreateTable<WideValuesRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<WideValuesRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<WideValuesRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(WideValuesRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<WideValuesRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
@@ -40,11 +42,12 @@ namespace cl2j.Database.IntegrationTests
         {
             //Declared int before, so this value could not be written at all.
             await using var connection = await fixture.OpenAsync();
-            var id = await connection.NewKey<WideValuesRow>();
+            var session = fixture.Database.Use(connection);
+            var id = await session.Table<WideValuesRow>().NewKey();
 
-            await connection.Insert(new WideValuesRow { Id = id, Big = long.MaxValue, Ref = Guid.NewGuid() });
+            await session.Table<WideValuesRow>().Insert(new WideValuesRow { Id = id, Big = long.MaxValue, Ref = Guid.NewGuid() });
 
-            var read = await connection.QueryKey<WideValuesRow>(id);
+            var read = await session.Table<WideValuesRow>().QueryKey(id);
 
             Assert.Equal(long.MaxValue, read!.Big);
         }
@@ -55,11 +58,12 @@ namespace cl2j.Database.IntegrationTests
             //Declared bare decimal before, which SQL Server reads as decimal(18,0): 1.5 came back
             //as 2, rounded on the way in, with nothing to say so.
             await using var connection = await fixture.OpenAsync();
-            var id = await connection.NewKey<WideValuesRow>();
+            var session = fixture.Database.Use(connection);
+            var id = await session.Table<WideValuesRow>().NewKey();
 
-            await connection.Insert(new WideValuesRow { Id = id, Ratio = 1.5, Ref = Guid.NewGuid() });
+            await session.Table<WideValuesRow>().Insert(new WideValuesRow { Id = id, Ratio = 1.5, Ref = Guid.NewGuid() });
 
-            var read = await connection.QueryKey<WideValuesRow>(id);
+            var read = await session.Table<WideValuesRow>().QueryKey(id);
 
             Assert.Equal(1.5, read!.Ratio);
         }
@@ -69,12 +73,13 @@ namespace cl2j.Database.IntegrationTests
         {
             //Declared varchar(MAX) before — 36 bytes of text rather than 16 of value.
             await using var connection = await fixture.OpenAsync();
-            var id = await connection.NewKey<WideValuesRow>();
+            var session = fixture.Database.Use(connection);
+            var id = await session.Table<WideValuesRow>().NewKey();
             var reference = Guid.NewGuid();
 
-            await connection.Insert(new WideValuesRow { Id = id, Ref = reference });
+            await session.Table<WideValuesRow>().Insert(new WideValuesRow { Id = id, Ref = reference });
 
-            var read = await connection.QueryKey<WideValuesRow>(id);
+            var read = await session.Table<WideValuesRow>().QueryKey(id);
 
             Assert.Equal(reference, read!.Ref);
         }

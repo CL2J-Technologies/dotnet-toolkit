@@ -24,8 +24,7 @@ namespace cl2j.Database.Tests
         //The path every object parameter takes: one column per property, its value read from the object.
         private static SqlParameter Bind(object param, string name)
         {
-            TestProviders.RegisterSqlServer();
-            var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
+            var formatter = TestProviders.SqlServerBuilder().DatabaseFormatter;
             var column = TableDescriptorFactory.Create(param.GetType(), formatter).Columns.Single(c => c.Name == name);
             return (SqlParameter)ParameterDeclaration.Bind(new SqlCommand(), name, column, column.Property.GetValue(param));
         }
@@ -186,7 +185,7 @@ namespace cl2j.Database.Tests
         {
             var database = NewDatabase();
 
-            await database.Execute("DELETE FROM t WHERE Code = @Code", new { Code = new AnsiString("code-007", 20) });
+            await database.Execute("DELETE FROM t WHERE Code = @Code", new { Code = new AnsiString("code-007", 20) }, TestContext.Current.CancellationToken);
 
             var parameter = SingleParameter(database);
             Assert.Equal("Code", parameter.ParameterName);
@@ -285,11 +284,11 @@ namespace cl2j.Database.Tests
         {
             public List<RecordingDbConnection> Connections { get; } = [];
 
-            public override Task<DbConnection> CreateConnection()
+            protected override Task<DbConnection> CreateConnection()
             {
                 var connection = new RecordingDbConnection();
                 Connections.Add(connection);
-                return Task.FromResult(Attach(connection));
+                return Task.FromResult<DbConnection>(connection);
             }
         }
 

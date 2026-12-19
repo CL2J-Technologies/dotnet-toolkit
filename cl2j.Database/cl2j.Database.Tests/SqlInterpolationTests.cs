@@ -536,7 +536,7 @@ namespace cl2j.Database.Tests
             Spot? none = null;
 
             var fromHole = await Assert.ThrowsAsync<ArgumentException>(() => database.Sql($"UPDATE `x` SET `a` = {none}").Execute(Token));
-            var fromProperty = await Assert.ThrowsAsync<ArgumentException>(() => database.Execute("UPDATE `x` SET `a` = @a", new { a = none }));
+            var fromProperty = await Assert.ThrowsAsync<ArgumentException>(() => database.Execute("UPDATE `x` SET `a` = @a", new { a = none }, TestContext.Current.CancellationToken));
 
             Assert.Equal(fromProperty.Message, fromHole.Message);
         }
@@ -733,7 +733,7 @@ namespace cl2j.Database.Tests
             var database = NewDatabase();
             var id = 42;
 
-            await database.Query<Parcel>($"{Select} WHERE `Id` = {id}");
+            await database.Query<Parcel>($"{Select} WHERE `Id` = {id}", null, TestContext.Current.CancellationToken);
 
             var command = Assert.Single(Assert.Single(database.Connections).Commands);
             Assert.Equal(Select + " WHERE `Id` = 42", command.CommandText);
@@ -757,7 +757,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Only_Sql_takes_the_interpolated_handler()
         {
-            var takers = new[] { typeof(IDatabase), typeof(IDatabaseSession), typeof(BaseDatabase), typeof(ConnectionExtensions), typeof(DatabaseTable<>) }
+            var takers = new[] { typeof(IDatabase), typeof(IDatabaseSession), typeof(BaseDatabase), typeof(ConnectionExtensions), typeof(IDatabaseTable<>) }
                 .SelectMany(type => type.GetMethods())
                 .Where(method => method.GetParameters().Any(p => (p.ParameterType.IsByRef ? p.ParameterType.GetElementType() : p.ParameterType) == typeof(SqlInterpolatedStringHandler)))
                 .Select(method => $"{method.DeclaringType!.Name}.{method.Name}")
@@ -877,23 +877,6 @@ namespace cl2j.Database.Tests
             Assert.Empty(logger.Entries);
         }
 
-        [Theory]
-        [MemberData(nameof(OperationNames))]
-        public async Task A_database_built_without_a_command_builder_refuses_Sql_naming_its_type_and_logs_it(string operation)
-        {
-            //Its command builder would have to be looked up from the connection: the static fallback
-            //the new surface never uses.
-            var logger = new SessionLogger();
-            var database = new LegacyDatabase(logger);
-
-            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Run(database.Sql($"SELECT `Id`, `Label` FROM `sales`.`Parcels`"), operation));
-
-            Assert.Contains(nameof(LegacyDatabase), thrown.Message, StringComparison.Ordinal);
-            Assert.Contains("Sql", thrown.Message, StringComparison.Ordinal);
-            Assert.Same(thrown, Assert.Single(logger.Entries).Exception);
-            Assert.Equal(0, database.Created);
-        }
-
         #endregion
 
         #region Session
@@ -939,7 +922,8 @@ namespace cl2j.Database.Tests
             //The connection was opened by another database, whose builder writes its parameters
             //another way. The statement takes the marker of the session's own database.
             var other = new SqlDatabase(new SqlBuilder { ParameterMarker = name => ":" + name });
-            var connection = (SessionConnection)await other.CreateConnection();
+            await using var opened = await other.OpenSession(Token);
+            var connection = (SessionConnection)opened.Connection;
             connection.Inner.ReaderShape = ParcelRows(1);
             var database = NewDatabase();
             var id = 1;
@@ -1157,7 +1141,7 @@ namespace cl2j.Database.Tests
             /// <summary>Makes the parameters of the commands, for a test that needs a provider's own declaration.</summary>
             public Func<DbParameter>? ParameterFactory { get; init; }
 
-            public override Task<DbConnection> CreateConnection()
+            protected override Task<DbConnection> CreateConnection()
             {
                 if (CreateFailure is not null)
                     throw CreateFailure;
@@ -1166,7 +1150,7 @@ namespace cl2j.Database.Tests
                 connection.Inner.ReaderShape = Rows;
                 connection.Inner.ParameterFactory = ParameterFactory;
                 Connections.Add(connection);
-                return Task.FromResult(Attach(connection));
+                return Task.FromResult<DbConnection>(connection);
             }
         }
 
@@ -1239,36 +1223,14 @@ namespace cl2j.Database.Tests
             public override Failing FromStored(string value) => new();
         }
 
-        /// <summary>A database built without a command builder, on the static configuration.</summary>
-        private sealed class LegacyDatabase(ILogger logger) : BaseDatabase(new DatabaseOptions(), logger)
-        {
-            public int Created { get; private set; }
-
-            public override Task<DbConnection> CreateConnection()
-            {
-                ++Created;
-                return Task.FromResult<DbConnection>(new SessionConnection());
-            }
-        }
-
         /// <summary>An implementation of <see cref="IDatabase"/> written before <c>Sql</c> existed.</summary>
         private sealed class SqllessDatabase : IDatabase
         {
-            public Task<DbConnection> CreateConnection() => throw new NotSupportedException();
-            public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<string> NewKey<T>() => throw new NotSupportedException();
-            public Task<T> Insert<T>(T t) where T : class => throw new NotSupportedException();
-            public Task<T> Update<T>(T t) where T : class => throw new NotSupportedException();
-            public Task Update<T, TValue>(T t, string columnName, TValue value) where T : class => throw new NotSupportedException();
-            public Task DeleteKey<T>(object key) where T : class => throw new NotSupportedException();
-            public Task<string> BuildSelectStatement<T>(string? sqlStatement = null) => throw new NotSupportedException();
-            public Task<List<T>> Query<T>() => throw new NotSupportedException();
-            public Task<List<T>> Query<T>(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<List<T>> Query<T>(object? param) => throw new NotSupportedException();
-            public Task<T?> QuerySingle<T>(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<T?> QuerySingle<T>(object param) => throw new NotSupportedException();
-            public Task<List<T>> QueryKeys<T>(IEnumerable<string> keys) => throw new NotSupportedException();
-            public Task<bool> Exists<T>(object param) => throw new NotSupportedException();
+            public IDatabaseTable<T> Table<T>() => throw new NotSupportedException();
+            public IDatabaseTable<T> Table<T>(string name, string? schema = null) => throw new NotSupportedException();
+            public Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         }
 
         #endregion

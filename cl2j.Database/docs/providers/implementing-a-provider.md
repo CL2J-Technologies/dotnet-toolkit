@@ -1,8 +1,7 @@
 # Implementing a cl2j.Database provider
 
 A provider teaches `cl2j.Database` one database engine: how to quote names, which column type
-each CLR type gets, how the server hands back a generated key, and how to bulk-load rows. Since
-6.6.0 everything else — the statements, the parameter binding, the generated reader — is shared,
+each CLR type gets, how the server hands back a generated key, and how to bulk-load rows. Everything else — the statements, the parameter binding, the generated reader — is shared,
 and a provider is a short subclass of `RelationalCommandBuilder` plus a test fixture.
 
 There are two ways to write one. For a related engine, one that speaks nearly the same SQL as SQL Server,
@@ -18,12 +17,13 @@ A minimal provider that runs, and the lighter ways to extend an existing one, ar
 ## A related engine: derive a provider
 
 `SqlServerCommandBuilder`, `MySqlCommandBuilder` and `PostgreSqlCommandBuilder` are public, not sealed, and
-have a public parameterless constructor and one that takes an `IIdentifierGenerator?`. A provider for a related
+have a public parameterless constructor. A provider for a related
 engine is a class that derives from one of them, in an assembly of its own, and overrides only what differs.
 This one is
 [`DerivedMySqlCommandBuilder`](../../cl2j.Database.Testing.DerivedMySql/DerivedMySqlCommandBuilder.cs), with
 its comments shortened: one statement, one column type and one key rule.
 
+<!-- compiled: ProvidersImplementingAProvider1 -->
 ```cs
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
@@ -33,11 +33,6 @@ using cl2j.Database.MySql;
 public class DerivedMySqlCommandBuilder : MySqlCommandBuilder
 {
     public DerivedMySqlCommandBuilder()
-    {
-    }
-
-    public DerivedMySqlCommandBuilder(IIdentifierGenerator? identifierGenerator)
-        : base(identifierGenerator)
     {
     }
 
@@ -68,12 +63,13 @@ server. The server is MySQL 8.4: the class was **not tested against MariaDB** or
 
 Each `Add...Database` has an overload that takes a factory of your builder, with or without a name:
 
+<!-- compiled: ProvidersImplementingAProvider2 -->
 ```cs
 services.AddMySqlDatabase(o => o.ConnectionString = connectionString,
     _ => new DerivedMySqlCommandBuilder());
 
 services.AddMySqlDatabase("reporting", o => o.ConnectionString = reportingConnectionString,
-    serviceProvider => new DerivedMySqlCommandBuilder(serviceProvider.GetService<IIdentifierGenerator>()));
+    _ => new DerivedMySqlCommandBuilder());
 ```
 
 `AddSqlServerDatabase<TBuilder>` and `AddPostgreSqlDatabase<TBuilder>` do the same for their builders. The
@@ -107,10 +103,8 @@ Call `base` for what does not differ. What is private in a provider builder is n
   it does the other failures of its configuration. A factory that returns `null` is a `DatabaseException`.
 - **`MySqlCommandBuilder` has a namesake** in `MySqlConnector`. A file that imports both namespaces and names
   it needs an alias: `using MySqlCommandBuilder = cl2j.Database.MySql.MySqlCommandBuilder;`.
-- **Connections you create yourself** use the static registry (`CommandBuilderFactory.Register`), not the
-  registration above. There the first builder that supports a connection wins, and a derived builder supports
-  the same connections as its base: a `MySql.Register()` made first shadows your builder on those connections
-  (the same for the other two providers).
+- **A connection you give to `database.Use(...)`** is checked by `Support` of the builder of that database, which
+  a derived builder inherits from its base: a derived MySQL builder accepts the connections of the MySQL driver.
 - **A SQL Server derivative that reads back a key that is not an integer, or an integer of another size,**
   overrides `GetIdentityRetrieval` too: the library's casts `SCOPE_IDENTITY()` to `bigint` for a `long` key and
   to `int` for any other.
@@ -123,14 +117,14 @@ Call `base` for what does not differ. What is private in a provider builder is n
 
 | Concern | Where | Provider involvement |
 |---|---|---|
-| Every statement (create, drop, exists, insert, update, update column, delete, query, query by key, query by keys) | `RelationalCommandBuilder`, `CommandBuilderHelpers` | none, unless the engine needs different SQL (every statement is `virtual`, see 2.3) |
+| Every statement (create, drop, exists, insert, update, update column, delete, query, query by key, query by keys) | `RelationalCommandBuilder` | none, unless the engine needs different SQL (every statement is `virtual`, see 2.3) |
 | Another table than the type's ([table views and `MapTable`](../extending.md#another-table)) | `RelationalCommandBuilder` | none: `QuoteIdentifier` and the table the statement methods are given are enough |
 | Which columns an INSERT and a bulk insert leave out | keys whose `ColumnDescriptor.KeySource` is `Server` (by default a single int, long or Guid key, see [Keys](../keys.md)) | override `IsServerSuppliedType` to supply other types; the key DDL must make the server fill those in |
 | Which key is read back | `HasIdentityReadBack` (by default a `Server` key that is neither a Guid nor a string) | supply the retrieval suffix, override the rule if needed |
 | Parameter types and declarations | `ParameterDeclaration`, `ParameterTyping` | adjust per parameter in `PrepareParameter` |
 | Enum parameters | bound as `Int32` (value and null) | none |
 | `DateTime` parameters | bound as `DbType.DateTime2` unless the column declares another type | adjust in `PrepareParameter` if the driver needs it |
-| Identity returned by `Insert<TIn,TOut>` | converted to `TOut` (`Convert.ChangeType`, invariant, overflow throws) | none: return the server's own type |
+| Identity returned by `Insert<TOut>` | converted to `TOut` (`Convert.ChangeType`, invariant, overflow throws) | none: return the server's own type |
 | Splitting `QueryKeys` into several statements | `QueryKeyBatches`, by `MaxKeysPerStatement` | override the batch size if the engine allows more parameters |
 | Which handler converts a column, and its type | the provider's type mapper: the handlers of `AddTypeHandler`, then `MapClrType` | override `CreateTypeMapper` if the driver needs handlers of your own (section 4) |
 | Reading rows | the generated reader, cached **per entity type, not per provider** (per database for an entity with [type handlers](../type-handlers.md) or [configured in code](../model-configuration.md)) | none (see section 4) |
@@ -140,7 +134,7 @@ Call `base` for what does not differ. What is private in a provider builder is n
 
 ### 2.1 The command builder
 
-`public class <Name>CommandBuilder(IIdentifierGenerator? identifierGenerator) : RelationalCommandBuilder(identifierGenerator)`
+`public class <Name>CommandBuilder : RelationalCommandBuilder`
 
 Public and not sealed, as the built-in ones are, lets others derive it for a related engine; a provider of your
 own application may as well be `internal sealed`.
@@ -148,8 +142,8 @@ own application may as well be `internal sealed`.
 Must implement:
 
 - [ ] **`bool Support(DbConnection connection)`** — true for the driver's connection type only
-  (`connection is NpgsqlConnection`). The registry returns the first builder that supports a
-  connection.
+  (`connection is NpgsqlConnection`). `database.Use(connection)` refuses a connection the builder does not
+  support.
 - [ ] **`string QuoteIdentifier(string name)`** — used for every table, schema and column name.
   SQL Server `[name]`; MySQL `` `name` `` with a backtick doubled; PostgreSQL `"name"` with a
   double quote doubled (quoting also stops PostgreSQL folding the name to lower case).
@@ -209,7 +203,7 @@ May override:
 
 ### 2.2 The parameter seam: `PrepareParameter`
 
-Called by `ConnectionExtensions` for **every** parameter it binds — Insert, Update, UpdateColumn,
+Called for **every** parameter the library binds — Insert, Update, UpdateColumn,
 Delete, DeleteKey, QueryKey, QueryKeys, Query, QuerySingle, Execute, TableExists — after the core
 has set the value, `DbType`, size and precision, and before the command runs. `column` is the
 column the value belongs to, or `null` when there is none (a `TableExists` name). It is **not**
@@ -226,35 +220,36 @@ remove parameters, never rewrite SQL text. Known needs:
 
 ### 2.3 Changing a statement
 
-Each statement method comes in two overloads: `GetInsertStatement(Type type)` describes the type and
-calls `GetInsertStatement(TableDescriptor table)`, and so on for `GetTableExistsStatement`,
-`GetDropTableStatement`, `GetCreateTableStatement`, `GetUpdateStatement`,
-`GetUpdateColumnStatement`, `GetDeleteStatement`, `GetQueryStatement` (with and without a filter
-type), `GetQueryByKeyStatement` and `GetQueryByKeysStatement`.
+Each statement method takes the `TableDescriptor` of the table it is for: `GetInsertStatement(TableDescriptor table)`, and
+so on for `GetTableExistsStatement`, `GetDropTableStatement`, `GetCreateTableStatement`, `GetUpdateStatement`,
+`GetUpdateColumnStatement`, `GetDeleteStatement`, `GetQueryStatement` (with and without a filter type),
+`GetQueryByKeyStatement` and `GetQueryByKeysStatement`. There is no overload that takes a `Type`.
 
-- **Override the `TableDescriptor` overload.** It serves the default table and any other one.
+- **Override the member that takes the `TableDescriptor`.** It serves the default table and any other one.
 - Take every name from the descriptor (`table.NameFormatted`, `table.Name`, `table.Schema`, the
   columns), never from the type, and return it as `TextStatement.TableDescriptor`.
+- **Read the descriptor, never write to it.** It is cached and shared by every call on the database, so its
+  properties are `init` and `Columns` and `Keys` are read-only lists. To describe another table, build a new
+  `TableDescriptor` (and `ColumnDescriptor`) with an object initializer.
 - Keep the parameter names the base uses: the core binds by name. The parameter of a column is
   `FormatParameterName(column.ParameterName)`, not `column.Name`.
-- A builder that overrides a `Type` overload and not the matching `TableDescriptor` one keeps
-  working on the default table. A view of another table refuses it with a `DatabaseException`,
-  rather than run a statement the provider replaced. The same holds for an `ICommandBuilder` that
-  does not derive from `RelationalCommandBuilder`.
+- Calling one with `null` or `default` binds to this member and throws `ArgumentNullException`: there is no table
+  to describe.
 
 ### 2.4 Registration and the `IDatabase` class
 
-Write a `BaseDatabase` that opens a connection of the driver and returns it through `Attach`, and an
+Write a `BaseDatabase` whose `CreateConnection()` opens a connection of the driver and returns it, and an
 `Add<Name>Database` that calls `AddDatabaseProvider`. The `AcmeDatabase` class is in
 [the sample](../extending.md#another-database-engine); this is its registration with a command builder made from
 the services of the application:
 
+<!-- compiled: ProvidersImplementingAProvider3 -->
 ```cs
 public static class AcmeRegistrationFromServices
 {
     public static IDatabaseBuilder AddAcmeDatabaseFromServices(this IServiceCollection services, string? name, Action<DatabaseOptions> configure)
         => services.AddDatabaseProvider(name, configure,
-            serviceProvider => new AcmeCommandBuilder(serviceProvider.GetService<IIdentifierGenerator>()),
+            _ => new AcmeCommandBuilder(),
             (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
 }
 ```
@@ -264,10 +259,8 @@ and returns the `IDatabaseBuilder` that later per-database features hang their e
 the default database. The factory of the command builder is given the service provider (`Func<IServiceProvider,
 ICommandBuilder>`) or nothing (`Func<ICommandBuilder>`); it is called once for the database and must return a new
 instance, one builder per database: the instance another database uses is refused with an
-`InvalidOperationException`. `Attach` is what makes `CommandBuilderFactory.GetCommandBuilder`, the `DbConnection` extensions and
-`GetDatabaseOptions()` answer for this database instead of the process-wide state, so keep the call in
-`CreateConnection`. A provider may also keep the earlier static `Register` and the three-argument constructor, marked
-`[Obsolete]`, for consumers of the legacy path.
+`InvalidOperationException`. `BaseDatabase` carries the builder, the options and the logger to every session the
+database opens, so nothing is process-wide.
 
 These classes stay per provider on purpose: a shared base would save a few lines and add a public type.
 
@@ -330,16 +323,15 @@ The provider-neutral tests live in `cl2j.Database.IntegrationTests.Shared` as ab
   - `string ConnectionString`;
   - `Task<DbConnection> OpenAsync()` — a new, open connection per call;
   - `IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)` — the provider's `IDatabase`;
-  - `IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)`
+  - `IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)`
     — the provider's registration extension, which the shared `DependencyInjectionTestsBase` drives;
   - `Type ConnectionType` — compared exactly (`SqlConnection`);
   - `Type ServerExceptionType` — the exact type the driver throws for a rejected statement
     (`SqlException`, `MySqlException`, `PostgresException`);
   - `string CatalogScopeFilter` — appended to `INFORMATION_SCHEMA.COLUMNS` queries: SQL Server
     `""`, MySQL `" AND TABLE_SCHEMA = DATABASE()"`, PostgreSQL `" AND TABLE_SCHEMA = current_schema()"`;
-  - register the provider in the static registry in `InitializeAsync`, before the first test (the other bases
-    open bare connections, which resolve their builder from it; wrap the obsolete `Register` in a targeted
-    `#pragma warning disable CS0618`).
+  - `IDatabase Database` and `ICommandBuilder CommandBuilder` — the provider's database over the test server,
+    for tests that bring their own connection (`Database.Use(connection)`) or quote a name as the provider does.
 - [ ] One `[Collection(...)] public class XxxTests(<Name>Fixture fixture) : XxxTestsBase(fixture)`
   for each base: `BulkAndBatch`, `BulkInsertStreaming`, `ConnectionGap`, `DatabaseFacade`, `DependencyInjection`, `Existence`, `GeneratedKey`,
   `KeyAndJsonFix`, `KnownDefect`, `NullableColumn`, `Reader`, `ReaderParity`, `RoundTrip`, `StringKeyInsert`,
@@ -399,9 +391,13 @@ If a new driver hands back yet another shape, nothing in the library has to chan
 concerned a type handler from the provider's own [type mapper](../extending.md#extend-the-type-mapping).
 For a driver that hands booleans over as numbers:
 
+<!-- compiled: ProvidersImplementingAProvider4 -->
 ```cs
-// In the command builder of the provider
-protected override TypeMapper CreateTypeMapper(TypeMapper builtIn) => new NumericFlags(builtIn);
+// The command builder of the provider (derived from the MySQL one here, to be complete)
+public class FlagsCommandBuilder : MySqlCommandBuilder
+{
+    protected override TypeMapper CreateTypeMapper(TypeMapper builtIn) => new NumericFlags(builtIn);
+}
 
 internal sealed class NumericFlags(TypeMapper inner) : DelegatingTypeMapper(inner)
 {

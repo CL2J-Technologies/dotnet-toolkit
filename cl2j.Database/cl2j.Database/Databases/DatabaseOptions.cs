@@ -7,8 +7,7 @@ namespace cl2j.Database.Databases
         /// <summary>
         ///     The connection string of the database. Required by the dependency injection
         ///     registrations (<c>AddSqlServerDatabase</c> and its siblings), which check it when the
-        ///     host starts. The static entry points never read it: they take the connection string
-        ///     as a constructor argument.
+        ///     host starts.
         /// </summary>
         public string? ConnectionString { get; set; }
 

@@ -1,9 +1,11 @@
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using Microsoft.Data.SqlClient;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.Tests
 {
@@ -17,7 +19,7 @@ namespace cl2j.Database.Tests
         [Table("SelfKeyed")]
         private sealed class SelfKeyedRow
         {
-            [Column(Name = "Id", Key = KeyType.SelfGeneratedKey)]
+            [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller)]
             public int Id { get; set; }
 
             [Column(Name = "Label", Length = 20)]
@@ -27,7 +29,7 @@ namespace cl2j.Database.Tests
         [Table("BigKeyed")]
         private sealed class BigKeyedRow
         {
-            [Column(Name = "Id", Key = KeyType.Key)]
+            [Column(Name = "Id", IsKey = true)]
             public long Id { get; set; }
 
             [Column(Name = "Label", Length = 20)]
@@ -37,7 +39,7 @@ namespace cl2j.Database.Tests
         [Table("GuidKeyed")]
         private sealed class GuidKeyedRow
         {
-            [Column(Name = "Id", Key = KeyType.Key)]
+            [Column(Name = "Id", IsKey = true)]
             public Guid Id { get; set; }
 
             [Column(Name = "Label", Length = 20)]
@@ -47,7 +49,7 @@ namespace cl2j.Database.Tests
         [Table("CharRow")]
         private sealed class CharRow
         {
-            [Column(Name = "Id", Key = KeyType.Key, Length = 10)]
+            [Column(Name = "Id", IsKey = true, Length = 10)]
             public string Id { get; set; } = string.Empty;
 
             [Column(Name = "Grade")]
@@ -57,14 +59,13 @@ namespace cl2j.Database.Tests
         [Table("DoubleKeyed")]
         private sealed class DoubleKeyedRow
         {
-            [Column(Name = "Id", Key = KeyType.Key)]
+            [Column(Name = "Id", IsKey = true)]
             public double Id { get; set; }
         }
 
         private static ICommandBuilder Builder()
         {
-            TestProviders.RegisterSqlServer();
-            return CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
+            return TestProviders.SqlServerBuilder();
         }
 
         private static string Normalise(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
@@ -72,7 +73,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Insert_asks_for_a_long_identity_back_as_bigint()
         {
-            var statement = Builder().GetInsertStatement(typeof(BigKeyedRow));
+            var statement = Builder().InsertStatement(typeof(BigKeyedRow));
 
             Assert.EndsWith(";SELECT CAST(SCOPE_IDENTITY() AS bigint)", statement.Text, StringComparison.Ordinal);
         }
@@ -81,7 +82,7 @@ namespace cl2j.Database.Tests
         public void Insert_does_not_ask_for_an_identity_when_the_key_is_not_a_plain_key()
         {
             //A self-generated key is supplied by the caller, so there is no identity to read back.
-            var statement = Builder().GetInsertStatement(typeof(SelfKeyedRow));
+            var statement = Builder().InsertStatement(typeof(SelfKeyedRow));
 
             Assert.DoesNotContain("SCOPE_IDENTITY", statement.Text, StringComparison.Ordinal);
         }
@@ -90,7 +91,7 @@ namespace cl2j.Database.Tests
         public void Insert_does_not_ask_for_an_identity_when_the_key_is_a_guid()
         {
             //The server fills a Guid key from DEFAULT NEWID(), which SCOPE_IDENTITY does not report.
-            var statement = Builder().GetInsertStatement(typeof(GuidKeyedRow));
+            var statement = Builder().InsertStatement(typeof(GuidKeyedRow));
 
             Assert.DoesNotContain("SCOPE_IDENTITY", statement.Text, StringComparison.Ordinal);
         }
@@ -98,7 +99,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void QueryByKeys_refuses_a_composite_key()
         {
-            var ex = Assert.Throws<DatabaseException>(() => Builder().GetQueryByKeysStatement(typeof(TenantScopedRow), ["a", "b"]));
+            var ex = Assert.Throws<DatabaseException>(() => Builder().QueryByKeysStatement(typeof(TenantScopedRow), ["a", "b"]));
 
             Assert.Equal("Only one Key must be defined for QueryByKeys", ex.Message);
         }
@@ -106,7 +107,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_guid_key_is_created_with_a_server_side_default()
         {
-            var statement = Builder().GetCreateTableStatement(typeof(GuidKeyedRow));
+            var statement = Builder().CreateTableStatement(typeof(GuidKeyedRow));
 
             //The type is written once, by the data type; the key part only adds the default.
             Assert.Contains("uniqueidentifier DEFAULT NEWID() PRIMARY KEY", Normalise(statement.Text), StringComparison.Ordinal);
@@ -116,7 +117,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_key_of_an_unsupported_type_is_refused_when_the_table_is_created()
         {
-            var ex = Assert.Throws<DatabaseException>(() => Builder().GetCreateTableStatement(typeof(DoubleKeyedRow)));
+            var ex = Assert.Throws<DatabaseException>(() => Builder().CreateTableStatement(typeof(DoubleKeyedRow)));
 
             Assert.Equal("Unsupported key type 'Double'", ex.Message);
         }
@@ -136,7 +137,7 @@ namespace cl2j.Database.Tests
             using var connection = new UnsupportedConnection();
 
             var ex = await Assert.ThrowsAsync<DatabaseException>(
-                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, CancellationToken.None));
+                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, new DatabaseOptions(), CancellationToken.None));
 
             Assert.Equal("SqlConnection required. 'UnsupportedConnection' received.", ex.Message);
         }
@@ -149,7 +150,7 @@ namespace cl2j.Database.Tests
             using var connection = new SqlConnection();
 
             await Assert.ThrowsAsync<InvalidOperationException>(
-                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, CancellationToken.None));
+                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, new DatabaseOptions(), CancellationToken.None));
         }
     }
 }

@@ -23,7 +23,7 @@ namespace cl2j.Database.MySql.IntegrationTests
         [Table("ServerStringKey")]
         private sealed class Voucher
         {
-            [Column(Key = KeyType.Key, Length = 36)]
+            [Column(IsKey = true, Length = 36)]
             public string Id { get; set; } = string.Empty;
 
             public int Position { get; set; }
@@ -58,8 +58,8 @@ namespace cl2j.Database.MySql.IntegrationTests
             var bulk = new Voucher { Id = "mine", Position = 3 };
 
             await database.Table<Voucher>().Insert(inserted, Token);
-            await using var connection = await database.CreateConnection();
-            var returned = await connection.Insert<Voucher, string>(asked);
+            await using var session = await database.OpenSession(Token);
+            var returned = await session.Table<Voucher>().Insert<string>(asked, Token);
             await database.Table<Voucher>().BulkInsert([bulk], Token);
 
             Assert.Equal(["mine", "mine", "mine"], new[] { inserted.Id, asked.Id, bulk.Id });

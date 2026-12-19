@@ -24,14 +24,16 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(NullableRow), CancellationToken.None);
-            await connection.CreateTable<NullableRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<NullableRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<NullableRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(NullableRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<NullableRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
@@ -39,13 +41,14 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_value_survives_the_round_trip()
         {
             await using var connection = await fixture.OpenAsync();
-            var id = await connection.NewKey<NullableRow>();
+            var session = fixture.Database.Use(connection);
+            var id = await session.Table<NullableRow>().NewKey();
             var when = new DateTime(2026, 9, 6, 12, 0, 0, DateTimeKind.Unspecified);
             var reference = Guid.NewGuid();
 
-            await connection.Insert(new NullableRow { Id = id, MaybeCount = 42, MaybeWhen = when, MaybeRef = reference });
+            await session.Table<NullableRow>().Insert(new NullableRow { Id = id, MaybeCount = 42, MaybeWhen = when, MaybeRef = reference });
 
-            var read = await connection.QueryKey<NullableRow>(id);
+            var read = await session.Table<NullableRow>().QueryKey(id);
 
             Assert.Equal(42, read!.MaybeCount);
             Assert.Equal(when, read.MaybeWhen);
@@ -56,11 +59,12 @@ namespace cl2j.Database.IntegrationTests
         public async Task An_absent_value_comes_back_null()
         {
             await using var connection = await fixture.OpenAsync();
-            var id = await connection.NewKey<NullableRow>();
+            var session = fixture.Database.Use(connection);
+            var id = await session.Table<NullableRow>().NewKey();
 
-            await connection.Insert(new NullableRow { Id = id });
+            await session.Table<NullableRow>().Insert(new NullableRow { Id = id });
 
-            var read = await connection.QueryKey<NullableRow>(id);
+            var read = await session.Table<NullableRow>().QueryKey(id);
 
             Assert.Null(read!.MaybeCount);
             Assert.Null(read.MaybeWhen);

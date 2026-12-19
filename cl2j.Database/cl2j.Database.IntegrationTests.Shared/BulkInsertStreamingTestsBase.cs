@@ -4,6 +4,7 @@ using cl2j.Database.DataAnnotations;
 using cl2j.Database.Databases;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.IntegrationTests
 {
@@ -53,19 +54,19 @@ namespace cl2j.Database.IntegrationTests
 
         private static StreamedRow Row(string id) => new() { Id = id, Label = $"label {id}" };
 
-        private static async Task<int> Count<T>(DbConnection connection, DbTransaction? transaction = null)
-            => (await connection.Query<T>((object?)null, Cancel, transaction)).Count;
+        private async Task<int> Count<T>(DbConnection connection, DbTransaction? transaction = null)
+            => (await fixture.Database.Use(connection, transaction).Table<T>().Query((object?)null, Cancel)).Count;
 
         /// <summary>An open connection of the fixture.</summary>
         protected Task<DbConnection> OpenAsync() => fixture.OpenAsync();
 
         //Sends a query of the library over the connection being written, part way through.
-        private static IEnumerable<StreamedRow> QueryingItsConnection(DbConnection connection, DbTransaction? transaction)
+        private IEnumerable<StreamedRow> QueryingItsConnection(DbConnection connection, DbTransaction? transaction)
         {
             for (var i = 0; i < RowsBeforeTheFailure; ++i)
             {
                 if (i == RowsBeforeTheFailure / 2)
-                    connection.Query<StreamedRow>((object?)null, Cancel, transaction).GetAwaiter().GetResult();
+                    fixture.Database.Use(connection, transaction).Table<StreamedRow>().Query((object?)null, Cancel).GetAwaiter().GetResult();
 
                 yield return Row($"{i}");
             }
@@ -118,7 +119,7 @@ namespace cl2j.Database.IntegrationTests
                 }
             }
 
-            var failure = await Record.ExceptionAsync(() => connection.BulkInsert(Source(), Cancel, transaction));
+            var failure = await Record.ExceptionAsync(() => fixture.Database.Use(connection, transaction).Table<StreamedRow>().BulkInsert(Source(), Cancel));
             var state = connection.State;
             var stored = failure is null ? await Count<StreamedRow>(connection, transaction) : 0;
 
@@ -137,7 +138,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.BulkInsert(IEnumerable`1, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.BulkInsert(IEnumerable`1, CancellationToken)")]
         public async Task A_bulk_insert_of_a_use_session_waits_with_the_timeout_of_the_database_of_the_session()
         {
             await using var impatient = Services(o =>
@@ -173,11 +174,12 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_source_that_fails_part_way_writes_nothing_and_leaves_the_connection_usable()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await AssertFailedByTheSource(() => connection.BulkInsert(FailingAfter(RowsBeforeTheFailure), Cancel));
+            await AssertFailedByTheSource(() => session.Table<StreamedRow>().BulkInsert(FailingAfter(RowsBeforeTheFailure), Cancel));
 
             Assert.Equal(0, await Count<StreamedRow>(connection));
-            await connection.BulkInsert([Row("after")], Cancel);
+            await session.Table<StreamedRow>().BulkInsert([Row("after")], Cancel);
             Assert.Equal(1, await Count<StreamedRow>(connection));
         }
 
@@ -185,15 +187,16 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_source_that_fails_part_way_in_a_transaction_of_the_caller_is_undone_by_its_rollback()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
             await using (var transaction = await connection.BeginTransactionAsync(Cancel))
             {
-                await AssertFailedByTheSource(() => connection.BulkInsert(FailingAfter(RowsBeforeTheFailure), Cancel, transaction));
+                await AssertFailedByTheSource(() => fixture.Database.Use(connection, transaction).Table<StreamedRow>().BulkInsert(FailingAfter(RowsBeforeTheFailure), Cancel));
                 await transaction.RollbackAsync(Cancel);
             }
 
             Assert.Equal(0, await Count<StreamedRow>(connection));
-            await connection.BulkInsert([Row("after")], Cancel);
+            await session.Table<StreamedRow>().BulkInsert([Row("after")], Cancel);
             Assert.Equal(1, await Count<StreamedRow>(connection));
         }
 
@@ -201,6 +204,7 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_source_that_fails_after_rows_the_server_would_refuse_is_still_the_failure_reported()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
             //Two rows of one key: the server refuses them, when it is given them before the failure.
             static IEnumerable<StreamedRow> Source()
@@ -211,10 +215,10 @@ namespace cl2j.Database.IntegrationTests
                 throw new SourceFailedException();
             }
 
-            await AssertFailedByTheSource(() => connection.BulkInsert(Source(), Cancel));
+            await AssertFailedByTheSource(() => session.Table<StreamedRow>().BulkInsert(Source(), Cancel));
 
             Assert.Equal(0, await Count<StreamedRow>(connection));
-            await connection.BulkInsert([Row("after")], Cancel);
+            await session.Table<StreamedRow>().BulkInsert([Row("after")], Cancel);
             Assert.Equal(1, await Count<StreamedRow>(connection));
         }
 
@@ -225,11 +229,12 @@ namespace cl2j.Database.IntegrationTests
         {
             //Disposed by hand, once the bulk insert is known to be over: see the limit below.
             var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var transaction = inACallersTransaction ? await connection.BeginTransactionAsync(Cancel) : null;
 
             //With a limit: a query sent to SQL Server from the middle of a bulk copy is never answered,
             //so that without the refusal this fails rather than hangs.
-            var bulkInsert = Task.Run(() => connection.BulkInsert(QueryingItsConnection(connection, transaction), Cancel, transaction), Cancel);
+            var bulkInsert = Task.Run(() => fixture.Database.Use(connection, transaction).Table<StreamedRow>().BulkInsert(QueryingItsConnection(connection, transaction), Cancel), Cancel);
             var first = await Task.WhenAny(bulkInsert, Task.Delay(TimeSpan.FromSeconds(30), Cancel));
             Assert.True(first == bulkInsert, "The bulk insert did not come back: the query of its source was sent on the connection being written.");
 
@@ -244,7 +249,7 @@ namespace cl2j.Database.IntegrationTests
             }
 
             Assert.Equal(0, await Count<StreamedRow>(connection));
-            await connection.BulkInsert([Row("after")], Cancel);
+            await session.Table<StreamedRow>().BulkInsert([Row("after")], Cancel);
             Assert.Equal(1, await Count<StreamedRow>(connection));
             await connection.DisposeAsync();
         }
@@ -253,12 +258,13 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_bulk_insert_cancelled_during_its_write_is_cancelled_and_leaves_the_connection_open()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
 
             var given = 0;
 
             var failure = await Record.ExceptionAsync(
-                () => connection.BulkInsert(CancellingAfter(RowsBeforeTheFailure, cancellation).Select(row => { ++given; return row; }), cancellation.Token));
+                () => session.Table<StreamedRow>().BulkInsert(CancellingAfter(RowsBeforeTheFailure, cancellation).Select(row => { ++given; return row; }), cancellation.Token));
 
             Assert.IsAssignableFrom<OperationCanceledException>(failure);
             Assert.Equal(ConnectionState.Open, connection.State);
@@ -276,7 +282,7 @@ namespace cl2j.Database.IntegrationTests
             await using (var transaction = await connection.BeginTransactionAsync(Cancel))
             {
                 var failure = await Record.ExceptionAsync(
-                    () => connection.BulkInsert(CancellingAfter(RowsBeforeTheFailure, cancellation), cancellation.Token, transaction));
+                    () => fixture.Database.Use(connection, transaction).Table<StreamedRow>().BulkInsert(CancellingAfter(RowsBeforeTheFailure, cancellation), cancellation.Token));
 
                 Assert.IsAssignableFrom<OperationCanceledException>(failure);
                 Assert.Equal(ConnectionState.Open, connection.State);
@@ -290,6 +296,7 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_lazy_source_is_read_once_and_every_row_written_keeps_the_key_it_was_given()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var produced = new List<StreamedNote>();
 
             IEnumerable<StreamedNote> Source()
@@ -302,9 +309,9 @@ namespace cl2j.Database.IntegrationTests
                 }
             }
 
-            await connection.BulkInsert(Source(), Cancel);
+            await session.Table<StreamedNote>().BulkInsert(Source(), Cancel);
 
-            var written = await connection.Query<StreamedNote>((object?)null, Cancel);
+            var written = await session.Table<StreamedNote>().Query((object?)null, Cancel);
             Assert.Equal(RowsBeforeTheFailure, produced.Count);
             Assert.Equal(
                 produced.Select(note => (note.Id, note.Position)).Order(),
@@ -319,7 +326,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("StreamedRows")]
     public sealed class StreamedRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 50)]
@@ -330,7 +337,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("StreamedNotes")]
     public sealed class StreamedNote
     {
-        [Column(Name = "Id", Key = KeyType.AutoGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Position")]

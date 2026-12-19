@@ -1,4 +1,5 @@
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Tests;
 using Npgsql;
@@ -12,19 +13,17 @@ namespace cl2j.Database.PostgreSql.Tests
     /// </summary>
     public class PostgreSqlCommandBuilderGapTests
     {
-        private static ICommandBuilder Builder()
+        private static PostgreSqlCommandBuilder Builder()
         {
-            TestProviders.RegisterPostgreSql();
-            return CommandBuilderFactory.GetCommandBuilder(new NpgsqlConnection());
+            
+            return new PostgreSqlCommandBuilder();
         }
 
         [Fact]
-        public void The_builder_is_resolved_for_an_Npgsql_connection_and_for_nothing_else()
+        public void The_builder_supports_an_Npgsql_connection_and_nothing_else()
         {
-            TestProviders.RegisterPostgreSql();
-
-            Assert.NotNull(CommandBuilderFactory.GetCommandBuilder(new NpgsqlConnection()));
-            Assert.ThrowsAny<Exception>(() => CommandBuilderFactory.GetCommandBuilder(new UnsupportedConnection()));
+            Assert.True(Builder().Support(new NpgsqlConnection()));
+            Assert.False(Builder().Support(new UnsupportedConnection()));
         }
 
         [Fact]
@@ -33,7 +32,7 @@ namespace cl2j.Database.PostgreSql.Tests
             using var connection = new UnsupportedConnection();
 
             var ex = await Assert.ThrowsAsync<DatabaseException>(
-                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, CancellationToken.None));
+                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, new DatabaseOptions(), CancellationToken.None));
 
             Assert.Equal("NpgsqlConnection required. 'UnsupportedConnection' received.", ex.Message);
         }
@@ -46,7 +45,7 @@ namespace cl2j.Database.PostgreSql.Tests
             using var connection = new NpgsqlConnection();
 
             await Assert.ThrowsAsync<InvalidOperationException>(
-                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, CancellationToken.None));
+                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, new DatabaseOptions(), CancellationToken.None));
         }
 
         [Fact]
@@ -55,7 +54,7 @@ namespace cl2j.Database.PostgreSql.Tests
             //A closed connection would refuse any statement: an empty batch has to finish before one.
             using var connection = new NpgsqlConnection();
 
-            await Builder().BulkInsert(connection, Array.Empty<Customer>(), CancellationToken.None);
+            await Builder().BulkInsert(connection, Array.Empty<Customer>(), new DatabaseOptions(), CancellationToken.None);
         }
 
         [Fact]
@@ -70,7 +69,7 @@ namespace cl2j.Database.PostgreSql.Tests
             await cancelled.CancelAsync();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, cancelled.Token));
+                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, new DatabaseOptions(), cancelled.Token));
         }
     }
 }

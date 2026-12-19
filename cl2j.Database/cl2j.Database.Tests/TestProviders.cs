@@ -1,17 +1,11 @@
 namespace cl2j.Database.Tests
 {
     /// <summary>
-    ///     Registers a provider in the process-wide registry, for the tests that need a command
-    ///     builder but have no database. The one place the obsolete static entry point is called
-    ///     from, rather than a pragma in every test class.
+    ///     The command builders of the tests that have no database.
     /// </summary>
     internal static class TestProviders
     {
-        public static void RegisterSqlServer()
-        {
-#pragma warning disable CS0618 // The tests of the static path need the static registry.
-            cl2j.Database.SqlServer.SqlServer.Register();
-#pragma warning restore CS0618
-        }
+        /// <summary>A SQL Server command builder, for the tests that have no database.</summary>
+        public static cl2j.Database.CommandBuilders.ICommandBuilder SqlServerBuilder() => new cl2j.Database.SqlServer.SqlServerCommandBuilder();
     }
 }

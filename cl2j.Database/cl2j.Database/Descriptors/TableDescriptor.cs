@@ -2,17 +2,23 @@
 {
     public class TableDescriptor
     {
-        public string Name { get; set; } = null!;
-        public string NameFormatted { get; set; } = null!;
+        public string Name { get; init; } = null!;
+        public string NameFormatted { get; init; } = null!;
 
         /// <summary>
         ///     The declared schema, or <c>null</c> when the type does not name one. Kept apart from
         ///     <see cref="NameFormatted"/> because a catalog query needs the two separately.
         /// </summary>
-        public string? Schema { get; set; }
+        public string? Schema { get; init; }
 
-        public List<ColumnDescriptor> Columns { get; set; } = [];
-        public List<ColumnDescriptor> Keys { get; set; } = [];
+        /// <summary>
+        ///     The columns of the table. The descriptor is cached and shared by every call on the
+        ///     database: a builder reads it and does not change it, and the list it holds is read-only.
+        /// </summary>
+        public IReadOnlyList<ColumnDescriptor> Columns { get; init; } = [];
+
+        /// <summary>The key columns, in the order the type declares them; read-only, as <see cref="Columns"/>.</summary>
+        public IReadOnlyList<ColumnDescriptor> Keys { get; init; } = [];
 
         /// <summary>
         ///     The table the type names itself, by <c>[Table]</c> or by its own name, whichever table
@@ -64,7 +70,7 @@
             get
             {
                 if (typeHandlers == 0)
-                    typeHandlers = Columns.Exists(c => c.TypeHandler is not null) ? 1 : 2;
+                    typeHandlers = Columns.Any(c => c.TypeHandler is not null) ? 1 : 2;
 
                 return typeHandlers == 1;
             }

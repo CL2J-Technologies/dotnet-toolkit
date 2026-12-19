@@ -67,7 +67,7 @@ namespace cl2j.Database.IntegrationTests
             where T : new()
         {
             await using var connection = await fixture.OpenAsync();
-            var descriptor = TableDescriptorFactory.Create(typeof(T), CommandBuilderFactory.GetCommandBuilder(connection).DatabaseFormatter);
+            var descriptor = TableDescriptorFactory.Create(typeof(T), fixture.CommandBuilder.DatabaseFormatter);
             var generated = DbReaderExtensions.GetRowReader<T>(descriptor);
             Assert.True(generated.IsGenerated);
 
@@ -106,23 +106,23 @@ namespace cl2j.Database.IntegrationTests
         {
             await using var connection = await fixture.OpenAsync();
             await using var command = connection.CreateCommand();
-            command.CommandText = TestSql.Quote(connection, $"UPDATE [{table}] SET [Optional] = NULL WHERE [Id] = 2");
+            command.CommandText = TestSql.Quote(fixture, $"UPDATE [{table}] SET [Optional] = NULL WHERE [Id] = 2");
             await command.ExecuteNonQueryAsync(Cancel);
         }
 
-        private static async Task<(DateTime Optional, DateTime? Nullable, DateTime Required, DateTime? RequiredMaybe)> ReadWithGetDateTime(DbConnection connection, string table)
+        private async Task<(DateTime Optional, DateTime? Nullable, DateTime Required, DateTime? RequiredMaybe)> ReadWithGetDateTime(DbConnection connection, string table)
         {
             await using var command = connection.CreateCommand();
-            command.CommandText = TestSql.Quote(connection, $"SELECT [Optional], [Nullable], [Required], [RequiredMaybe] FROM [{table}] WHERE [Id] = 1");
+            command.CommandText = TestSql.Quote(fixture, $"SELECT [Optional], [Nullable], [Required], [RequiredMaybe] FROM [{table}] WHERE [Id] = 1");
             await using var data = await command.ExecuteReaderAsync(Cancel);
             Assert.True(await data.ReadAsync(Cancel));
             return (data.GetDateTime(0), data.GetDateTime(1), data.GetDateTime(2), data.GetDateTime(3));
         }
 
-        private static async Task<List<T>> ReadAll<T>(DbConnection connection, DbRowReader<T> reader, string table)
+        private async Task<List<T>> ReadAll<T>(DbConnection connection, DbRowReader<T> reader, string table)
         {
             await using var command = connection.CreateCommand();
-            command.CommandText = TestSql.Quote(connection, $"SELECT * FROM [{table}] ORDER BY [Id]");
+            command.CommandText = TestSql.Quote(fixture, $"SELECT * FROM [{table}] ORDER BY [Id]");
             await using var data = await command.ExecuteReaderAsync(Cancel);
             var ordinals = reader.GetOrdinals(data);
             var rows = new List<T>();

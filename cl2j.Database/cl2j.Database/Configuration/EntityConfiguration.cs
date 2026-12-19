@@ -72,9 +72,9 @@ namespace cl2j.Database.Configuration
         /// <summary>
         ///     The attribute the column is described from: <paramref name="attribute"/> with every
         ///     setting the code gave replaced. A source of the key given in code replaces the whole
-        ///     key declaration of the attribute, the 6.7 kind of key and its prefix included; a key
-        ///     declared without one keeps the attribute's, and is a plain key when the attribute
-        ///     declares none, as a column made a key by the <c>Id</c> convention is.
+        ///     key declaration of the attribute; a key declared without one keeps the attribute's,
+        ///     and is a plain key when the attribute declares none, as a column made a key by the
+        ///     <c>Id</c> convention is.
         /// </summary>
         public ColumnAttribute Over(ColumnAttribute attribute)
         {
@@ -88,8 +88,7 @@ namespace cl2j.Database.Configuration
                 Required = Required ?? attribute.Required,
                 Json = Json ?? attribute.Json,
                 Default = Default ?? attribute.Default,
-                Key = declaresSource || (IsKey && attribute.Key == KeyType.None) ? KeyType.Key : attribute.Key,
-                KeyPrefix = declaresSource ? null : attribute.KeyPrefix,
+                IsKey = attribute.IsKey || IsKey || declaresSource,
                 KeySource = declaresSource ? KeySource ?? Keys.KeySource.Default : attribute.KeySource,
                 KeyGenerator = declaresSource ? KeyGeneratorType : attribute.KeyGenerator
             };

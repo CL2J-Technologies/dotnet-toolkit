@@ -3,21 +3,37 @@
 The library creates and drops tables from your classes. It is a convenience for tests, tools and simple
 applications, **not a migration system**.
 
-```cs
-await using var connection = await database.CreateConnection();
+The operations are on the view of a table, `Table<T>()`, of a database or of a [session](sessions.md). The examples
+create this table:
 
-bool exists = await connection.TableExists<Customer>();
-await connection.CreateTable<Customer>();              // fails if the table already exists
-await connection.CreateTableIfRequired<Customer>();    // creates it only when TableExists is false
-await connection.DropTable<Customer>();                // fails if the table is missing
-await connection.DropTableIfExists<Customer>();
+<!-- compiled: Schema0 -->
+```cs
+[Table("Customer")]
+public class Customer
+{
+    [Column(Name = "Id", IsKey = true, Length = 50)]
+    public string Id { get; set; } = null!;
+
+    [Column(Name = "Name", Length = 100)]
+    public string? Name { get; set; }
+}
 ```
 
-Each also has a `Type`-based overload taking a `CancellationToken` and an optional `DbTransaction`:
-`connection.CreateTable(typeof(Customer), cancellationToken, transaction)`.
+<!-- compiled: Schema1 -->
+```cs
+var customers = database.Table<Customer>();
+
+bool exists = await customers.TableExists();
+await customers.CreateTable();                // fails if the table already exists
+await customers.CreateTableIfRequired();      // creates it only when TableExists is false
+await customers.DropTable();                  // fails if the table is missing
+await customers.DropTableIfExists();
+```
+
+Each takes a `CancellationToken`, last and optional.
 
 The same operations work on another table than the class declares, through a view:
-`connection.Table<Customer>("CustomerArchive").CreateTable()`. A table mapped with `MapTable` is
+`database.Table<Customer>("CustomerArchive").CreateTable()`. A table mapped with `MapTable` is
 followed by the operations above. See [Another table](extending.md#another-table).
 
 - `TableExists` asks `INFORMATION_SCHEMA.TABLES` for the table name and schema (`dbo` when none is given).
@@ -34,11 +50,12 @@ followed by the operations above. See [Another table](extending.md#another-table
 
 For this entity:
 
+<!-- compiled: Schema2 -->
 ```cs
 [Table("Invoice", Schema = "billing")]
 public class Invoice
 {
-    [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+    [Column(Name = "Id", IsKey = true, Length = 50)]
     public string Id { get; set; } = null!;
 
     [Column(Name = "CustomerId", Length = 50)]
@@ -53,7 +70,14 @@ public class Invoice
 }
 ```
 
-it emits (`StatementGenerationTests.Create_table_declares_columns_constraints_and_the_foreign_key`):
+<!-- compiled: Schema3 -->
+```cs
+await database.Table<Customer>().CreateTableIfRequired();
+await database.Execute("IF SCHEMA_ID('billing') IS NULL EXEC('CREATE SCHEMA billing')");
+await database.Table<Invoice>().CreateTableIfRequired();
+```
+
+The statement it emits (`StatementGenerationTests.Create_table_declares_columns_constraints_and_the_foreign_key`):
 
 ```sql
 CREATE TABLE [billing].[Invoice]

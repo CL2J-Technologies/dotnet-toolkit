@@ -21,10 +21,10 @@ namespace cl2j.Database.IntegrationTests
     {
         private const long FirstLong = 1000;
 
-        private static readonly Type[] Tables =
+        private static readonly TestTable[] Tables =
         [
-            typeof(KmGuidRow), typeof(KmLongRow), typeof(KmTypedRow), typeof(KmCompositeRow), typeof(KmServerLongRow), typeof(KmCallerIntRow),
-            typeof(KmCallerSourceIntRow)
+            TestTable.Of<KmGuidRow>(), TestTable.Of<KmLongRow>(), TestTable.Of<KmTypedRow>(), TestTable.Of<KmCompositeRow>(), TestTable.Of<KmServerLongRow>(), TestTable.Of<KmCallerIntRow>(),
+            TestTable.Of<KmCallerSourceIntRow>()
         ];
 
         private ServiceProvider provider = null!;
@@ -42,20 +42,20 @@ namespace cl2j.Database.IntegrationTests
             provider = services.BuildServiceProvider();
             database = provider.GetRequiredService<IDatabase>();
 
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             foreach (var table in Tables)
             {
-                await connection.DropTableIfExists(table, Cancel);
-                await connection.CreateTable(table, Cancel);
+                await table.DropIfExists(session, Cancel);
+                await table.Create(session, Cancel);
             }
         }
 
         public async ValueTask DisposeAsync()
         {
-            await using (var connection = await database.CreateConnection())
+            await using (var session = await database.OpenSession())
             {
                 foreach (var table in Tables)
-                    await connection.DropTableIfExists(table, CancellationToken.None);
+                    await table.DropIfExists(session, CancellationToken.None);
             }
             await provider.DisposeAsync();
             GC.SuppressFinalize(this);
@@ -64,41 +64,41 @@ namespace cl2j.Database.IntegrationTests
         [Fact]
         public async Task A_Guid_v7_key_generated_by_the_application_is_inserted_and_found()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             var row = new KmGuidRow { Label = "guid" };
 
-            await connection.Insert(row, Cancel);
+            await session.Table<KmGuidRow>().Insert(row, Cancel);
 
             Assert.Equal(7, row.Id.Version);
-            Assert.Equal("guid", (await connection.QueryKey<KmGuidRow>(row.Id, Cancel))!.Label);
+            Assert.Equal("guid", (await session.Table<KmGuidRow>().QueryKey(row.Id, Cancel))!.Label);
         }
 
         [Fact]
         public async Task A_long_key_from_a_custom_generator_is_inserted_and_found()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             var first = new KmLongRow { Label = "first" };
             var second = new KmLongRow { Label = "second" };
 
-            await connection.Insert(first, Cancel);
-            await connection.Insert(second, Cancel);
+            await session.Table<KmLongRow>().Insert(first, Cancel);
+            await session.Table<KmLongRow>().Insert(second, Cancel);
 
             Assert.Equal(FirstLong + 1, first.Id);
             Assert.Equal(FirstLong + 2, second.Id);
-            Assert.Equal("first", (await connection.QueryKey<KmLongRow>(first.Id, Cancel))!.Label);
-            Assert.Equal("second", (await connection.QueryKey<KmLongRow>(second.Id, Cancel))!.Label);
+            Assert.Equal("first", (await session.Table<KmLongRow>().QueryKey(first.Id, Cancel))!.Label);
+            Assert.Equal("second", (await session.Table<KmLongRow>().QueryKey(second.Id, Cancel))!.Label);
         }
 
         [Fact]
         public async Task A_typed_id_generated_through_its_type_handler_round_trips()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             var row = new KmTypedRow { Label = "typed" };
 
-            await connection.Insert(row, Cancel);
+            await session.Table<KmTypedRow>().Insert(row, Cancel);
 
             Assert.Equal(7, row.Id.Value.Version);
-            var read = await connection.QueryKey<KmTypedRow>(row.Id, Cancel);
+            var read = await session.Table<KmTypedRow>().QueryKey(row.Id, Cancel);
             Assert.Equal(row.Id, read!.Id);
             Assert.Equal("typed", read.Label);
         }
@@ -106,69 +106,69 @@ namespace cl2j.Database.IntegrationTests
         [Fact]
         public async Task A_composite_key_mixing_a_generated_part_and_a_caller_part_round_trips()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             var first = new KmCompositeRow { Code = "shared", Label = "first" };
             var second = new KmCompositeRow { Code = "shared", Label = "second" };
 
-            await connection.Insert(first, Cancel);
-            await connection.Insert(second, Cancel);
+            await session.Table<KmCompositeRow>().Insert(first, Cancel);
+            await session.Table<KmCompositeRow>().Insert(second, Cancel);
 
             Assert.NotEqual(first.Batch, second.Batch);
-            Assert.Equal(2, (await connection.Query<KmCompositeRow>(new { Code = "shared" }, Cancel)).Count);
-            var read = Assert.Single(await connection.Query<KmCompositeRow>(new { second.Batch, Code = "shared" }, Cancel));
+            Assert.Equal(2, (await session.Table<KmCompositeRow>().Query(new { Code = "shared" }, Cancel)).Count);
+            var read = Assert.Single(await session.Table<KmCompositeRow>().Query(new { second.Batch, Code = "shared" }, Cancel));
             Assert.Equal("second", read.Label);
         }
 
         [Fact]
         public async Task A_long_server_key_is_read_back_after_insert()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             var first = new KmServerLongRow { Label = "first" };
             var second = new KmServerLongRow { Label = "second" };
 
-            await connection.Insert(first, Cancel);
-            await connection.Insert(second, Cancel);
+            await session.Table<KmServerLongRow>().Insert(first, Cancel);
+            await session.Table<KmServerLongRow>().Insert(second, Cancel);
 
             Assert.True(first.Id > 0);
             Assert.NotEqual(first.Id, second.Id);
-            Assert.Equal("second", (await connection.QueryKey<KmServerLongRow>(second.Id, Cancel))!.Label);
+            Assert.Equal("second", (await session.Table<KmServerLongRow>().QueryKey(second.Id, Cancel))!.Label);
         }
 
         [Fact]
         public async Task An_int_key_supplied_by_the_caller_is_created_without_identity_and_inserted_as_set()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
 
             //An identity column refuses a value (SQL Server) or replaces a zero with one of its own
             //(MySQL): both values are kept only by a plain column.
-            await connection.Insert(new KmCallerIntRow { Id = 42, Label = "forty-two" }, Cancel);
-            await connection.Insert(new KmCallerIntRow { Id = 0, Label = "zero" }, Cancel);
+            await session.Table<KmCallerIntRow>().Insert(new KmCallerIntRow { Id = 42, Label = "forty-two" }, Cancel);
+            await session.Table<KmCallerIntRow>().Insert(new KmCallerIntRow { Id = 0, Label = "zero" }, Cancel);
 
-            Assert.Equal("forty-two", (await connection.QueryKey<KmCallerIntRow>(42, Cancel))!.Label);
-            Assert.Equal("zero", (await connection.QueryKey<KmCallerIntRow>(0, Cancel))!.Label);
-            Assert.Equal(2, (await connection.Query<KmCallerIntRow>((object?)null, Cancel)).Count);
+            Assert.Equal("forty-two", (await session.Table<KmCallerIntRow>().QueryKey(42, Cancel))!.Label);
+            Assert.Equal("zero", (await session.Table<KmCallerIntRow>().QueryKey(0, Cancel))!.Label);
+            Assert.Equal(2, (await session.Table<KmCallerIntRow>().Query((object?)null, Cancel)).Count);
         }
 
         [Fact]
         public async Task An_int_key_declared_supplied_by_the_caller_is_inserted_as_set()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
 
-            //The 7.0 declaration of what SelfGeneratedKey says above: a plain column, zero included.
-            await connection.Insert(new KmCallerSourceIntRow { Id = 7, Label = "seven" }, Cancel);
-            await connection.Insert(new KmCallerSourceIntRow { Id = 0, Label = "zero" }, Cancel);
+            //A key the caller supplies is sent as set, zero included.
+            await session.Table<KmCallerSourceIntRow>().Insert(new KmCallerSourceIntRow { Id = 7, Label = "seven" }, Cancel);
+            await session.Table<KmCallerSourceIntRow>().Insert(new KmCallerSourceIntRow { Id = 0, Label = "zero" }, Cancel);
 
-            Assert.Equal("seven", (await connection.QueryKey<KmCallerSourceIntRow>(7, Cancel))!.Label);
-            Assert.Equal("zero", (await connection.QueryKey<KmCallerSourceIntRow>(0, Cancel))!.Label);
+            Assert.Equal("seven", (await session.Table<KmCallerSourceIntRow>().QueryKey(7, Cancel))!.Label);
+            Assert.Equal("zero", (await session.Table<KmCallerSourceIntRow>().QueryKey(0, Cancel))!.Label);
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.NewKey<TKey>(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.NewKey<TKey>(CancellationToken)")]
         public async Task NewKey_of_TKey_returns_a_value_from_the_key_generator()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
 
-            var guid = await connection.Table<KmGuidRow>().NewKey<Guid>(Cancel);
+            var guid = await session.Table<KmGuidRow>().NewKey<Guid>(Cancel);
             var number = await database.Table<KmLongRow>().NewKey<long>(Cancel);
             var typed = await database.Table<KmTypedRow>().NewKey<CustomerId>(Cancel);
 
@@ -177,25 +177,25 @@ namespace cl2j.Database.IntegrationTests
             Assert.Equal(7, typed.Value.Version);
 
             //Nothing is reserved: the key is the caller's to use, here on a row it inserts itself.
-            await connection.Insert(new KmCallerIntRow { Id = (int)number, Label = "from NewKey" }, Cancel);
-            Assert.Equal("from NewKey", (await connection.QueryKey<KmCallerIntRow>((int)number, Cancel))!.Label);
+            await session.Table<KmCallerIntRow>().Insert(new KmCallerIntRow { Id = (int)number, Label = "from NewKey" }, Cancel);
+            Assert.Equal("from NewKey", (await session.Table<KmCallerIntRow>().QueryKey((int)number, Cancel))!.Label);
         }
 
         [Fact]
         public async Task BulkInsert_generates_one_key_per_row()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             KmGuidRow[] guids = [new() { Label = "a" }, new() { Label = "b" }, new() { Label = "c" }];
             KmLongRow[] longs = [new() { Label = "a" }, new() { Label = "b" }];
 
-            await connection.BulkInsert(guids, Cancel);
-            await connection.BulkInsert(longs, Cancel);
+            await session.Table<KmGuidRow>().BulkInsert(guids, Cancel);
+            await session.Table<KmLongRow>().BulkInsert(longs, Cancel);
 
             Assert.Equal(3, guids.Select(r => r.Id).Distinct().Count());
             Assert.All(guids, r => Assert.Equal(7, r.Id.Version));
-            Assert.Equal(guids.Select(r => r.Id).Order(), (await connection.Query<KmGuidRow>((object?)null, Cancel)).Select(r => r.Id).Order());
+            Assert.Equal(guids.Select(r => r.Id).Order(), (await session.Table<KmGuidRow>().Query((object?)null, Cancel)).Select(r => r.Id).Order());
             Assert.Equal([FirstLong + 1, FirstLong + 2], longs.Select(r => r.Id));
-            Assert.Equal([FirstLong + 1, FirstLong + 2], (await connection.Query<KmLongRow>((object?)null, Cancel)).Select(r => r.Id).Order());
+            Assert.Equal([FirstLong + 1, FirstLong + 2], (await session.Table<KmLongRow>().Query((object?)null, Cancel)).Select(r => r.Id).Order());
         }
     }
 
@@ -268,7 +268,7 @@ namespace cl2j.Database.IntegrationTests
     public sealed class KmCallerIntRow
     {
         //A 6.7 declaration: until 7.0 the table got an identity column, which refused the value set.
-        [Column(Key = KeyType.SelfGeneratedKey)]
+        [Column(IsKey = true, KeySource = KeySource.Caller)]
         public int Id { get; set; }
 
         [Column(Length = 50)]

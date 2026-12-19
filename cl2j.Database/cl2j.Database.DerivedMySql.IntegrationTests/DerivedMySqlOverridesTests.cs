@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.IntegrationTests;
 using cl2j.Database.Databases;
 using cl2j.Database.Testing.DerivedMySql;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,7 +44,7 @@ namespace cl2j.Database.MySql.IntegrationTests
             public string Name { get; set; } = string.Empty;
         }
 
-        private static readonly Type[] Tables = [typeof(DerivedDocument), typeof(DerivedCategory)];
+        private static readonly TestTable[] Tables = [TestTable.Of<DerivedDocument>(), TestTable.Of<DerivedCategory>()];
 
         public async ValueTask InitializeAsync() => await DropAll();
 
@@ -56,8 +57,9 @@ namespace cl2j.Database.MySql.IntegrationTests
         private async Task DropAll()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             foreach (var table in Tables)
-                await connection.DropTableIfExists(table, CancellationToken.None);
+                await table.DropIfExists(session, CancellationToken.None);
         }
 
         private static async Task<string> Raw(DbConnection connection, string sql)
@@ -81,10 +83,11 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task A_table_is_created_as_InnoDB_whatever_the_default_engine_of_the_server()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             //For this session only: the pool resets it when the connection goes back.
             await Raw(connection, "SET SESSION default_storage_engine = MyISAM");
 
-            await connection.CreateTable<DerivedDocument>();
+            await session.Table<DerivedDocument>().CreateTable(Token);
 
             Assert.Equal("InnoDB", await Raw(connection,
                 "SELECT ENGINE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'DerivedDocument'"));
@@ -93,7 +96,7 @@ namespace cl2j.Database.MySql.IntegrationTests
         [Fact]
         public void The_engine_is_a_word_of_its_own_in_the_statement()
             => Assert.EndsWith(" ENGINE=InnoDB",
-                new DerivedMySqlCommandBuilder().GetCreateTableStatement(typeof(DerivedCategory)).Text, StringComparison.Ordinal);
+                new DerivedMySqlCommandBuilder().CreateTableStatement(typeof(DerivedCategory)).Text, StringComparison.Ordinal);
 
         [Fact]
         public async Task A_json_column_is_longtext_and_one_with_a_length_stays_a_varchar()

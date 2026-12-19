@@ -46,10 +46,10 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         {
             var document = new JsonDocumentText("{\"theme\": \"dark\"}");
 
-            await database.Execute("INSERT INTO memos (id, body) VALUES (@id, @body)", new { id = "property", body = document });
+            await database.Execute("INSERT INTO memos (id, body) VALUES (@id, @body)", new { id = "property", body = document }, TestContext.Current.CancellationToken);
             await database.Sql($"INSERT INTO memos (id, body) VALUES ({"hole"}, {document})").Execute(Cancel);
 
-            var rows = await database.Query<HeldRow>("SELECT id, body::text AS held FROM memos ORDER BY id");
+            var rows = await database.Query<HeldRow>("SELECT id, body::text AS held FROM memos ORDER BY id", null, TestContext.Current.CancellationToken);
             Assert.Equal([("hole", "{\"theme\": \"dark\"}"), ("property", "{\"theme\": \"dark\"}")], rows.Select(row => (row.Id, row.Held)));
         }
 
@@ -60,14 +60,14 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
 
             await database.Sql($"INSERT INTO memos (id, body) VALUES ({"hole"}, {none})").Execute(Cancel);
 
-            Assert.Null(Assert.Single(await database.Query<HeldRow>("SELECT id, body::text AS held FROM memos")).Held);
+            Assert.Null(Assert.Single(await database.Query<HeldRow>("SELECT id, body::text AS held FROM memos", null, TestContext.Current.CancellationToken)).Held);
         }
 
         [Fact]
         public async Task A_hole_of_a_type_whose_handler_sets_jsonb_is_compared_with_a_jsonb_column()
         {
-            await database.Execute("INSERT INTO memos (id, body) VALUES (@id, @body)", new { id = "a", body = new JsonDocumentText("{\"n\": 1}") });
-            await database.Execute("INSERT INTO memos (id, body) VALUES (@id, @body)", new { id = "b", body = new JsonDocumentText("{\"n\": 2}") });
+            await database.Execute("INSERT INTO memos (id, body) VALUES (@id, @body)", new { id = "a", body = new JsonDocumentText("{\"n\": 1}") }, TestContext.Current.CancellationToken);
+            await database.Execute("INSERT INTO memos (id, body) VALUES (@id, @body)", new { id = "b", body = new JsonDocumentText("{\"n\": 2}") }, TestContext.Current.CancellationToken);
             var wanted = new JsonDocumentText("{\"n\": 2}");
 
             var rows = await database.Sql($"SELECT id, body::text AS held FROM memos WHERE body = {wanted}").Query<HeldRow>(Cancel);

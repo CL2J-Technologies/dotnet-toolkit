@@ -57,13 +57,13 @@ namespace cl2j.Database.Databases
 
         public DbTransaction? Transaction => finished ? null : transaction;
 
-        public DatabaseTable<T> Table<T>()
+        public IDatabaseTable<T> Table<T>()
         {
             ThrowIfDisposed();
             return new DatabaseTable<T>(this, null);
         }
 
-        public DatabaseTable<T> Table<T>(string name, string? schema = null)
+        public IDatabaseTable<T> Table<T>(string name, string? schema = null)
         {
             ThrowIfDisposed();
             return new DatabaseTable<T>(this, TableName.Create(name, schema));
@@ -75,7 +75,7 @@ namespace cl2j.Database.Databases
             {
                 var sw = Stopwatch.StartNew();
                 var list = await ConnectionExtensions.ReadRows<T>(Context, sql, param, false, cancellationToken);
-                Context.Trace($"GetAll<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
+                Context.Trace($"Query<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
                 return list;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)

@@ -25,9 +25,9 @@ namespace cl2j.Database.MySql.IntegrationTests
                     yield return new StreamedRow { Id = $"more {Guid.NewGuid()}" };
             }
 
-            await Assert.ThrowsAsync<OperationCanceledException>(() => connection.BulkInsert(Source().Take(100_000), cancellation.Token, transaction));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.Database.Use(connection, transaction).Table<StreamedRow>().BulkInsert(Source().Take(100_000), cancellation.Token));
 
-            Assert.Empty(await connection.Query<StreamedRow>((object?)null, TestContext.Current.CancellationToken, transaction));
+            Assert.Empty(await fixture.Database.Use(connection, transaction).Table<StreamedRow>().Query((object?)null, TestContext.Current.CancellationToken));
             await transaction.RollbackAsync(TestContext.Current.CancellationToken);
         }
 

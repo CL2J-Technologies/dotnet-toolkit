@@ -106,7 +106,7 @@ namespace cl2j.Database.Tests
             Ordered = new Comparable(4),
         };
 
-        private static List<ColumnDescriptor> KindColumns()
+        private static IReadOnlyList<ColumnDescriptor> KindColumns()
         {
             var builder = TypeHandlerHarness.SqlServer(b => b
                 .AddTypeHandler<Loose, object>(loose => loose.Value, value => new Loose(value))
@@ -115,7 +115,7 @@ namespace cl2j.Database.Tests
             return TableDescriptorFactory.Create(typeof(Kinds), builder.DatabaseFormatter).Columns;
         }
 
-        private static List<ColumnDescriptor> ContactColumns()
+        private static IReadOnlyList<ColumnDescriptor> ContactColumns()
             => TableDescriptorFactory.Create(typeof(Contact), TypeHandlerHarness.SqlServer().DatabaseFormatter).Columns;
 
         //The value with everything Equals leaves out: its type, the kind of a date, the offset, the scale.
@@ -128,9 +128,9 @@ namespace cl2j.Database.Tests
             _ => Convert.ToString(value, CultureInfo.InvariantCulture),
         };
 
-        private static void AssertSameAsADataTable<T>(List<ColumnDescriptor> columns, params T[] items)
+        private static void AssertSameAsADataTable<T>(IReadOnlyList<ColumnDescriptor> columns, params T[] items)
         {
-            var table = DataTableHelpers.CreateDataTable(items, "T", columns);
+            var table = StoredTable.Create(items, "T", columns);
             using var reader = new EntityDataReader<T>(columns, items);
 
             foreach (DataRow row in table.Rows)
@@ -309,7 +309,7 @@ namespace cl2j.Database.Tests
             }
         }
 
-        private static List<ColumnDescriptor> RowColumns()
+        private static IReadOnlyList<ColumnDescriptor> RowColumns()
             => TableDescriptorFactory.Create(typeof(Row), TypeHandlerHarness.SqlServer().DatabaseFormatter).Columns;
 
         [Fact]

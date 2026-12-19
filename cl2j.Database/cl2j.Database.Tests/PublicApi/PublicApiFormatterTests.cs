@@ -160,13 +160,14 @@ namespace cl2j.Database.Tests.PublicApi
         [Fact]
         public void An_assembly_lists_only_its_public_types_sorted_ordinally()
         {
-            var lines = PublicApiFormatter.Format(typeof(ConnectionExtensions).Assembly);
+            var lines = PublicApiFormatter.Format(typeof(DatabaseExtensions).Assembly);
 
             Assert.Equal(lines.Order(StringComparer.Ordinal), lines);
             Assert.All(lines.Where(l => l.StartsWith("type ", StringComparison.Ordinal)), l => Assert.StartsWith("type public ", l, StringComparison.Ordinal));
-            Assert.Contains("type public static class cl2j.Database.ConnectionExtensions", lines);
-            // An internal type of the package, absent.
+            Assert.Contains("type public static class cl2j.Database.DatabaseExtensions", lines);
+            // An internal type of the package, absent: the JSON options and the constants are not public.
             Assert.DoesNotContain(lines, l => l.Contains("cl2j.Database.Helpers.ParameterTyping ", StringComparison.Ordinal));
+            Assert.DoesNotContain(lines, l => l.Contains("cl2j.Database.ConnectionExtensions", StringComparison.Ordinal));
         }
 
         private static class Generics

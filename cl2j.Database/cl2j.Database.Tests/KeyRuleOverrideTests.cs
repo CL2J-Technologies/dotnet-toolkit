@@ -40,7 +40,7 @@ namespace cl2j.Database.Tests
 
         private sealed class Reading
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public long Id { get; set; }
 
             public int Position { get; set; }
@@ -48,7 +48,7 @@ namespace cl2j.Database.Tests
 
         private sealed class Ticket
         {
-            [Column(Key = KeyType.Key, Length = 50)]
+            [Column(IsKey = true, Length = 50)]
             public string Id { get; set; } = string.Empty;
 
             public int Position { get; set; }
@@ -56,7 +56,7 @@ namespace cl2j.Database.Tests
 
         private sealed class Counter
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int Id { get; set; }
 
             public int Position { get; set; }
@@ -64,7 +64,7 @@ namespace cl2j.Database.Tests
 
         private sealed class Badge
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public Guid Id { get; set; }
 
             public int Position { get; set; }
@@ -72,7 +72,7 @@ namespace cl2j.Database.Tests
 
         private sealed class OptionalBadge
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public Guid? Id { get; set; }
         }
 
@@ -90,13 +90,13 @@ namespace cl2j.Database.Tests
 
         private sealed class Account
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public CustomerId Id { get; set; }
         }
 
         //A connection that carries the builder, as those of a registered database do.
-        private static RecordingDbConnection Connection(ICommandBuilder builder, object? scalar = null)
-            => new RecordingDatabase(builder) { Configure = connection => connection.ScalarResult = scalar }.Open();
+        private static SingleConnectionDatabase Connection(ICommandBuilder builder, object? scalar = null)
+            => new(builder, new RecordingDbConnection { ScalarResult = scalar });
 
         private static TableDescriptor Describe<T>(ICommandBuilder builder)
             => TableDescriptorFactory.Create(typeof(T), builder.DatabaseFormatter);
@@ -106,14 +106,14 @@ namespace cl2j.Database.Tests
         //The insert statement the library ran and the item as it was left.
         private static async Task<string> Insert<T>(ICommandBuilder builder, T item, object? scalar, string? table = null)
         {
-            var connection = Connection(builder, scalar);
+            var database = Connection(builder, scalar);
 
             if (table is null)
-                await connection.Insert(item, Token);
+                await database.Table<T>().Insert(item, Token);
             else
-                await connection.Table<T>(table).Insert(item, Token);
+                await database.Table<T>(table).Insert(item, Token);
 
-            return Assert.Single(connection.Commands).CommandText;
+            return Assert.Single(database.Commands).CommandText;
         }
 
         /// <summary>A provider that only adds the string to the keys its server supplies.</summary>
@@ -130,7 +130,7 @@ namespace cl2j.Database.Tests
             var builder = new SuppliesStrings();
 
             Assert.False(builder.HasIdentityReadBack(Describe<Ticket>(builder).Keys[0]));
-            Assert.Equal("INSERT INTO `Ticket` (`Position`) VALUES (@Position)", builder.GetInsertStatement(typeof(Ticket)).Text);
+            Assert.Equal("INSERT INTO `Ticket` (`Position`) VALUES (@Position)", builder.InsertStatement(typeof(Ticket)).Text);
         }
 
         [Theory]
@@ -153,14 +153,14 @@ namespace cl2j.Database.Tests
         public async Task An_insert_asked_for_a_value_leaves_a_string_key_the_server_supplies_as_it_was(string? table)
         {
             var item = new Ticket { Id = "mine" };
-            var connection = Connection(new SuppliesStrings(), 0UL);
+            var database = Connection(new SuppliesStrings(), 0UL);
 
             if (table is null)
-                await connection.Insert<Ticket, string>(item);
+                await database.Table<Ticket>().Insert<string>(item, Token);
             else
-                await connection.Table<Ticket>(table).Insert<string>(item, Token);
+                await database.Table<Ticket>(table).Insert<string>(item, Token);
 
-            Assert.DoesNotContain("SELECT ID()", Assert.Single(connection.Commands).CommandText);
+            Assert.DoesNotContain("SELECT ID()", Assert.Single(database.Commands).CommandText);
             Assert.Equal("mine", item.Id);
         }
 
@@ -170,13 +170,13 @@ namespace cl2j.Database.Tests
         public async Task A_bulk_insert_leaves_out_a_string_key_the_server_supplies_and_keeps_it_on_the_item(string? table)
         {
             var builder = new SuppliesStrings();
-            var connection = Connection(builder);
+            var database = Connection(builder);
             var item = new Ticket { Id = "mine" };
 
             if (table is null)
-                await connection.BulkInsert([item], Token);
+                await database.Table<Ticket>().BulkInsert([item], Token);
             else
-                await connection.Table<Ticket>(table).BulkInsert([item], Token);
+                await database.Table<Ticket>(table).BulkInsert([item], Token);
 
             Assert.Equal(["Position"], builder.LastBulk!.Columns.Select(c => c.Name));
             Assert.Equal("mine", item.Id);
@@ -228,7 +228,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Create_table_declares_no_identity_for_a_key_the_caller_supplies()
         {
-            var text = OwnRules().GetCreateTableStatement(typeof(Reading)).Text;
+            var text = OwnRules().CreateTableStatement(typeof(Reading)).Text;
 
             Assert.Contains("`Id` BIGINT NOT NULL", text);
             Assert.Contains("PRIMARY KEY (`Id`)", text);
@@ -238,7 +238,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Create_table_declares_a_server_default_for_a_string_key_the_server_supplies()
         {
-            var text = OwnRules().GetCreateTableStatement(typeof(Ticket)).Text;
+            var text = OwnRules().CreateTableStatement(typeof(Ticket)).Text;
 
             Assert.Contains("`Id` VARCHAR(50) DEFAULT UUID() PK", text);
             Assert.DoesNotContain("AUTO PK", text);
@@ -248,7 +248,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Create_table_keeps_the_default_of_a_Guid_key_the_builder_reads_back()
         {
-            var text = new Rules(readsBack: _ => true).GetCreateTableStatement(typeof(Badge)).Text;
+            var text = new Rules(readsBack: _ => true).CreateTableStatement(typeof(Badge)).Text;
 
             Assert.Contains("`Id` CHAR(36) DEFAULT UUID() PK", text);
             Assert.DoesNotContain("AUTO PK", text);
@@ -259,15 +259,15 @@ namespace cl2j.Database.Tests
         {
             var builder = new Rules(serverSupplies: type => type == typeof(Guid?));
 
-            Assert.Contains("DEFAULT UUID() PK", builder.GetCreateTableStatement(typeof(OptionalBadge)).Text);
-            Assert.DoesNotContain("SELECT ID()", builder.GetInsertStatement(typeof(OptionalBadge)).Text);
+            Assert.Contains("DEFAULT UUID() PK", builder.CreateTableStatement(typeof(OptionalBadge)).Text);
+            Assert.DoesNotContain("SELECT ID()", builder.InsertStatement(typeof(OptionalBadge)).Text);
             Assert.False(builder.HasIdentityReadBack(Describe<OptionalBadge>(builder).Keys[0]));
         }
 
         [Fact]
         public void Insert_sends_a_key_the_caller_supplies_and_asks_for_no_identity()
         {
-            var text = OwnRules().GetInsertStatement(typeof(Reading)).Text;
+            var text = OwnRules().InsertStatement(typeof(Reading)).Text;
 
             Assert.Equal("INSERT INTO `Reading` (`Id`,`Position`) VALUES (@Id,@Position)", text);
         }
@@ -277,8 +277,8 @@ namespace cl2j.Database.Tests
         {
             var builder = OwnRules();
 
-            Assert.Equal("INSERT INTO `Ticket` (`Position`) VALUES (@Position)", builder.GetInsertStatement(typeof(Ticket)).Text);
-            Assert.Equal("INSERT INTO `Counter` (`Position`) VALUES (@Position);SELECT ID()", builder.GetInsertStatement(typeof(Counter)).Text);
+            Assert.Equal("INSERT INTO `Ticket` (`Position`) VALUES (@Position)", builder.InsertStatement(typeof(Ticket)).Text);
+            Assert.Equal("INSERT INTO `Counter` (`Position`) VALUES (@Position);SELECT ID()", builder.InsertStatement(typeof(Counter)).Text);
         }
 
         [Theory]
@@ -287,7 +287,7 @@ namespace cl2j.Database.Tests
         public async Task A_bulk_insert_writes_the_columns_the_rules_leave_in(string? table)
         {
             var builder = OwnRules();
-            var connection = Connection(builder);
+            var database = Connection(builder);
 
             await Bulk(new Reading { Id = 5 });
             Assert.Equal(["Id", "Position"], builder.LastBulk!.Columns.Select(c => c.Name));
@@ -298,8 +298,8 @@ namespace cl2j.Database.Tests
 
             Task Bulk<T>(T item)
                 => table is null
-                    ? connection.BulkInsert([item], Token)
-                    : connection.Table<T>(table).BulkInsert([item], Token);
+                    ? database.Table<T>().BulkInsert([item], Token)
+                    : database.Table<T>(table).BulkInsert([item], Token);
         }
 
         [Theory]
@@ -361,9 +361,9 @@ namespace cl2j.Database.Tests
                 readsBack: _ => true,
                 mapper: builtIn => new FirstOfTypeMappers(new FunctionTypeMapper(c => c.Name == "Id" ? new CustomerIdHandler() : null), builtIn));
             var given = Guid.NewGuid();
-            var connection = Connection(builder, given);
+            var database = Connection(builder, given);
 
-            var returned = await connection.Insert<Account, CustomerId>(new Account());
+            var returned = await database.Table<Account>().Insert<CustomerId>(new Account(), Token);
 
             Assert.Equal(new CustomerId(given), returned);
         }

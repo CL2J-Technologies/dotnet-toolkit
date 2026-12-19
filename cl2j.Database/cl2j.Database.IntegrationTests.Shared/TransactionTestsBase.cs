@@ -11,31 +11,34 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(TransactedRow), CancellationToken.None);
-            await connection.CreateTable<TransactedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<TransactedRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<TransactedRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(TransactedRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<TransactedRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.Insert<TIn>(DbConnection, TIn, CancellationToken, DbTransaction)")]
+        [Exercises("IDatabaseTable`1.Insert(T, CancellationToken)")]
         public async Task A_committed_insert_is_visible_afterwards()
         {
             await using var connection = await fixture.OpenAsync();
-            var id = await connection.NewKey<TransactedRow>();
+            var session = fixture.Database.Use(connection);
+            var id = await session.Table<TransactedRow>().NewKey();
 
             await using (var transaction = await connection.BeginTransactionAsync())
             {
-                await connection.Insert(new TransactedRow { Id = id, Label = "kept" }, CancellationToken.None, transaction);
+                await fixture.Database.Use(connection, transaction).Table<TransactedRow>().Insert(new TransactedRow { Id = id, Label = "kept" }, CancellationToken.None);
                 await transaction.CommitAsync();
             }
 
-            var read = await connection.QueryKey<TransactedRow>(id);
+            var read = await session.Table<TransactedRow>().QueryKey(id);
             Assert.NotNull(read);
             Assert.Equal("kept", read.Label);
         }
@@ -44,50 +47,53 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_rolled_back_insert_leaves_nothing_behind()
         {
             await using var connection = await fixture.OpenAsync();
-            var id = await connection.NewKey<TransactedRow>();
+            var session = fixture.Database.Use(connection);
+            var id = await session.Table<TransactedRow>().NewKey();
 
             await using (var transaction = await connection.BeginTransactionAsync())
             {
-                await connection.Insert(new TransactedRow { Id = id, Label = "discarded" }, CancellationToken.None, transaction);
+                await fixture.Database.Use(connection, transaction).Table<TransactedRow>().Insert(new TransactedRow { Id = id, Label = "discarded" }, CancellationToken.None);
                 await transaction.RollbackAsync();
             }
 
-            Assert.Null(await connection.QueryKey<TransactedRow>(id));
+            Assert.Null(await session.Table<TransactedRow>().QueryKey(id));
         }
 
         [Fact]
         public async Task A_rollback_undoes_every_statement_of_the_transaction()
         {
             await using var connection = await fixture.OpenAsync();
-            var first = await connection.NewKey<TransactedRow>();
-            var second = await connection.NewKey<TransactedRow>();
+            var session = fixture.Database.Use(connection);
+            var first = await session.Table<TransactedRow>().NewKey();
+            var second = await session.Table<TransactedRow>().NewKey();
 
             await using (var transaction = await connection.BeginTransactionAsync())
             {
-                await connection.Insert(new TransactedRow { Id = first, Label = "a" }, CancellationToken.None, transaction);
-                await connection.Insert(new TransactedRow { Id = second, Label = "b" }, CancellationToken.None, transaction);
-                await connection.Update(new TransactedRow { Id = first, Label = "changed" }, CancellationToken.None, transaction);
+                await fixture.Database.Use(connection, transaction).Table<TransactedRow>().Insert(new TransactedRow { Id = first, Label = "a" }, CancellationToken.None);
+                await fixture.Database.Use(connection, transaction).Table<TransactedRow>().Insert(new TransactedRow { Id = second, Label = "b" }, CancellationToken.None);
+                await fixture.Database.Use(connection, transaction).Table<TransactedRow>().Update(new TransactedRow { Id = first, Label = "changed" }, CancellationToken.None);
                 await transaction.RollbackAsync();
             }
 
-            Assert.Null(await connection.QueryKey<TransactedRow>(first));
-            Assert.Null(await connection.QueryKey<TransactedRow>(second));
+            Assert.Null(await session.Table<TransactedRow>().QueryKey(first));
+            Assert.Null(await session.Table<TransactedRow>().QueryKey(second));
         }
 
         [Fact]
         public async Task A_delete_inside_a_rolled_back_transaction_does_not_remove_the_row()
         {
             await using var connection = await fixture.OpenAsync();
-            var id = await connection.NewKey<TransactedRow>();
-            await connection.Insert(new TransactedRow { Id = id, Label = "survivor" });
+            var session = fixture.Database.Use(connection);
+            var id = await session.Table<TransactedRow>().NewKey();
+            await session.Table<TransactedRow>().Insert(new TransactedRow { Id = id, Label = "survivor" });
 
             await using (var transaction = await connection.BeginTransactionAsync())
             {
-                await connection.DeleteKey<TransactedRow>(id, CancellationToken.None, transaction);
+                await fixture.Database.Use(connection, transaction).Table<TransactedRow>().DeleteKey(id, CancellationToken.None);
                 await transaction.RollbackAsync();
             }
 
-            Assert.NotNull(await connection.QueryKey<TransactedRow>(id));
+            Assert.NotNull(await session.Table<TransactedRow>().QueryKey(id));
         }
     }
 }

@@ -9,7 +9,7 @@ namespace cl2j.Database.Tests
     [Table("Customer")]
     public sealed class Customer
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Name", Length = 100)]
@@ -23,7 +23,7 @@ namespace cl2j.Database.Tests
     [Table("UnicodeKeyedRow")]
     public sealed class UnicodeKeyedRow
     {
-        [Column(Name = "Slug", Key = KeyType.Key, TypeName = "nvarchar(100)")]
+        [Column(Name = "Slug", IsKey = true, TypeName = "nvarchar(100)")]
         public string Slug { get; set; } = string.Empty;
     }
 
@@ -33,7 +33,7 @@ namespace cl2j.Database.Tests
     [Table("Counter")]
     public sealed class Counter
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "Label", Length = 50)]
@@ -47,10 +47,10 @@ namespace cl2j.Database.Tests
     [Table("TenantScopedRow")]
     public sealed class TenantScopedRow
     {
-        [Column(Name = "TenantId", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "TenantId", IsKey = true, Length = 50)]
         public string TenantId { get; set; } = string.Empty;
 
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Name", Length = 100)]
@@ -64,7 +64,7 @@ namespace cl2j.Database.Tests
     [Table("Invoice", Schema = "billing")]
     public sealed class Invoice
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "CustomerId", Length = 50)]
@@ -214,18 +214,8 @@ namespace cl2j.Database.Tests
     [Table("UnsupportedKeyRow")]
     public sealed class UnsupportedKeyRow
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public bool Id { get; set; }
-    }
-
-    /// <summary>
-    ///     A key the library generates itself, with a prefix.
-    /// </summary>
-    [Table("PrefixedRow")]
-    public sealed class PrefixedRow
-    {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50, KeyPrefix = "cus_")]
-        public string Id { get; set; } = string.Empty;
     }
 
     /// <summary>

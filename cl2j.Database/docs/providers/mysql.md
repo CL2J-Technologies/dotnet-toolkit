@@ -9,22 +9,18 @@ default arrived in 8.0.13. The tests run against `mysql:8.4`.
 
 ## Registering
 
+<!-- compiled: ProvidersMysql1 -->
 ```csharp
-services.AddMySqlDatabase(o => o.ConnectionString = "Server=...;Database=app;User ID=...;Password=...");
-
-// then, from the container
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-await connection.CreateTable<Customer>();
+services.AddMySqlDatabase(o => o.ConnectionString = connectionString);   // "Server=...;Database=app;User ID=...;Password=..."
 ```
 
-`AddMySqlDatabase(configure, IIdentifierGenerator? = null)` mirrors `AddSqlServerDatabase`: it registers the
-command builder, the `DatabaseOptions` and `IDatabase` (a `MySqlDatabase`, which opens a `MySqlConnection` for you),
-validates the options when the host starts, and has a named overload for several configurations. See
-[Getting started](../getting-started.md#3-wire-it-up).
+Then `IDatabase` comes from the container, and `database.Table<Customer>().CreateTable()` makes a table.
 
-`MySql.Register()` and `new MySqlDatabase(connectionString, options, logger)` still work and are obsolete in favour of
-the registration above.
+`AddMySqlDatabase(configure)` mirrors `AddSqlServerDatabase`: it registers the
+command builder, the `DatabaseOptions` and `IDatabase` (a `MySqlDatabase`, which opens a `MySqlConnection` for each call or session),
+validates the options when the host starts, and has a named overload for several configurations, and one that takes the
+factory of a [derived command builder](implementing-a-provider.md#registering-it). See
+[Getting started](../getting-started.md#3-wire-it-up).
 
 A type with no schema lives in the database of the connection (`DATABASE()`): MySQL calls a database
 what SQL Server calls a schema. Names are quoted with backticks.
@@ -65,9 +61,14 @@ The provider declares a `Guid` column `char(36)`, which goes with MySqlConnector
 To store 16 bytes instead, set `GuidFormat=Binary16` in the connection string **and** declare the
 column yourself:
 
+<!-- compiled: ProvidersMysql2 -->
 ```csharp
-[Column(Name = "Id", TypeName = "binary(16)", Key = KeyType.Key, KeySource = KeySource.Caller)]
-public Guid Id { get; set; }
+[Table("BinaryKeyed")]
+public class BinaryKeyed
+{
+    [Column(Name = "Id", TypeName = "binary(16)", IsKey = true, KeySource = KeySource.Caller)]
+    public Guid Id { get; set; }
+}
 ```
 
 - Use `binary(16)`. The bytes are stored in the order the Guid is written.

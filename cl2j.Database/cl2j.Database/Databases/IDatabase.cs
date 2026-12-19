@@ -7,53 +7,60 @@ namespace cl2j.Database.Databases
 {
     public interface IDatabase
     {
-        Task<DbConnection> CreateConnection();
+        /// <summary>
+        ///     The default table of <typeparamref name="T"/> on this database, the one <c>MapTable</c>
+        ///     gave it, else the one its <c>[Table]</c> names, else the one named after the type, with
+        ///     a connection opened for each operation.
+        /// </summary>
+        /// <remarks>
+        ///     Every operation on a table is on the result: <c>Insert</c>, <c>Update</c>, <c>Delete</c>,
+        ///     <c>Query</c> and the others. An implementation that is not a <see cref="BaseDatabase"/>,
+        ///     such as a decorator or a fake, implements this member: a decorator returns the table of
+        ///     the database it wraps, a fake returns a fake <see cref="IDatabaseTable{T}"/>.
+        /// </remarks>
+        IDatabaseTable<T> Table<T>();
 
-        Task<int> Execute(string sql, object? param = null);
-
-        Task<string> NewKey<T>();
-        Task<T> Insert<T>(T t) where T : class;
-        Task<T> Update<T>(T t) where T : class;
-        Task Update<T, TValue>(T t, string columnName, TValue value) where T : class;
-        Task DeleteKey<T>(object key) where T : class;
-
-        Task<string> BuildSelectStatement<T>(string? sqlStatement = null);
-
-        Task<List<T>> Query<T>();
-        Task<List<T>> Query<T>(string sql, object? param = null);
-        Task<List<T>> Query<T>(object? param);
+        /// <summary>Another table holding <typeparamref name="T"/> on this database, with a connection opened for each operation.</summary>
+        /// <param name="name">The name of the table, as one identifier: a dot is part of it. It is quoted, whatever it holds.</param>
+        /// <param name="schema">Its schema; <c>null</c> for the default one of the server. Nothing is inherited from <c>[Table]</c> or <c>MapTable</c>.</param>
+        /// <exception cref="ArgumentException">The name is blank, or a schema is given and is blank.</exception>
+        IDatabaseTable<T> Table<T>(string name, string? schema = null);
 
         /// <summary>
-        ///     <see cref="Query{T}()"/>, streamed: rows are handed over one at a time as they are read,
+        ///     Runs a statement that returns no rows, and returns the number of rows it affected. The
+        ///     operations on a table (<c>Insert</c>, <c>Update</c>, <c>Delete</c>, <c>Query</c> and the
+        ///     others) are on <c>Table&lt;T&gt;()</c>.
+        /// </summary>
+        Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        ///     Runs raw SQL and returns every row as a <typeparamref name="T"/>. The properties of
+        ///     <paramref name="param"/> are the parameters of the statement. To read a table by
+        ///     example, use <c>Table&lt;T&gt;().Query(filter)</c>.
+        /// </summary>
+        Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        ///     <see cref="Query{T}(string, object?, CancellationToken)"/>, streamed: rows are handed over one at a time as they are read,
         ///     so memory stays flat whatever the size of the result.
         ///
         ///     <para>
         ///     The database opens a connection when the enumeration starts, and holds it, with the
         ///     command and the data reader, until the enumeration ends: at the last row, on an early
         ///     <c>break</c> or an exception, or on cancellation. Enumerate to the end or dispose the
-        ///     enumerator (<c>await foreach</c> does) or the connection stays out of the pool. The
-        ///     same goes for <see cref="QueryStream{T}(string, object?, CancellationToken)"/> and
-        ///     <see cref="QueryStream{T}(object?, CancellationToken)"/>.
+        ///     enumerator (<c>await foreach</c> does) or the connection stays out of the pool.
         ///     </para>
         ///
         ///     <para>
-        ///     These members have default implementations so that a class implementing this interface
-        ///     before streaming existed keeps compiling. The default does not stream: it awaits the
-        ///     matching <c>Query</c> overload, buffers the whole result, then yields the rows, checking
-        ///     the token before the query and between rows. <see cref="BaseDatabase"/> overrides them
-        ///     with real streaming; an implementation that wants streaming does the same.
+        ///     This member has a default implementation so that a class implementing this interface
+        ///     before streaming existed keeps compiling. The default does not stream: it awaits
+        ///     <see cref="Query{T}(string, object?, CancellationToken)"/>, buffers the whole result, then yields the rows,
+        ///     checking the token before the query and between rows. <see cref="BaseDatabase"/>
+        ///     overrides it with real streaming; an implementation that wants streaming does the same.
         ///     </para>
         /// </summary>
-        IAsyncEnumerable<T> QueryStream<T>(CancellationToken cancellationToken = default)
-            => Buffered(() => Query<T>(), cancellationToken);
-
-        /// <inheritdoc cref="QueryStream{T}(CancellationToken)"/>
         IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
-            => Buffered(() => Query<T>(sql, param), cancellationToken);
-
-        /// <inheritdoc cref="QueryStream{T}(CancellationToken)"/>
-        IAsyncEnumerable<T> QueryStream<T>(object? param, CancellationToken cancellationToken = default)
-            => Buffered(() => Query<T>(param), cancellationToken);
+            => Buffered(() => Query<T>(sql, param, cancellationToken), cancellationToken);
 
         private static async IAsyncEnumerable<T> Buffered<T>(Func<Task<List<T>>> query, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
@@ -66,12 +73,12 @@ namespace cl2j.Database.Databases
             }
         }
 
-        Task<T?> QuerySingle<T>(string sql, object? param = null);
-        Task<T?> QuerySingle<T>(object param);
-
-        Task<List<T>> QueryKeys<T>(IEnumerable<string> keys);
-
-        Task<bool> Exists<T>(object param);
+        /// <summary>
+        ///     Runs raw SQL and returns its first row as a <typeparamref name="T"/>, or the default of
+        ///     <typeparamref name="T"/> when there is none. To read a row of a table by example, use
+        ///     <c>Table&lt;T&gt;().QuerySingle(filter)</c>.
+        /// </summary>
+        Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default);
 
         /// <summary>
         ///     A session over a connection of this database, opened from the pool, with no
@@ -122,7 +129,7 @@ namespace cl2j.Database.Databases
         /// </summary>
         /// <remarks>
         ///     <para>
-        ///     A distinct entry, not an overload of <see cref="Query{T}(string, object?)"/>: an
+        ///     A distinct entry, not an overload of <see cref="Query{T}(string, object?, CancellationToken)"/>: an
         ///     interpolated string passed to the <c>string</c> members keeps its meaning, its values
         ///     written into the text. See <see cref="SqlStatement"/> for the parameters, and
         ///     <see cref="SqlInterpolatedStringHandler"/> for the holes it refuses.

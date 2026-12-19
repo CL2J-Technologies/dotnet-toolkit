@@ -18,8 +18,9 @@ The types live in `cl2j.Database.Configuration`.
 
 ## A class without attributes
 
+<!-- compiled: ModelConfiguration1 -->
 ```cs
-public sealed class EcPlainItem
+public sealed class PlainItem
 {
     public Guid Id { get; set; }
 
@@ -27,26 +28,36 @@ public sealed class EcPlainItem
 
     public List<string> Tags { get; set; } = [];
 
-    //Get-only: a read could not fill it, so it must not be a column.
+    // Get-only: a read could not fill it, so it must not be a column.
     public int TagCount => Tags.Count;
 }
+```
 
-fixture.AddDatabase(services, null, o => o.ConnectionString = fixture.ConnectionString)
-    .Entity<EcPlainItem>(e =>
+<!-- compiled: ModelConfiguration2 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .Entity<PlainItem>(e =>
     {
-        e.Table("EcPlainItems");
+        e.Table("PlainItems");
         e.Key(o => o.Id).Generated(new GuidV7KeyGenerator());
         e.Column(o => o.Label).Length(50).Required();
         e.Column(o => o.Tags).Json();
         e.Ignore(o => o.TagCount);
     });
+await using var provider = services.BuildServiceProvider();
+
+var items = provider.GetRequiredService<IDatabase>().Table<PlainItem>();
+await items.CreateTableIfRequired();
+var item = new PlainItem { Label = "first", Tags = ["a", "b"] };
+await items.Insert(item);                                   // item.Id is a version 7 Guid
+var again = await items.QueryKey(item.Id);                  // the list is read back too
 ```
 
-`CreateTable` makes `EcPlainItems` with `Id`, `Label` (length 50, `NOT NULL`) and `Tags` (JSON);
+`CreateTable` makes `PlainItems` with `Id`, `Label` (length 50, `NOT NULL`) and `Tags` (JSON);
 `Insert` sets a version 7 `Guid` key; `QueryKey` reads the row back, the list included.
 
 Proven by `EntityConfigurationTestsBase.A_class_without_attributes_is_created_inserted_and_read_through_code_configuration`
-(SQL Server, MySQL and PostgreSQL; `fixture.AddDatabase` is `AddSqlServerDatabase` or its siblings).
+(SQL Server, MySQL and PostgreSQL).
 
 ## What can be set
 
@@ -68,20 +79,32 @@ Proven by `EntityConfigurationTestsBase.A_class_without_attributes_is_created_in
 | `Default(sql)` | `[Column(Default = ...)]` |
 | `ForeignKey(name, referenceTable, referenceField, referenceSchema = null)` | `[ForeignKey]` |
 
-In the samples below, copied from the tests, `Describe<T>(b => ...)` registers a SQL Server database,
-gives its builder to the lambda (`b` is what `AddSqlServerDatabase` returns) and returns how `T` is
-described on it.
+Every setting of a column, on a property that has none of them:
 
+<!-- compiled: ModelConfiguration3 -->
 ```cs
-var table = Describe<EcPlainOrder>(b => b.Entity<EcPlainOrder>(e => e.Column(o => o.Note)
-    .Name("Remark")
-    .TypeName("nvarchar(33)")
-    .Length(33)
-    .Decimals(2)
-    .Required()
-    .Json()
-    .Default("'none'")
-    .ForeignKey("FK_Remarks", "Remarks", "Code", "ref")));
+public sealed class PlainOrder
+{
+    public Guid Id { get; set; }
+
+    public string Label { get; set; } = string.Empty;
+
+    public string? Note { get; set; }
+}
+```
+
+<!-- compiled: ModelConfiguration4 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .Entity<PlainOrder>(e => e.Column(o => o.Note)
+        .Name("Remark")
+        .TypeName("nvarchar(33)")
+        .Length(33)
+        .Decimals(2)
+        .Required()
+        .Json()
+        .Default("'none'")
+        .ForeignKey("FK_Remarks", "Remarks", "Code", "ref"));
 ```
 
 Proven by `EntityConfigurationTests.Each_setting_of_a_column_reaches_the_descriptor`, and per member of
@@ -91,20 +114,23 @@ column): `EntityConfigurationTests.The_length_and_decimals_given_in_code_reach_c
 
 ## Overriding an attribute
 
+<!-- compiled: ModelConfiguration5 -->
 ```cs
-[Table("EcOverridden")]
-public sealed class EcOverriddenRow
+[Table("Overridden")]
+public sealed class OverriddenRow
 {
-    [Column(Key = KeyType.Key, Length = 20)]
+    [Column(IsKey = true, Length = 20)]
     public string Code { get; set; } = string.Empty;
 
     [Column(Name = "OldCaption", Length = 10)]
     public string Caption { get; set; } = string.Empty;
 }
+```
 
-fixture.AddDatabase(services, null, o => o.ConnectionString = fixture.ConnectionString)
-    // ... the configuration of EcPlainItem above ...
-    .Entity<EcOverriddenRow>(e => e.Column(o => o.Caption).Name("Caption").Length(60));
+<!-- compiled: ModelConfiguration6 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .Entity<OverriddenRow>(e => e.Column(o => o.Caption).Name("Caption").Length(60));
 ```
 
 The table has a `Caption` column of length 60 and no `OldCaption`; `Code` keeps its attribute, key
@@ -119,12 +145,28 @@ source given in code replaces the attribute's whole key declaration ([Keys](#key
 
 ## Including and leaving out properties
 
+<!-- compiled: ModelConfiguration7 -->
 ```cs
-var table = Describe<EcAttributedRow>(b => b.Entity<EcAttributedRow>(e =>
+public sealed class AttributedRow
 {
-    e.Column(o => o.Hidden);
-    e.Ignore(o => o.Visible);
-}));
+    public int Id { get; set; }
+
+    [Ignore]
+    public string Hidden { get; set; } = string.Empty;
+
+    [Column(Length = 20)]
+    public string Visible { get; set; } = string.Empty;
+}
+```
+
+<!-- compiled: ModelConfiguration8 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .Entity<AttributedRow>(e =>
+    {
+        e.Column(o => o.Hidden);
+        e.Ignore(o => o.Visible);
+    });
 ```
 
 `Hidden` carries `[Ignore]` and becomes a column; `Visible` carries `[Column]` and is left out.
@@ -137,18 +179,19 @@ Proven by `EntityConfigurationTests.Column_includes_a_property_the_attribute_ign
 
 Several `Entity<T>` calls for the same type and database add up, and the last one wins for a setting:
 
+<!-- compiled: ModelConfiguration9 -->
 ```cs
-var table = Describe<EcPlainOrder>(b => b
-    .Entity<EcPlainOrder>(e =>
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .Entity<PlainOrder>(e =>
     {
         e.Column(o => o.Note).Length(10).Required();
         e.Ignore(o => o.Label);
     })
-    .Entity<EcPlainOrder>(e =>
+    .Entity<PlainOrder>(e =>
     {
         e.Column(o => o.Note).Length(20);
         e.Column(o => o.Label);
-    }));
+    });
 // Note: Length 20, still Required; Label is a column again.
 ```
 
@@ -168,13 +211,29 @@ applies unchanged; the code only declares it.
 | `Generated<TGenerator>()` | `[Column(KeyGenerator = typeof(TGenerator))]` |
 | `FromCaller().Generated(g)` | `[Column(KeySource = KeySource.Caller, KeyGenerator = ...)]`: the caller supplies the key, and `g` only serves `NewKey` |
 
+<!-- compiled: ModelConfiguration10 -->
+```cs
+public sealed class NumberedRow
+{
+    public int Number { get; set; }
+
+    [Column(Length = 20)]
+    public string Label { get; set; } = string.Empty;
+}
+```
+
+<!-- compiled: ModelConfiguration11 -->
 ```cs
 var generator = new GuidV7KeyGenerator();
 
-var server = Describe<EcIntRow>(b => b.Entity<EcIntRow>(e => e.Key(o => o.Number).FromServer())).Keys.Single();
-var caller = Describe<EcIntRow>(b => b.Entity<EcIntRow>(e => e.Key(o => o.Number).FromCaller())).Keys.Single();
-var generated = Describe<EcPlainOrder>(b => b.Entity<EcPlainOrder>(e => e.Key(o => o.Id).Generated(generator))).Keys.Single();
-var callerWithGenerator = Describe<EcPlainOrder>(b => b.Entity<EcPlainOrder>(e => e.Key(o => o.Id).FromCaller().Generated(generator))).Keys.Single();
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .Entity<NumberedRow>(e => e.Key(o => o.Number).FromServer());
+services.AddSqlServerDatabase("caller", o => o.ConnectionString = connectionString)
+    .Entity<NumberedRow>(e => e.Key(o => o.Number).FromCaller());
+services.AddSqlServerDatabase("generated", o => o.ConnectionString = connectionString)
+    .Entity<PlainOrder>(e => e.Key(o => o.Id).Generated(generator));
+services.AddSqlServerDatabase("callerWithGenerator", o => o.ConnectionString = connectionString)
+    .Entity<PlainOrder>(e => e.Key(o => o.Id).FromCaller().Generated(generator));
 ```
 
 Proven by `EntityConfigurationTests.Each_source_of_a_key_given_in_code_reaches_the_descriptor`.
@@ -187,12 +246,11 @@ Proven by `EntityConfigurationTests.Each_source_of_a_key_given_in_code_reaches_t
   (`EntityConfigurationTests.A_key_given_in_code_joins_the_keys_the_attributes_declare`). The `Id`
   convention applies only when neither declares a key
   (`EntityConfigurationTests.Without_a_key_in_code_or_in_the_attributes_the_Id_convention_applies`).
-- **A key source given in code replaces the attribute's whole key declaration**: `Key`, `KeyPrefix`,
-  `KeySource` and `KeyGenerator`. On a property declared `[Column(Key = KeyType.AutoGeneratedKey,
-  KeyPrefix = "old_", Length = 40)]`, `Key(o => o.Id).FromCaller()` gives a caller key with no generator
-  and no prefix, with its `Length` kept, and no "mixes the 6.7 and 7.0 key declarations" error.
+- **A key source given in code replaces the attribute's whole key declaration**: `IsKey`, `KeySource` and
+  `KeyGenerator`. On a property declared `[Column(KeyGenerator = typeof(OrderKeys), Length = 40)]`,
+  `Key(o => o.Id).FromCaller()` gives a caller key with no generator, with its `Length` kept.
   `Key(o => o.Id)` with no source call keeps the attribute's declaration
-  (`EntityConfigurationTests.A_key_source_given_in_code_replaces_the_6_7_declaration_of_the_property`,
+  (`EntityConfigurationTests.A_key_source_given_in_code_replaces_the_declaration_of_the_property`,
   `EntityConfigurationTests.A_key_given_in_code_without_a_source_keeps_the_declaration_of_the_attribute`).
 - **The source and the generator are two settings**, each won by the last call. `FromServer()` with a
   generator, or on a key that is not a single `int`, `long` or `Guid`, fails as its attribute does, when
@@ -208,21 +266,33 @@ created, and the database keeps that instance. A generator an attribute names
 (`[Column(KeyGenerator = typeof(X))]`) is never taken from the container: it is made with its
 parameterless constructor.
 
+<!-- compiled: ModelConfiguration12 -->
 ```cs
-/// <summary>A service the container holds, which <see cref="EcSeededGenerator"/> needs.</summary>
-public sealed record EcSeed(long Value);
+/// <summary>A service the container holds, which <see cref="SeededGenerator"/> needs.</summary>
+public sealed record Seed(long Value);
 
 /// <summary>Not registered itself: made from the container, which holds its seed.</summary>
-public sealed class EcSeededGenerator(EcSeed seed) : KeyGenerator<long>
+public sealed class SeededGenerator(Seed seed) : KeyGenerator<long>
 {
     private long last = seed.Value;
 
     public override long NewKey(ColumnDescriptor column) => Interlocked.Increment(ref last);
 }
 
-var key = Describe<EcLongRow>(
-    b => b.Entity<EcLongRow>(e => e.Key(o => o.Id).Generated<EcSeededGenerator>()),
-    services => services.AddSingleton(new EcSeed(40))).Keys.Single();
+public sealed class LongKeyed
+{
+    public long Id { get; set; }
+
+    [Column(Length = 20)]
+    public string Label { get; set; } = string.Empty;
+}
+```
+
+<!-- compiled: ModelConfiguration13 -->
+```cs
+services.AddSingleton(new Seed(40));
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .Entity<LongKeyed>(e => e.Key(o => o.Id).Generated<SeededGenerator>());
 ```
 
 Proven by `EntityConfigurationTests.A_generator_type_that_is_not_registered_is_made_with_the_services_of_the_database`
@@ -245,13 +315,13 @@ an attribute names is made with its parameterless constructor, once per database
 A configuration belongs to the database whose builder it is called on, by name. Another database keeps
 its own configuration, or none:
 
+<!-- compiled: ModelConfiguration14 -->
 ```cs
-var services = new ServiceCollection();
-services.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString)
-    .Entity<EcPlainOrder>(e => e.Column(o => o.Note).Name("DefaultNote"));
-services.AddSqlServerDatabase("europe", o => o.ConnectionString = ConnectionString)
-    .Entity<EcPlainOrder>(e => e.Column(o => o.Note).Name("EuropeNote"));
-services.AddSqlServerDatabase("plain", o => o.ConnectionString = ConnectionString);
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .Entity<PlainOrder>(e => e.Column(o => o.Note).Name("DefaultNote"));
+services.AddSqlServerDatabase("europe", o => o.ConnectionString = connectionString)
+    .Entity<PlainOrder>(e => e.Column(o => o.Note).Name("EuropeNote"));
+services.AddSqlServerDatabase("plain", o => o.ConnectionString = connectionString);
 ```
 
 The column of `Note` is `DefaultNote` on the default database, `EuropeNote` on `europe` and `Note` on
@@ -305,13 +375,20 @@ and, on a real server, `EntityConfigurationTestsBase.Two_databases_on_one_server
   `OptionsValidationException`, beside any invalid option. Its failures name the type, and the property
   when a column or a key is invalid; a table named twice names the type only.
 
+  <!-- compiled: ModelConfiguration15 -->
   ```cs
-  using var host = Host(s => s.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString)
-      .Entity<EcPlainOrder>(e => e.Key(o => o.Label).FromServer()));
+  services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+      .Entity<PlainOrder>(e => e.Key(o => o.Label).FromServer());      // a string key cannot come from the server
 
-  var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
-
-  Assert.Contains(exception.Failures, f => f.Contains("EcPlainOrder.Label", StringComparison.Ordinal));
+  await using var provider = services.BuildServiceProvider();
+  try
+  {
+      provider.GetRequiredService<IDatabase>();
+  }
+  catch (OptionsValidationException exception)
+  {
+      Console.WriteLine(exception.Failures.First());                   // names PlainOrder.Label
+  }
   ```
 
   Proven by `EntityConfigurationTests.An_invalid_model_stops_the_host_at_start_with_the_validation_of_the_options`,
@@ -331,8 +408,8 @@ provider packages do; another one fails with a `DatabaseException` about the ent
 
 A [type mapper](extending.md#extend-the-type-mapping) or a provider reads a column's settings from
 the `ColumnDescriptor`: `column.Length`, `column.Decimals`, `column.Required`, `column.Json`,
-`column.TypeName`, `column.Default`. These are the resolved settings, code included. A hook written for
-6.7 that reads `column.ColumnAtribute` still sees the settings given in code: for a column configured in
+`column.TypeName`, `column.Default`. These are the resolved settings, code included. A hook that reads
+`column.ColumnAttribute` still sees the settings given in code: for a column configured in
 code that attribute is a merged copy, and the attribute on the property is not changed. A column the code
 does not configure keeps the attribute of its property.
 
@@ -370,6 +447,7 @@ Proven by `EntityConfigurationTests.A_type_whose_reads_the_code_does_not_change_
 Rules that apply to every class of one database, so that a model with a consistent naming scheme or
 key rule needs no attribute and no `Entity<T>` per class.
 
+<!-- compiled: ModelConfiguration16 -->
 ```cs
 public class CustomerOrder
 {
@@ -379,7 +457,10 @@ public class CustomerOrder
 
     public string? DeliveryNote { get; set; }
 }
+```
 
+<!-- compiled: ModelConfiguration17 -->
+```cs
 services.AddPostgreSqlDatabase(o => o.ConnectionString = connectionString)
     .Conventions(c => c
         .TableName(type => NamingConventions.SnakeCase(type.Name))
@@ -407,7 +488,7 @@ setting.
 
 - **Names.** A name a rule gives behaves as the same name given by `[Table]` or `[Column(Name)]` in
   everything the library writes and reads: statements and their parameters, reads, bulk insert, DDL, and
-  `column.ColumnAtribute` in a type hook. A class that raw SQL rows are read into follows the column
+  `column.ColumnAttribute` in a type hook. A class that raw SQL rows are read into follows the column
   rule too: name the columns of the result as the rule names them. The table and key rules are not asked
   about an anonymous filter object. The column name `UpdateColumn` takes is the one the column has, as with
   `[Column(Name)]`.

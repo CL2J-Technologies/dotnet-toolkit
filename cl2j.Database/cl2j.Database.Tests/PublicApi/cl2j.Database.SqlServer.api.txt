@@ -1,25 +1,21 @@
 ctor public cl2j.Database.SqlServer.SqlServerCommandBuilder()
-ctor public cl2j.Database.SqlServer.SqlServerCommandBuilder(cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator)
-ctor public cl2j.Database.SqlServer.SqlServerDatabase(string connectionString, cl2j.Database.Databases.DatabaseOptions options, Microsoft.Extensions.Logging.ILogger logger)
 ctor public cl2j.Database.SqlServer.SqlServerDatabase(string connectionString, cl2j.Database.Databases.DatabaseOptions options, Microsoft.Extensions.Logging.ILogger logger, cl2j.Database.CommandBuilders.ICommandBuilder commandBuilder)
 method protected override System.Threading.Tasks.Task cl2j.Database.SqlServer.SqlServerCommandBuilder.WriteBulkAsync(cl2j.Database.CommandBuilders.BulkWrite write, System.Threading.CancellationToken cancellationToken)
+method protected override System.Threading.Tasks.Task<System.Data.Common.DbConnection> cl2j.Database.SqlServer.SqlServerDatabase.CreateConnection()
 method protected override bool cl2j.Database.SqlServer.SqlServerCommandBuilder.IsParameterName(string name)
 method protected override string cl2j.Database.SqlServer.SqlServerCommandBuilder.GetIdentityRetrieval(cl2j.Database.Descriptors.TableDescriptor table, cl2j.Database.Descriptors.ColumnDescriptor identity)
 method protected override string cl2j.Database.SqlServer.SqlServerCommandBuilder.GetJsonColumnType(cl2j.Database.DataAnnotations.ColumnAttribute attribute)
 method protected override string cl2j.Database.SqlServer.SqlServerCommandBuilder.QuoteIdentifier(string name)
 method protected override string? cl2j.Database.SqlServer.SqlServerCommandBuilder.MapClrType(System.Type type, cl2j.Database.Descriptors.ColumnDescriptor column)
-method public override System.Threading.Tasks.Task<System.Data.Common.DbConnection> cl2j.Database.SqlServer.SqlServerDatabase.CreateConnection()
 method public override bool cl2j.Database.SqlServer.SqlServerCommandBuilder.Support(System.Data.Common.DbConnection connection)
-method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.SqlServer.SqlServerDatabaseExtensions.AddSqlServerDatabase(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator = null)
-method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.SqlServer.SqlServerDatabaseExtensions.AddSqlServerDatabase(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator = null)
+method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.SqlServer.SqlServerDatabaseExtensions.AddSqlServerDatabase(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<cl2j.Database.Databases.DatabaseOptions> configure)
+method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.SqlServer.SqlServerDatabaseExtensions.AddSqlServerDatabase(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.SqlServer.SqlServerDatabaseExtensions.AddSqlServerDatabase<TBuilder>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, System.Func<System.IServiceProvider, TBuilder> builder) where TBuilder : cl2j.Database.SqlServer.SqlServerCommandBuilder
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.SqlServer.SqlServerDatabaseExtensions.AddSqlServerDatabase<TBuilder>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, System.Func<System.IServiceProvider, TBuilder> builder) where TBuilder : cl2j.Database.SqlServer.SqlServerCommandBuilder
-method public static void cl2j.Database.SqlServer.SqlServer.Register(cl2j.Database.CommandBuilders.IIdentifierGenerator? identifierGenerator = null)
 property protected override System.StringComparer cl2j.Database.SqlServer.SqlServerCommandBuilder.ParameterNameComparer { get; }
 property protected override string cl2j.Database.SqlServer.SqlServerCommandBuilder.GuidKeyDeclaration { get; }
 property protected override string cl2j.Database.SqlServer.SqlServerCommandBuilder.IdentityKeyDeclaration { get; }
 property protected override string? cl2j.Database.SqlServer.SqlServerCommandBuilder.DefaultSchemaName { get; }
 type public class cl2j.Database.SqlServer.SqlServerCommandBuilder : cl2j.Database.CommandBuilders.RelationalCommandBuilder, cl2j.Database.CommandBuilders.ICommandBuilder, cl2j.Database.Descriptors.IDatabaseFormatter
 type public class cl2j.Database.SqlServer.SqlServerDatabase : cl2j.Database.Databases.BaseDatabase, cl2j.Database.Databases.IDatabase
-type public static class cl2j.Database.SqlServer.SqlServer
 type public static class cl2j.Database.SqlServer.SqlServerDatabaseExtensions

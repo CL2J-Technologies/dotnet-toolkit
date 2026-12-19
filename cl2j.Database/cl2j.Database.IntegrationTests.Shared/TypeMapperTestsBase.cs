@@ -41,10 +41,11 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_mapper_that_only_names_column_types_keeps_the_generated_reader()
         {
             await using var provider = Build(b => b.AddTypeHandler(new EmailHandler()).UseTypeMapper(ours => new Days(ours)));
-            await using var connection = await Create<MappedPaper>(provider);
+            await using var session = await Create<MappedPaper>(provider);
+            var connection = session.Connection;
 
-            Assert.Equal(!DisableGeneratedReaders, Reader<MappedPaper>(connection).IsGenerated);
-            await RoundTrip(connection);
+            Assert.Equal(!DisableGeneratedReaders, Reader<MappedPaper>(provider.GetRequiredService<IDatabase>()).IsGenerated);
+            await RoundTrip(session);
         }
 
         [Fact]
@@ -52,11 +53,12 @@ namespace cl2j.Database.IntegrationTests
         {
             var yes = new Flag("Y", "N");
             await using var provider = Build(b => b.AddTypeHandler(new EmailHandler()).UseTypeMapper(ours => new Extended(ours, yes)));
-            await using var connection = await Create<MappedPaper>(provider);
+            await using var session = await Create<MappedPaper>(provider);
+            var connection = session.Connection;
 
-            Assert.False(Reader<MappedPaper>(connection).IsGenerated);
-            await RoundTrip(connection);
-            await connection.Insert(Paper("first", true));
+            Assert.False(Reader<MappedPaper>(provider.GetRequiredService<IDatabase>()).IsGenerated);
+            await RoundTrip(session);
+            await session.Table<MappedPaper>().Insert(Paper("first", true));
             Assert.Equal("Y", await Scalar(connection, "SELECT [Active] FROM [MappedPapers] WHERE [Id] = 'first'"));
         }
 
@@ -64,10 +66,11 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_replaced_mapper_decides_every_column()
         {
             await using var provider = Build(b => b.UseTypeMapper(_ => new Replacement()));
-            await using var connection = await Create<MappedPaper>(provider);
+            await using var session = await Create<MappedPaper>(provider);
+            var connection = session.Connection;
 
-            await RoundTrip(connection);
-            await connection.BulkInsert([Paper("first", true)]);
+            await RoundTrip(session);
+            await session.Table<MappedPaper>().BulkInsert([Paper("first", true)]);
             Assert.Equal("Y",await Scalar(connection, "SELECT [Active] FROM [MappedPapers] WHERE [Id] = 'first'"));
             Assert.Equal("Y", await Scalar(connection, "SELECT [Archived] FROM [MappedPapers] WHERE [Id] = 'first'"));
         }
@@ -85,69 +88,71 @@ namespace cl2j.Database.IntegrationTests
             await using var provider = services.BuildServiceProvider();
             var yes = provider.GetRequiredKeyedService<IDatabase>("yes");
             var oui = provider.GetRequiredKeyedService<IDatabase>("oui");
-            await using var connection = await yes.CreateConnection();
-            await connection.CreateTable<MappedPaper>();
+            await using var connectionSession = await yes.OpenSession();
+            var connection = connectionSession.Connection;
+            await connectionSession.Table<MappedPaper>().CreateTable();
 
-            await yes.Insert(Paper("first", true));
-            await oui.Insert(Paper("second", true));
-            await using var other = await oui.CreateConnection();
-            await other.BulkInsert([Paper("third", true)]);
+            await yes.Table<MappedPaper>().Insert(Paper("first", true));
+            await oui.Table<MappedPaper>().Insert(Paper("second", true));
+            await using var otherSession = await oui.OpenSession();
+            await otherSession.Table<MappedPaper>().BulkInsert([Paper("third", true)]);
 
             Assert.Equal("Y", await Scalar(connection, "SELECT [Active] FROM [MappedPapers] WHERE [Id] = 'first'"));
             Assert.Equal("O", await Scalar(connection, "SELECT [Active] FROM [MappedPapers] WHERE [Id] = 'second'"));
             Assert.Equal("O", await Scalar(connection, "SELECT [Active] FROM [MappedPapers] WHERE [Id] = 'third'"));
-            Assert.True((await yes.QuerySingle<MappedPaper>(new { Id = "first" }))!.Active);
-            Assert.True((await oui.QuerySingle<MappedPaper>(new { Id = "second" }))!.Active);
+            Assert.True((await yes.Table<MappedPaper>().QuerySingle(new { Id = "first" }))!.Active);
+            Assert.True((await oui.Table<MappedPaper>().QuerySingle(new { Id = "second" }))!.Active);
             //The first database again, after the second has read the same type.
-            Assert.Equal("first", Assert.Single(await yes.Query<MappedPaper>(new { Active = true })).Id);
+            Assert.Equal("first", Assert.Single(await yes.Table<MappedPaper>().Query(new { Active = true })).Id);
         }
 
         [Fact]
         public async Task Handlers_that_only_a_mapper_gives_serve_the_identity_too()
         {
             await using var provider = Build(b => b.UseTypeMapper(ours => new Domain(ours)));
-            await using var connection = await Create<HandledOrder>(provider);
+            await using var session = await Create<HandledOrder>(provider);
+            var connection = session.Connection;
             var order = new HandledOrder { Contact = new Email("a@example.com"), Total = new Money(12.5m), Customer = new CustomerId(Guid.NewGuid()), Parent = new OrderId(3) };
 
-            var returned = await connection.Insert<HandledOrder, OrderId>(order);
-            await connection.BulkInsert([new HandledOrder { Contact = new Email("b@example.com"), Customer = new CustomerId(Guid.NewGuid()) }]);
+            var returned = await session.Table<HandledOrder>().Insert<OrderId>(order);
+            await session.Table<HandledOrder>().BulkInsert([new HandledOrder { Contact = new Email("b@example.com"), Customer = new CustomerId(Guid.NewGuid()) }]);
 
             Assert.True(returned.Value > 0);
             Assert.Equal(returned, order.Id);
-            var found = await connection.QueryKey<HandledOrder>(returned);
+            var found = await session.Table<HandledOrder>().QueryKey(returned);
             Assert.Equal((order.Contact, order.Total, order.Customer, order.Parent), (found!.Contact, found.Total, found.Customer, found.Parent));
-            Assert.Equal("b@example.com", Assert.Single(await connection.Query<HandledOrder>(new { Contact = new Email("b@example.com") })).Contact.Address);
+            Assert.Equal("b@example.com", Assert.Single(await session.Table<HandledOrder>().Query(new { Contact = new Email("b@example.com") })).Contact.Address);
         }
 
-        private static async Task RoundTrip(DbConnection connection)
+        private static async Task RoundTrip(IDatabaseSession session)
         {
             var first = Paper("first", true);
             var second = Paper("second", false);
-            await connection.Insert(first);
-            await connection.BulkInsert([second]);
+            await session.Table<MappedPaper>().Insert(first);
+            await session.Table<MappedPaper>().BulkInsert([second]);
 
             //The column is a date, so the time of day is gone.
-            AssertSame(first, await connection.QueryKey<MappedPaper>("first"));
-            AssertSame(second, Assert.Single(await connection.Query<MappedPaper>(new { Active = false })));
-            Assert.Equal(2, (await connection.Query<MappedPaper>(new { Day = first.Day.Date })).Count);
+            AssertSame(first, await session.Table<MappedPaper>().QueryKey("first"));
+            AssertSame(second, Assert.Single(await session.Table<MappedPaper>().Query(new { Active = false })));
+            Assert.Equal(2, (await session.Table<MappedPaper>().Query(new { Day = first.Day.Date })).Count);
 
             first.Active = false;
             first.Title = null;
             first.Contact = null;
             first.Day = new DateTime(2027, 6, 5);
-            await connection.Update(first);
-            AssertSame(first, await connection.QuerySingle<MappedPaper>(new { first.Id }));
+            await session.Table<MappedPaper>().Update(first);
+            AssertSame(first, await session.Table<MappedPaper>().QuerySingle(new { first.Id }));
 
-            await connection.UpdateColumn(first, nameof(MappedPaper.Active), true);
+            await session.Table<MappedPaper>().UpdateColumn(first, nameof(MappedPaper.Active), true);
             first.Active = true;
             var streamed = new List<MappedPaper>();
-            await foreach (var paper in connection.QueryStream<MappedPaper>(new { first.Id }, Cancel))
+            await foreach (var paper in session.Table<MappedPaper>().QueryStream(new { first.Id }, Cancel))
                 streamed.Add(paper);
             AssertSame(first, Assert.Single(streamed));
 
-            await connection.Delete(second);
-            await connection.DeleteKey<MappedPaper>("first");
-            Assert.Empty(await connection.Query<MappedPaper>());
+            await session.Table<MappedPaper>().Delete(second);
+            await session.Table<MappedPaper>().DeleteKey("first");
+            Assert.Empty(await session.Table<MappedPaper>().Query());
         }
 
         private static MappedPaper Paper(string id, bool flag) => new()
@@ -178,33 +183,34 @@ namespace cl2j.Database.IntegrationTests
             return services.BuildServiceProvider();
         }
 
-        private static async Task<DbConnection> Create<T>(ServiceProvider provider)
+        private static async Task<IDatabaseSession> Create<T>(ServiceProvider provider)
         {
-            var connection = await provider.GetRequiredService<IDatabase>().CreateConnection();
-            await connection.CreateTable<T>();
-            return connection;
+            var session = await provider.GetRequiredService<IDatabase>().OpenSession();
+            await session.Table<T>().CreateTable();
+            return session;
         }
 
         private async Task Drop(CancellationToken cancellationToken)
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(MappedPaper), cancellationToken);
-            await connection.DropTableIfExists(typeof(HandledOrder), cancellationToken);
+            var session = fixture.Database.Use(connection);
+            await session.Table<MappedPaper>().DropTableIfExists(cancellationToken);
+            await session.Table<HandledOrder>().DropTableIfExists(cancellationToken);
         }
 
-        private static DbRowReader<T> Reader<T>(DbConnection connection)
+        private static DbRowReader<T> Reader<T>(IDatabase source)
         {
-            var formatter = CommandBuilderFactory.GetCommandBuilder(connection).DatabaseFormatter;
+            var formatter = ((BaseDatabase)source).CommandBuilder!.DatabaseFormatter;
             return DbReaderExtensions.GetRowReader<T>(TableDescriptorFactory.Create(typeof(T), formatter));
         }
 
         //Raw SQL: what the column holds, past every handler.
-        private static async Task<string?> Scalar(DbConnection connection, string sql)
+        private async Task<string?> Scalar(DbConnection connection, string sql)
         {
             if (connection.State != System.Data.ConnectionState.Open)
                 await connection.OpenAsync(Cancel);
             await using var command = connection.CreateCommand();
-            command.CommandText = TestSql.Quote(connection, sql);
+            command.CommandText = TestSql.Quote(fixture, sql);
             return Convert.ToString(await command.ExecuteScalarAsync(Cancel), CultureInfo.InvariantCulture);
         }
 
@@ -268,7 +274,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("MappedPapers")]
     public sealed class MappedPaper
     {
-        [Column(Key = KeyType.Key, Length = 40)]
+        [Column(IsKey = true, Length = 40)]
         public string Id { get; set; } = string.Empty;
 
         //Required, so read with GetDateTime; an optional date column is read in DateColumnReadTestsBase.
