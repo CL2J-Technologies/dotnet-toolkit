@@ -33,6 +33,9 @@ namespace cl2j.Database.Tests
 
             [Column(Name = "SeenAt", Default = "SYSDATETIMEOFFSET()")]
             public DateTimeOffset SeenAt { get; set; }
+
+            [Column(Name = "MaybeAt")]
+            public DateTimeOffset? MaybeAt { get; set; }
         }
 
         private static object Stored(StoredRow item, string column)
@@ -84,14 +87,22 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_DateTimeOffset_without_a_default_keeps_the_value_it_has()
         {
-            //Only a null is replaced by the current time, as Insert does. Every value used to be
-            //stamped, which replaced what the caller had set.
+            //Every value used to be stamped with the current time, which replaced what the caller
+            //had set.
             var old = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.FromHours(2));
 
             var stored = (DateTimeOffset)Stored(new StoredRow { CreatedAt = old }, "CreatedAt");
 
             Assert.Equal(old, stored);
             Assert.Equal(TimeSpan.FromHours(2), stored.Offset);
+        }
+
+        [Fact]
+        public void A_null_DateTimeOffset_is_stored_as_null_not_as_the_current_time()
+        {
+            //As Insert does: a property that can be null and is, is NULL. Only a DateTimeOffset?
+            //can be null, and it is not of the type a current time was once made for.
+            Assert.Equal(DBNull.Value, Stored(new StoredRow { MaybeAt = null }, "MaybeAt"));
         }
 
         [Fact]
