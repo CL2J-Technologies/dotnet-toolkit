@@ -2,7 +2,6 @@ using System.Data;
 using System.Data.Common;
 using cl2j.Database.CommandBuilders;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace cl2j.Database.Databases
 {
@@ -12,33 +11,17 @@ namespace cl2j.Database.Databases
     ///     logger the trace goes to.
     /// </summary>
     /// <remarks>
-    ///     A database and its table views make their own from their configuration, so the operation
-    ///     never looks the command builder up from the connection (see issue #201). Only a connection
-    ///     the caller passed to a <c>DbConnection</c> extension is asked for its configuration, with
-    ///     <see cref="Of"/>.
+    ///     A database and its sessions make their own from their configuration, so an operation never
+    ///     looks the command builder up from the connection (see issue #201).
     /// </remarks>
     internal sealed record OperationContext(DbConnection Connection, DbTransaction? Transaction, ICommandBuilder CommandBuilder, DatabaseOptions Options, ILogger Logger)
     {
         /// <summary>
         ///     Runs before each operation, in place of opening a closed connection. <c>null</c> opens
-        ///     it, as the <c>DbConnection</c> extensions always have; a caller that owns the state of its
+        ///     it, for a connection the database made itself; a caller that owns the state of its
         ///     connection gives a check of its own.
         /// </summary>
         public Func<CancellationToken, Task>? BeforeOperation { get; init; }
-
-        /// <summary>
-        ///     The context of a connection: the configuration of the database that opened it, else the
-        ///     process-wide static one, as the <c>DbConnection</c> extensions have always resolved it.
-        /// </summary>
-        public static OperationContext Of(DbConnection connection, DbTransaction? transaction)
-        {
-            if (connection.TryGetDatabaseContext(out var context))
-                return new(connection, transaction, context.CommandBuilder, context.Options, context.Logger);
-
-#pragma warning disable CS0618 // The fallback for a connection with no context is the obsolete static state.
-            return new(connection, transaction, CommandBuilderFactory.GetCommandBuilder(connection), ConnectionExtensions.DatabaseOptions, ConnectionExtensions.Logger ?? NullLogger.Instance);
-#pragma warning restore CS0618
-        }
 
         /// <summary>Runs <see cref="BeforeOperation"/>, or opens the connection when it is closed.</summary>
         public Task Prepare(CancellationToken cancellationToken)

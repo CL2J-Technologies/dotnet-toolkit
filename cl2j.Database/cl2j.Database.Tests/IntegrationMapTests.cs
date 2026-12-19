@@ -13,8 +13,8 @@ namespace cl2j.Database.Tests
     ///     attribute on the test; this class checks it in both directions.
     ///
     ///     <para>
-    ///     In scope: the public methods declared on <c>ConnectionExtensions</c>,
-    ///     <c>DatabaseTableExtensions</c>, <c>IDatabase</c> and <c>DatabaseTable&lt;T&gt;</c> that return
+    ///     In scope: the public methods declared on <c>IDatabase</c>, <c>IDatabaseSession</c>,
+    ///     <c>SqlStatement</c> and <c>IDatabaseTable&lt;T&gt;</c> that return
     ///     <c>Task</c>, <c>Task&lt;&gt;</c>, <c>ValueTask</c>, <c>ValueTask&lt;&gt;</c> or
     ///     <c>IAsyncEnumerable&lt;&gt;</c>. The key format is described on <c>ExercisesAttribute</c>.
     ///     </para>
@@ -29,10 +29,8 @@ namespace cl2j.Database.Tests
     {
         private static readonly Type[] DatabaseTypes =
         [
-            typeof(ConnectionExtensions),
-            typeof(DatabaseTableExtensions),
             typeof(IDatabase),
-            typeof(DatabaseTable<>),
+            typeof(IDatabaseTable<>),
             typeof(IDatabaseSession),
             typeof(SqlStatement),
         ];
@@ -82,14 +80,14 @@ namespace cl2j.Database.Tests
         {
             var keys = MemberKeys();
 
-            Assert.Contains("ConnectionExtensions.Query<T>(DbConnection, String, Object, CancellationToken, DbTransaction)", keys);
-            Assert.Contains("ConnectionExtensions.Insert<TIn>(DbConnection, TIn)", keys);
-            Assert.Contains("ConnectionExtensions.Insert<TIn, TOut>(DbConnection, TIn)", keys);
-            Assert.Contains("ConnectionExtensions.QueryKeys<T>(DbConnection, IEnumerable`1)", keys);
-            Assert.Contains("ConnectionExtensions.TableExists(DbConnection, Type, CancellationToken, DbTransaction)", keys);
-            Assert.Contains("DatabaseTable`1.Insert(T, CancellationToken)", keys);
-            Assert.Contains("DatabaseTable`1.QueryStream(Object, CancellationToken)", keys);
-            Assert.Contains("IDatabase.QueryStream<T>(CancellationToken)", keys);
+            Assert.Contains("IDatabaseSession.Query<T>(String, Object, CancellationToken)", keys);
+            Assert.Contains("IDatabase.Query<T>(String, Object, CancellationToken)", keys);
+            Assert.Contains("IDatabaseTable`1.Insert<TOut>(T, CancellationToken)", keys);
+            Assert.Contains("IDatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)", keys);
+            Assert.Contains("IDatabaseTable`1.TableExists(CancellationToken)", keys);
+            Assert.Contains("IDatabaseTable`1.Insert(T, CancellationToken)", keys);
+            Assert.Contains("IDatabaseTable`1.QueryStream(Object, CancellationToken)", keys);
+            Assert.Contains("IDatabase.QueryStream<T>(String, Object, CancellationToken)", keys);
         }
 
         [Fact]
@@ -97,8 +95,8 @@ namespace cl2j.Database.Tests
         {
             var keys = MemberKeys();
 
-            //DatabaseTableExtensions only builds tables, it reaches no database itself.
-            Assert.DoesNotContain(keys, key => key.StartsWith("DatabaseTableExtensions.", StringComparison.Ordinal));
+            //Table<T> only gives a table, it reaches no database itself.
+            Assert.DoesNotContain(keys, key => key.Contains(".Table<", StringComparison.Ordinal));
             //The private helper behind IDatabase's default QueryStream methods.
             Assert.DoesNotContain(keys, key => key.StartsWith("IDatabase.Buffered", StringComparison.Ordinal));
         }

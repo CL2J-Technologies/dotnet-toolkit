@@ -1,51 +1,66 @@
 # Transactions
 
-Transactions live on the connection. `IDatabase` opens a connection per call, so it cannot take part in
-one.
+A transaction lives on a connection, and a [session](sessions.md) is a connection held for several
+operations. `database.BeginTransaction()` returns a session that carries a transaction: every operation of the
+session, and of every `Table<T>()` view made from it, runs in that transaction without being passed it.
 
-> **Since 7.0, a [session](sessions.md) does this for you:** `await using var session = await database.BeginTransaction();`
-> carries the transaction on every operation, commits with `session.Commit()` and rolls back when it is disposed
-> without a commit. `database.Use(connection, transaction)` runs the same operations inside a transaction another
-> library began. This page covers the `DbConnection` way.
+The examples use this table:
 
+<!-- compiled: Transactions0 -->
 ```cs
-await using var connection = await database.CreateConnection();
-
-await using (var transaction = await connection.BeginTransactionAsync())
+[Table("Order")]
+public sealed class Order
 {
-    var id = await connection.NewKey<Order>();           // SelfGeneratedKey entity
+    [Column(Name = "Id", IsKey = true)]
+    public int Id { get; set; }
 
-    await connection.Insert(new Order { Id = id, Total = 10m }, CancellationToken.None, transaction);
-    await connection.Update(existing, CancellationToken.None, transaction);
-    await connection.DeleteKey<Order>(oldId, CancellationToken.None, transaction);
+    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    public decimal Total { get; set; }
+}
+```
 
-    await transaction.CommitAsync();
+<!-- compiled: Transactions1 -->
+```cs
+await database.Table<Order>().CreateTableIfRequired();
+
+await using (var session = await database.BeginTransaction())
+{
+    var orders = session.Table<Order>();
+    var order = new Order { Total = 10m };
+
+    await orders.Insert(order);
+    order.Total = 12m;
+    await orders.Update(order);
+    await orders.Delete(order);
+
+    await session.Commit();
 }   // disposed without a commit: rolled back
 ```
 
-- `BeginTransactionAsync` is the standard `DbConnection` method; the library does not wrap it.
-- The write methods (`Insert`, `Update`, `UpdateColumn`, `Delete`, `DeleteKey`, `Execute`, `BulkInsert`),
-  the queries and the DDL methods all have an overload ending in `CancellationToken, DbTransaction? transaction`.
-  You pass the transaction **explicitly** on every call that should take part.
-- A call that does not receive the transaction is not part of it. Forgetting the argument is not
-  caught by the library.
-- A rollback undoes every statement that was given the transaction (`A_rollback_undoes_every_statement_of_the_transaction`).
-- A [table view](extending.md#another-table) is the exception to passing it on every call: it is made with the
-  transaction, `connection.Table<Order>(transaction)`, every operation on it runs in it, and none takes another.
-  Make a view for each transaction. `Table<Order>()` without a transaction is a view outside of any.
+- `BeginTransaction(isolationLevel)` takes the level to begin at; the default is the level of the driver.
+- A rollback undoes every statement of the session (`An_explicit_rollback_discards_every_statement_of_the_transaction`).
+- `Commit()` and `Rollback()` end the transaction. After either, the session has none and refuses further
+  operations: open another session.
+- A call on `database` itself, not on the session, is not part of the transaction: it opens its own connection.
+  Make every call of the unit of work on the session.
+- Raw SQL, `Sql(...)`, `QueryStream`, `BulkInsert` and the schema operations of a session run in its transaction
+  too.
+
+## A transaction another library began
+
+`database.Use(connection, transaction)` runs the same operations inside a connection and a transaction that
+something else owns, and leaves the commit to its owner. See [Ownership](sessions.md#ownership).
 
 ## What is covered by tests
 
-Commit and rollback of `Insert`, `Update` and `DeleteKey`, always with `CancellationToken.None`
-(`TransactionTests`). A failed or cancelled `BulkInsert` leaves nothing after the rollback
-(`BulkInsertStreamingTestsBase`, see [Bulk insert](bulk-insert.md#failures-and-cancellation)). The overloads for
-`UpdateColumn`, `Execute` and the queries accept a transaction too but have **no test** of their own.
-
+Commit, rollback and the isolation level are run against SQL Server, MySQL and PostgreSQL by `SessionTestsBase`.
 Every operation of a table view is covered committed and rolled back on the three servers
-(`TableViewTestsBase`), its table statements on SQL Server and PostgreSQL: MySQL commits DDL on its own.
+(`TableViewTestsBase`), its table statements on SQL Server and PostgreSQL: MySQL commits DDL on its own. A failed or
+cancelled `BulkInsert` leaves nothing after the rollback (`BulkInsertStreamingTestsBase`, see
+[Bulk insert](bulk-insert.md#failures-and-cancellation)).
 
 ## Limits
 
 - No ambient `TransactionScope` support is documented or tested.
-- No nested transactions or savepoints in the API; use `DbTransaction`/`SqlTransaction` directly.
-- `IDatabase` methods take neither a transaction nor a cancellation token.
+- No nested transactions or savepoints in the API; use `session.Transaction` directly.
+- A database's own raw SQL methods take neither a transaction nor a cancellation token.

@@ -1,12 +1,10 @@
 using System.Collections;
 using System.Data;
 using System.Data.Common;
-using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
 using cl2j.Database.Keys;
-using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -91,8 +89,7 @@ namespace cl2j.Database.Tests
 
         private static GuidBytesRow ReadOne(DbDataReader data, bool generated)
         {
-            TestProviders.RegisterSqlServer();
-            var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
+            var formatter = TestProviders.SqlServerBuilder().DatabaseFormatter;
             var descriptor = TableDescriptorFactory.Create(typeof(GuidBytesRow), formatter);
             var reader = generated ? DbReaderExtensions.GetRowReader<GuidBytesRow>(descriptor) : RuntimeRowReader.Create<GuidBytesRow>(descriptor);
             Assert.Equal(generated, reader.IsGenerated);

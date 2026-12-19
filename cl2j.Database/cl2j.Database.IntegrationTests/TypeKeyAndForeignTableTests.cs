@@ -21,7 +21,8 @@ namespace cl2j.Database.IntegrationTests
         private async Task<List<T>> Raw<T>(string select)
         {
             await using var connection = await Fixture.OpenAsync();
-            return await connection.Query<T>(select);
+            var session = fixture.Database.Use(connection);
+            return await session.Query<T>(select);
         }
 
         [Fact]

@@ -11,9 +11,7 @@ namespace cl2j.Database.IntegrationTests
     ///     Two databases of one provider in one container, each describing <see cref="CbiItem"/> in code
     ///     with a table and a column name of its own; the second is registered last. Each operation
     ///     writes and reads with the configuration of the database it was called on: the database
-    ///     hands its own command builder to the operation, which never looks one up from the
-    ///     connection, so a connection that carries no configuration (as a session's will not) still
-    ///     gets the right one.
+    ///     hands its own command builder to the operation, whatever connection the operation runs on.
     /// </summary>
     public abstract class CommandBuilderIsolationTestsBase(IDatabaseFixture fixture) : IAsyncLifetime
     {
@@ -68,40 +66,38 @@ namespace cl2j.Database.IntegrationTests
 
             Assert.Equal("first", (await first.Table<CbiItem>().QueryKey(id, Cancel))!.Label);
             Assert.Equal(["first"], (await first.Table<CbiItem>().Query(Cancel)).Select(i => i.Label));
-            Assert.Equal(["first"], (await first.Query<CbiItem>()).Select(i => i.Label));
+            Assert.Equal(["first"], (await first.Table<CbiItem>().Query()).Select(i => i.Label));
             Assert.Equal(["second"], (await second.Table<CbiItem>().Query(Cancel)).Select(i => i.Label));
 
             var select = await first.Table<CbiItem>().BuildSelectStatement(cancellationToken: Cancel);
             Assert.Contains("FirstLabel", select, StringComparison.Ordinal);
             Assert.DoesNotContain("SecondLabel", select, StringComparison.Ordinal);
-            Assert.Contains("FirstLabel", await first.BuildSelectStatement<CbiItem>(), StringComparison.Ordinal);
+            Assert.Contains("FirstLabel", await first.Table<CbiItem>().BuildSelectStatement(), StringComparison.Ordinal);
         }
 
         [Fact]
         public async Task A_database_whose_connections_carry_no_configuration_still_uses_its_own_command_builder()
         {
-            //The first database's command builder, on connections no database attached itself to:
-            //an operation that looked its builder up from the connection would get the process-wide
-            //one of the provider, which knows neither the table nor the column.
+            //The first database's command builder, on connections that another part of the
+            //application opened: the table and the column come from the builder alone.
             var detached = new DetachedDatabase(((BaseDatabase)first).CommandBuilder!, fixture);
 
             var id = await detached.Table<CbiItem>().Insert<int>(new CbiItem { Label = "detached" }, Cancel);
-            await detached.Insert(new CbiItem { Label = "detached again" });
+            await detached.Table<CbiItem>().Insert(new CbiItem { Label = "detached again" });
 
             Assert.Equal("detached", (await first.Table<CbiItem>().QueryKey(id, Cancel))!.Label);
             Assert.Equal(["detached", "detached again"], (await detached.Table<CbiItem>().Query(Cancel)).Select(i => i.Label).Order(StringComparer.Ordinal));
-            Assert.Equal(["detached", "detached again"], (await detached.Query<CbiItem>()).Select(i => i.Label).Order(StringComparer.Ordinal));
+            Assert.Equal(["detached", "detached again"], (await detached.Table<CbiItem>().Query()).Select(i => i.Label).Order(StringComparer.Ordinal));
             Assert.Contains("FirstLabel", await detached.Table<CbiItem>().BuildSelectStatement(cancellationToken: Cancel), StringComparison.Ordinal);
-            Assert.Contains("FirstLabel", await detached.BuildSelectStatement<CbiItem>(), StringComparison.Ordinal);
+            Assert.Contains("FirstLabel", await detached.Table<CbiItem>().BuildSelectStatement(), StringComparison.Ordinal);
             Assert.Empty(await second.Table<CbiItem>().Query(Cancel));
         }
 
-        //A database with a command builder whose connections are the fixture's own: open, and with
-        //no database configuration attached to them.
+        //A database with a command builder whose connections are the fixture's own, opened by it.
         private sealed class DetachedDatabase(ICommandBuilder commandBuilder, IDatabaseFixture fixture)
             : BaseDatabase(commandBuilder, new DatabaseOptions(), NullLogger.Instance)
         {
-            public override Task<DbConnection> CreateConnection() => fixture.OpenAsync();
+            protected override Task<DbConnection> CreateConnection() => fixture.OpenAsync();
         }
     }
 

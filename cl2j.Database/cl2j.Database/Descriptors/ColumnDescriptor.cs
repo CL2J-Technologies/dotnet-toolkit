@@ -7,8 +7,8 @@ namespace cl2j.Database.Descriptors
 {
     public class ColumnDescriptor
     {
-        public string Name { get; set; } = null!;
-        public string NameFormatted { get; set; } = null!;
+        public string Name { get; init; } = null!;
+        public string NameFormatted { get; init; } = null!;
 
         private string? parameterName;
 
@@ -34,9 +34,23 @@ namespace cl2j.Database.Descriptors
         /// <summary>Set when a naming convention gave <see cref="Name"/> and it differs from the property's.</summary>
         internal bool NamedByConvention { get; set; }
 
-        public PropertyInfo Property { get; set; } = null!;
+        public PropertyInfo Property { get; init; } = null!;
 
-        public ColumnAttribute ColumnAtribute { get; set; } = null!;
+        private ColumnAttribute columnAttribute = null!;
+
+        /// <summary>
+        ///     The settings as declared, on the attribute or in code. Set when the descriptor is made;
+        ///     a descriptor is shared once it is cached, and is never written to.
+        /// </summary>
+        public ColumnAttribute ColumnAttribute
+        {
+            get => columnAttribute;
+            init => columnAttribute = value;
+        }
+
+        //While the factory builds the table: the key a convention chose, or a length it gave, is
+        //written here before the descriptor is cached.
+        internal void Redeclare(ColumnAttribute attribute) => columnAttribute = attribute;
 
         /// <summary>
         ///     The column type named for the column, written as given, length and precision included;
@@ -94,8 +108,7 @@ namespace cl2j.Database.Descriptors
         /// <summary>
         ///     Who supplies the value of the key: the server, the <see cref="KeyGenerator"/> or the
         ///     caller; <c>null</c> when the column is not a key. Never <see cref="Keys.KeySource.Default"/>.
-        ///     Set once, by <see cref="TableDescriptorFactory"/>, which translates the 6.7 kinds of key
-        ///     into it.
+        ///     Set once, by <see cref="TableDescriptorFactory"/>, from what the key declares.
         /// </summary>
         public KeySource? KeySource { get; internal set; }
 
@@ -112,24 +125,22 @@ namespace cl2j.Database.Descriptors
         /// <summary>
         ///     The settings this column carries, as the <see cref="ColumnAttribute"/> that 6.7 hooks
         ///     such as <c>GetJsonColumnType</c> take: built from the resolved settings, not read from
-        ///     the attribute on the property. The name, the kind of key, the key prefix, the key source
-        ///     and the key generator come from <see cref="ColumnAtribute"/>, which still holds them as
-        ///     declared, on the attribute or in code. Built on first use, once the descriptor is
-        ///     complete.
+        ///     the attribute on the property. The name, the key source and the key generator come from
+        ///     <see cref="ColumnAttribute"/>, which still holds them as declared, on the attribute or
+        ///     in code. Built on first use, once the descriptor is complete.
         /// </summary>
         internal ColumnAttribute ResolvedAttribute => resolvedAttribute ??= new ColumnAttribute
         {
-            Name = ColumnAtribute.Name,
+            Name = ColumnAttribute.Name,
             TypeName = TypeName ?? string.Empty,
             Length = Length,
             Decimals = Decimals,
-            Key = ColumnAtribute.Key,
+            IsKey = ColumnAttribute.IsKey,
             Required = Required,
             Json = Json,
             Default = Default ?? string.Empty,
-            KeyPrefix = ColumnAtribute.KeyPrefix,
-            KeySource = ColumnAtribute.KeySource,
-            KeyGenerator = ColumnAtribute.KeyGenerator
+            KeySource = ColumnAttribute.KeySource,
+            KeyGenerator = ColumnAttribute.KeyGenerator
         };
 
         /// <summary>
@@ -138,7 +149,16 @@ namespace cl2j.Database.Descriptors
         ///     (identity, a Guid default) only makes sense for a table with a single key column. Set
         ///     once, by <see cref="TableDescriptorFactory"/>.
         /// </summary>
-        public bool IsPartOfCompositeKey { get; set; }
+        public bool IsPartOfCompositeKey
+        {
+            get => isPartOfCompositeKey;
+            init => isPartOfCompositeKey = value;
+        }
+
+        private bool isPartOfCompositeKey;
+
+        //While the factory builds the table, once its keys are known.
+        internal void BelongsToACompositeKey() => isPartOfCompositeKey = true;
 
         /// <summary>
         ///     The handler of this column on the database it was described for: the one registered
@@ -188,9 +208,9 @@ namespace cl2j.Database.Descriptors
 
         public override string ToString()
         {
-            //The declared name and the kind of key have no setting of their own yet: they are read
-            //from the attribute, so the text stays what 6.7 wrote.
-            return $"{Name} Column[Name={ColumnAtribute.Name}, TypeName={TypeName}, Key={ColumnAtribute.Key}, Required={Required}, Json={Json}, Length={Length}, Decimals={Decimals}, Default={Default}]";
+            //The declared name and whether the attribute says it is a key have no setting of their own:
+            //they are read from the attribute, so the text stays what 6.7 wrote.
+            return $"{Name} Column[Name={ColumnAttribute.Name}, TypeName={TypeName}, Key={(ColumnAttribute.IsKey ? "Key" : "None")}, Required={Required}, Json={Json}, Length={Length}, Decimals={Decimals}, Default={Default}]";
         }
     }
 }

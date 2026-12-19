@@ -1,7 +1,6 @@
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Keys;
-using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -15,12 +14,11 @@ namespace cl2j.Database.Tests
     {
         private static ICommandBuilder SqlServerBuilder()
         {
-            TestProviders.RegisterSqlServer();
-            return CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
+            return TestProviders.SqlServerBuilder();
         }
 
         private static string CreateTable(Type type)
-            => SqlServerBuilder().GetCreateTableStatement(type).Text.Replace("\r\n", "\n", StringComparison.Ordinal);
+            => SqlServerBuilder().CreateTableStatement(type).Text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
         [Theory]
         [InlineData(typeof(RkCallerGuidRow), "[Id] uniqueidentifier NOT NULL", "[PK_RkCallerGuid] PRIMARY KEY ([Id])")]
@@ -65,7 +63,7 @@ namespace cl2j.Database.Tests
         [Table("RkSelfGuid")]
         private sealed class RkSelfGuidRow
         {
-            [Column(Key = KeyType.SelfGeneratedKey, Required = true)]
+            [Column(IsKey = true, KeySource = KeySource.Caller, Required = true)]
             public Guid Id { get; set; }
         }
 
@@ -79,38 +77,38 @@ namespace cl2j.Database.Tests
         [Table("RkSelfInt")]
         private sealed class RkSelfIntRow
         {
-            [Column(Key = KeyType.SelfGeneratedKey, Required = true)]
+            [Column(IsKey = true, KeySource = KeySource.Caller, Required = true)]
             public int Id { get; set; }
         }
 
         [Table("RkStringKey")]
         private sealed class RkStringKeyRow
         {
-            [Column(Key = KeyType.Key, Required = true, Length = 20)]
+            [Column(IsKey = true, Required = true, Length = 20)]
             public string Code { get; set; } = "";
         }
 
         [Table("RkServerInt")]
         private sealed class RkServerIntRow
         {
-            [Column(Key = KeyType.Key, Required = true)]
+            [Column(IsKey = true, Required = true)]
             public int Id { get; set; }
         }
 
         [Table("RkServerGuid")]
         private sealed class RkServerGuidRow
         {
-            [Column(Key = KeyType.Key, Required = true)]
+            [Column(IsKey = true, Required = true)]
             public Guid Id { get; set; }
         }
 
         [Table("RkComposite")]
         private sealed class RkCompositeRow
         {
-            [Column(Key = KeyType.Key, Required = true)]
+            [Column(IsKey = true, Required = true)]
             public int Batch { get; set; }
 
-            [Column(Key = KeyType.Key, Required = true, Length = 20)]
+            [Column(IsKey = true, Required = true, Length = 20)]
             public string Code { get; set; } = "";
         }
     }

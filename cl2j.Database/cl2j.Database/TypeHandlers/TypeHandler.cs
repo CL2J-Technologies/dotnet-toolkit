@@ -25,7 +25,7 @@ namespace cl2j.Database.TypeHandlers
         //ToStored, for a value known only as an object. It must be an instance of ClrType.
         internal abstract object? ToStoredValue(object value);
 
-        //FromStored, for what a server or an identifier generator hands over: converted to the stored
+        //FromStored, for what a server hands over: converted to the stored
         //type first, since an identity comes back in the server's own type.
         internal abstract object? FromStoredValue(object value);
 

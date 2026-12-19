@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
@@ -20,8 +21,7 @@ namespace cl2j.Database.Tests
     {
         private static ColumnDescriptor Column(Type type, string name)
         {
-            TestProviders.RegisterSqlServer();
-            var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
+            var formatter = new cl2j.Database.SqlServer.SqlServerCommandBuilder().DatabaseFormatter;
             return TableDescriptorFactory.Create(type, formatter).Columns.Single(c => c.Name == name);
         }
 
@@ -31,11 +31,10 @@ namespace cl2j.Database.Tests
             return ParameterDeclaration.Bind(command, column, Column(type, column), value);
         }
 
-        private static async Task<DbParameter> SingleParameter(Func<RecordingDbConnection, Task> run)
+        private static async Task<DbParameter> SingleParameter(Func<IDatabaseSession, Task> run)
         {
-            CommandBuilderFactory.Register(new TestProviderCommandBuilder());
             var connection = new RecordingDbConnection();
-            await run(connection);
+            await run(new RecordingDatabase(new TestProviderCommandBuilder()).Use(connection));
             return connection.Commands.SelectMany(c => c.Parameters.Cast<DbParameter>()).Single();
         }
 
@@ -111,7 +110,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task An_enum_key_reaches_the_rule()
         {
-            var parameter = await SingleParameter(c => c.DeleteKey<EnumKeyRow>(SampleKind.Second, CancellationToken.None));
+            var parameter = await SingleParameter(c => c.Table<EnumKeyRow>().DeleteKey(SampleKind.Second, CancellationToken.None));
 
             Assert.Equal(DbType.Int32, parameter.DbType);
             Assert.Equal(1, Assert.IsType<int>(parameter.Value));
@@ -120,10 +119,10 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task An_enum_in_UpdateColumn_reaches_the_rule()
         {
-            CommandBuilderFactory.Register(new TestProviderCommandBuilder());
             var connection = new RecordingDbConnection();
+            var session = new RecordingDatabase(new TestProviderCommandBuilder()).Use(connection);
 
-            await connection.UpdateColumn(new EnumKeyRow { Kind = SampleKind.First, Other = SampleKind.First }, "Other", SampleKind.Second);
+            await session.Table<EnumKeyRow>().UpdateColumn(new EnumKeyRow { Kind = SampleKind.First, Other = SampleKind.First }, "Other", SampleKind.Second, TestContext.Current.CancellationToken);
 
             var parameters = connection.Commands.SelectMany(c => c.Parameters.Cast<DbParameter>()).ToList();
             Assert.Equal(["Other", "Kind"], parameters.Select(p => p.ParameterName));
@@ -141,7 +140,7 @@ namespace cl2j.Database.Tests
     [Table("EnumParam")]
     public sealed class EnumParamRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Kind")]
@@ -164,7 +163,7 @@ namespace cl2j.Database.Tests
     [Table("EnumKey")]
     public sealed class EnumKeyRow
     {
-        [Column(Name = "Kind", Key = KeyType.Key)]
+        [Column(Name = "Kind", IsKey = true)]
         public SampleKind Kind { get; set; }
 
         [Column(Name = "Other")]

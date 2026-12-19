@@ -17,15 +17,17 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists<PgShortRow>();
-            await connection.CreateTable<PgShortRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<PgShortRow>().DropTableIfExists();
+            await session.Table<PgShortRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists<PgShortRow>();
-            await connection.Execute("DROP FUNCTION IF EXISTS pg_slow_insert() CASCADE");
+            var session = fixture.Database.Use(connection);
+            await session.Table<PgShortRow>().DropTableIfExists();
+            await session.Execute("DROP FUNCTION IF EXISTS pg_slow_insert() CASCADE");
             GC.SuppressFinalize(this);
         }
 
@@ -41,7 +43,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             //Npgsql 11 removed multiplexing: the keywords are refused even when they turn it off.
             var database = Database(keyword);
 
-            await Assert.ThrowsAsync<ArgumentException>(database.CreateConnection);
+            await Assert.ThrowsAsync<ArgumentException>(() => database.OpenSession(TestContext.Current.CancellationToken));
         }
 
         [Fact]
@@ -66,7 +68,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             });
             listener.Start();
 
-            await using var connection = await Database("Application Name=cl2j-pool-label").CreateConnection();
+            await using var session = await Database("Application Name=cl2j-pool-label").OpenSession(TestContext.Current.CancellationToken);
             listener.RecordObservableInstruments();
 
             Assert.Contains("cl2j-pool-label", pools);
@@ -79,17 +81,18 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             //connection string says about commands.
             await using (var setup = await fixture.OpenAsync())
             {
-                await setup.Execute("CREATE FUNCTION pg_slow_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(2); RETURN NEW; END $$");
-                await setup.Execute("CREATE TRIGGER slow BEFORE INSERT ON \"PgShort\" FOR EACH ROW EXECUTE FUNCTION pg_slow_insert()");
+                await fixture.Database.Use(setup).Execute("CREATE FUNCTION pg_slow_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(2); RETURN NEW; END $$", null, TestContext.Current.CancellationToken);
+                await fixture.Database.Use(setup).Execute("CREATE TRIGGER slow BEFORE INSERT ON \"PgShort\" FOR EACH ROW EXECUTE FUNCTION pg_slow_insert()", null, TestContext.Current.CancellationToken);
             }
 
             var database = Database("Command Timeout=1;Timeout=1", new DatabaseOptions { BulkInsertTimeout = TimeSpan.Zero });
-            await using var connection = await database.CreateConnection();
+            await using var connectionSession = await database.OpenSession(TestContext.Current.CancellationToken);
 
-            await connection.BulkInsert([new PgShortRow { Id = "slow", Code = "abc" }], TestContext.Current.CancellationToken);
+            await connectionSession.Table<PgShortRow>().BulkInsert([new PgShortRow { Id = "slow", Code = "abc" }], TestContext.Current.CancellationToken);
 
             await using var check = await fixture.OpenAsync();
-            Assert.Single(await check.Query<PgShortRow>());
+            var checkSession = fixture.Database.Use(check);
+            Assert.Single(await checkSession.Table<PgShortRow>().Query(TestContext.Current.CancellationToken));
         }
     }
 }

@@ -1,6 +1,7 @@
 using System.Data.Common;
 using cl2j.Database.DataAnnotations;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.IntegrationTests
 {
@@ -27,11 +28,11 @@ namespace cl2j.Database.IntegrationTests
         }
 
         //The child first: its foreign key holds the parent.
-        private static async Task DropAllAsync(DbConnection connection)
+        private async Task DropAllAsync(DbConnection connection)
         {
-            await connection.DropTableIfExists(typeof(BracketChild), CancellationToken.None);
-            await connection.DropTableIfExists(typeof(BracketParent), CancellationToken.None);
-            await connection.DropTableIfExists(typeof(BracketColumns), CancellationToken.None);
+            await fixture.Database.Use(connection).Table<BracketChild>().DropTableIfExists(CancellationToken.None);
+            await fixture.Database.Use(connection).Table<BracketParent>().DropTableIfExists(CancellationToken.None);
+            await fixture.Database.Use(connection).Table<BracketColumns>().DropTableIfExists(CancellationToken.None);
         }
 
         [Fact]
@@ -39,26 +40,27 @@ namespace cl2j.Database.IntegrationTests
         {
             var token = TestContext.Current.CancellationToken;
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            Assert.False(await connection.TableExists<BracketParent>());
-            await connection.CreateTable<BracketParent>();
-            Assert.True(await connection.TableExists<BracketParent>());
+            Assert.False(await session.Table<BracketParent>().TableExists(token));
+            await session.Table<BracketParent>().CreateTable(token);
+            Assert.True(await session.Table<BracketParent>().TableExists(token));
 
-            await connection.Insert(new BracketParent { Id = "a", Label = "one" }, token);
-            await connection.BulkInsert<BracketParent>([new() { Id = "b", Label = "two" }, new() { Id = "c", Label = "three" }], token);
-            await connection.Update(new BracketParent { Id = "a", Label = "uno" }, token);
-            await connection.UpdateColumn(new BracketParent { Id = "b" }, "Label", "dos", token);
-            await connection.DeleteKey<BracketParent>("c", token);
+            await session.Table<BracketParent>().Insert(new BracketParent { Id = "a", Label = "one" }, token);
+            await session.Table<BracketParent>().BulkInsert([new() { Id = "b", Label = "two" }, new() { Id = "c", Label = "three" }], token);
+            await session.Table<BracketParent>().Update(new BracketParent { Id = "a", Label = "uno" }, token);
+            await session.Table<BracketParent>().UpdateColumn(new BracketParent { Id = "b" }, "Label", "dos", token);
+            await session.Table<BracketParent>().DeleteKey("c", token);
 
-            var rows = await connection.Query<BracketParent>((object?)null, token);
+            var rows = await session.Table<BracketParent>().Query((object?)null, token);
             Assert.Equal(["a:uno", "b:dos"], rows.Select(r => $"{r.Id}:{r.Label}").Order());
-            Assert.Equal("uno", (await connection.QueryKey<BracketParent>("a", token))!.Label);
+            Assert.Equal("uno", (await session.Table<BracketParent>().QueryKey("a", token))!.Label);
 
             Assert.Equal("par]ent", await ScalarAsync(connection, "SELECT name FROM sys.tables WHERE object_id = OBJECT_ID(N'[od]]d].[par]]ent]')"));
             Assert.Equal("PK_par]ent", await ScalarAsync(connection, "SELECT name FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID(N'[od]]d].[par]]ent]')"));
 
-            await connection.DropTable<BracketParent>();
-            Assert.False(await connection.TableExists<BracketParent>());
+            await session.Table<BracketParent>().DropTable(token);
+            Assert.False(await session.Table<BracketParent>().TableExists(token));
         }
 
         [Fact]
@@ -66,14 +68,15 @@ namespace cl2j.Database.IntegrationTests
         {
             var token = TestContext.Current.CancellationToken;
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<BracketParent>();
-            await connection.CreateTable<BracketChild>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<BracketParent>().CreateTable(token);
+            await session.Table<BracketChild>().CreateTable(token);
 
-            await connection.Insert(new BracketParent { Id = "a", Label = "one" }, token);
-            await connection.Insert(new BracketChild { ParentId = "a" }, token);
+            await session.Table<BracketParent>().Insert(new BracketParent { Id = "a", Label = "one" }, token);
+            await session.Table<BracketChild>().Insert(new BracketChild { ParentId = "a" }, token);
 
             Assert.Equal("FK_ch]ild", await ScalarAsync(connection, "SELECT name FROM sys.foreign_keys WHERE parent_object_id = OBJECT_ID(N'[od]]d].[ch]]ild]')"));
-            Assert.Single(await connection.Query<BracketChild>((object?)null, token));
+            Assert.Single(await session.Table<BracketChild>().Query((object?)null, token));
         }
 
         //Only the operations that name a column without binding a parameter after it: a bracket in a
@@ -83,11 +86,12 @@ namespace cl2j.Database.IntegrationTests
         {
             var token = TestContext.Current.CancellationToken;
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<BracketColumns>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<BracketColumns>().CreateTable(token);
 
-            await connection.BulkInsert<BracketColumns>([new() { Number = 1, Text = "one" }, new() { Number = 2, Text = "two" }], token);
+            await session.Table<BracketColumns>().BulkInsert([new() { Number = 1, Text = "one" }, new() { Number = 2, Text = "two" }], token);
 
-            var rows = await connection.Query<BracketColumns>((object?)null, token);
+            var rows = await session.Table<BracketColumns>().Query((object?)null, token);
             Assert.Equal(["1:one", "2:two"], rows.Select(r => $"{r.Number}:{r.Text}").Order());
             Assert.Equal("Te]xt", await ScalarAsync(connection, "SELECT name FROM sys.columns WHERE object_id = OBJECT_ID(N'[col]]umns]') AND name <> N'Num]ber'"));
             Assert.Equal("PK_col]umns", await ScalarAsync(connection, "SELECT name FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID(N'[col]]umns]')"));
@@ -110,7 +114,7 @@ namespace cl2j.Database.IntegrationTests
         [Table("par]ent", Schema = "od]d")]
         public class BracketParent
         {
-            [Column(Key = KeyType.SelfGeneratedKey, Length = 20)]
+            [Column(IsKey = true, KeySource = KeySource.Caller, Length = 20, KeyGenerator = typeof(StringKeys))]
             public string Id { get; set; } = string.Empty;
 
             [Column(Length = 50)]
@@ -120,7 +124,7 @@ namespace cl2j.Database.IntegrationTests
         [Table("ch]ild", Schema = "od]d")]
         public class BracketChild
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int Id { get; set; }
 
             [Column(Length = 20)]
@@ -132,10 +136,10 @@ namespace cl2j.Database.IntegrationTests
         [Table("col]umns")]
         public class BracketColumns
         {
-            [Column(Name = "Num]ber", Key = KeyType.Key)]
+            [Column(Name = "Num]ber", IsKey = true)]
             public int Number { get; set; }
 
-            [Column(Name = "Te]xt", Key = KeyType.Key, Length = 20)]
+            [Column(Name = "Te]xt", IsKey = true, Length = 20)]
             public string Text { get; set; } = string.Empty;
         }
     }

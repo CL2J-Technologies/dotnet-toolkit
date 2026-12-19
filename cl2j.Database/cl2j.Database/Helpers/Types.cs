@@ -1,6 +1,6 @@
 ﻿namespace cl2j.Database.Helpers
 {
-    public static class Types
+    internal static class Types
     {
 #pragma warning disable CA2211 // Non-constant fields should not be visible
         public static Type TypeBool = typeof(bool);

@@ -6,6 +6,7 @@ using cl2j.Database.SqlServer;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Testcontainers.MsSql;
 using Xunit;
 
@@ -46,23 +47,22 @@ namespace cl2j.Database.IntegrationTests
 
         //Typed as the interface on purpose: the facade tests exist to go through IDatabase.
         public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
-            => new SqlServerDatabase(ConnectionString, options, logger);
+            => new SqlServerDatabase(ConnectionString, options, logger, new SqlServerCommandBuilder());
 
-        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+        public ICommandBuilder CommandBuilder { get; } = new SqlServerCommandBuilder();
+
+        public IDatabase Database { get; private set; } = null!;
+
+        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)
             => name is null
-                ? services.AddSqlServerDatabase(configure, identifierGenerator)
-                : services.AddSqlServerDatabase(name, configure, identifierGenerator);
+                ? services.AddSqlServerDatabase(configure)
+                : services.AddSqlServerDatabase(name, configure);
 
         public async ValueTask InitializeAsync()
         {
-            //The tests open raw connections, which resolve their builder from the static registry:
-            //that path is the one this call keeps covered. The dependency injection path has its own tests.
-#pragma warning disable CS0618
-            cl2j.Database.SqlServer.SqlServer.Register();
-#pragma warning restore CS0618
-
             await container.StartAsync();
             ConnectionString = container.GetConnectionString();
+            Database = new SqlServerDatabase(ConnectionString, new DatabaseOptions(), NullLogger.Instance, CommandBuilder);
         }
 
         public async ValueTask DisposeAsync() => await container.DisposeAsync();

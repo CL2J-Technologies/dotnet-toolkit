@@ -17,7 +17,7 @@ reader for each entity the project declares:
 - a class or struct with `[Table]`;
 - a class or struct with at least one `[Column]` property;
 - a class or struct passed explicitly as a type argument to a generic method of `cl2j.Database`, such
-  as `connection.Query<Summary>(sql)`, even without an attribute.
+  as `database.Query<Summary>(sql)`, even without an attribute.
 
 Each reader is plain C# in the `cl2j.Database.Generated` namespace, with the same getters and
 conversions described in [Type mapping](type-mapping.md). It registers itself when the assembly loads,
@@ -80,6 +80,7 @@ call, which one pair of runs does not establish.
 
 ## Turning the generated readers off
 
+<!-- compiled: RowReader1, not run: it switches the generated readers off for the whole process, which the other tests of this suite rely on -->
 ```cs
 AppContext.SetSwitch(cl2j.Database.Helpers.DbReaderExtensions.DisableGeneratedReadersSwitch, true);
 ```
@@ -93,14 +94,29 @@ setting to tune: the two readers behave the same.
 reader on its own (several result sets, a stream of your own; for the common case see
 `QueryStream<T>` in [Queries](queries.md#streaming)):
 
+<!-- compiled: RowReader2 -->
 ```cs
-var descriptor = TableDescriptorFactory.Create(typeof(Product), commandBuilder.DatabaseFormatter);
-var rowReader = DbReaderExtensions.GetRowReader<Product>(descriptor);
+[Table("Product")]
+public class Product
+{
+    public int Id { get; set; }
 
-await using var reader = await command.ExecuteReaderAsync();
-var ordinals = rowReader.GetOrdinals(reader); // once per result set; throws if a column is missing
-while (await reader.ReadAsync())
-    yield return rowReader.Read(reader, ordinals);
+    public string Name { get; set; } = string.Empty;
+}
+
+public static class ProductRows
+{
+    public static async IAsyncEnumerable<Product> Read(DbCommand command, ICommandBuilder commandBuilder)
+    {
+        var descriptor = TableDescriptorFactory.Create(typeof(Product), commandBuilder.DatabaseFormatter);
+        var rowReader = DbReaderExtensions.GetRowReader<Product>(descriptor);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        var ordinals = rowReader.GetOrdinals(reader); // once per result set; throws if a column is missing
+        while (await reader.ReadAsync())
+            yield return rowReader.Read(reader, ordinals);
+    }
+}
 ```
 
 `IsGenerated` says which reader you got.

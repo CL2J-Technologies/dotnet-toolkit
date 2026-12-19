@@ -19,7 +19,7 @@ namespace cl2j.Database.IntegrationTests
         private SqlConnectionStringBuilder ConnectionString() => new(fixture.ConnectionString);
 
         private static SqlServerDatabase Database(SqlConnectionStringBuilder connectionString)
-            => new(connectionString.ConnectionString, new DatabaseOptions(), NullLogger.Instance);
+            => new(connectionString.ConnectionString, new DatabaseOptions(), NullLogger.Instance, new cl2j.Database.SqlServer.SqlServerCommandBuilder());
 
         [Theory]
         [InlineData(null, true)]
@@ -30,7 +30,8 @@ namespace cl2j.Database.IntegrationTests
             if (configured is { } value)
                 connectionString.MultiSubnetFailover = value;
 
-            await using var connection = await Database(connectionString).CreateConnection();
+            await using var session = await Database(connectionString).OpenSession(TestContext.Current.CancellationToken);
+            var connection = session.Connection;
 
             Assert.Equal(expected, new SqlConnectionStringBuilder(connection.ConnectionString).MultiSubnetFailover);
         }
@@ -46,7 +47,7 @@ namespace cl2j.Database.IntegrationTests
             Assert.False(connectionString.TrustServerCertificate);
             Assert.Equal(SqlAuthenticationMethod.NotSpecified, connectionString.Authentication);
 
-            var failure = await Assert.ThrowsAsync<SqlException>(Database(connectionString).CreateConnection);
+            var failure = await Assert.ThrowsAsync<SqlException>(() => Database(connectionString).OpenSession(TestContext.Current.CancellationToken));
 
             //The reason is the inner exception's.
             Assert.Contains("certificate", failure.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -64,7 +65,7 @@ namespace cl2j.Database.IntegrationTests
             var connectionString = ConnectionString();
             connectionString.TypeSystemVersion = "SQL Server 2005";
 
-            await Assert.ThrowsAsync<ArgumentException>(Database(connectionString).CreateConnection);
+            await Assert.ThrowsAsync<ArgumentException>(() => Database(connectionString).OpenSession(TestContext.Current.CancellationToken));
         }
 
         //The pool logs in one connection at a time: the second open waits 5 of its 8 seconds for the
@@ -78,8 +79,8 @@ namespace cl2j.Database.IntegrationTests
             connectionString.MultiSubnetFailover = false;
             var database = Database(connectionString);
 
-            var first = database.CreateConnection();
-            var second = database.CreateConnection();
+            var first = database.OpenSession(TestContext.Current.CancellationToken);
+            var second = database.OpenSession(TestContext.Current.CancellationToken);
             await using var opened = await first;
             var failure = await Record.ExceptionAsync(async () => await (await second).DisposeAsync());
 
@@ -100,7 +101,7 @@ namespace cl2j.Database.IntegrationTests
             if (configured is { } value)
                 connectionString.MultiSubnetFailover = value;
 
-            var failure = await Record.ExceptionAsync(async () => await (await Database(connectionString).CreateConnection()).DisposeAsync());
+            var failure = await Record.ExceptionAsync(async () => await (await Database(connectionString).OpenSession(TestContext.Current.CancellationToken)).DisposeAsync());
 
             Assert.Equal(opens, failure is null);
             if (failure is not null)

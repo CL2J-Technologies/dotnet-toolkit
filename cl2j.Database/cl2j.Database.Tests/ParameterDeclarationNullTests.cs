@@ -1,5 +1,4 @@
 using System.Data;
-using cl2j.Database.CommandBuilders;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
 using Microsoft.Data.SqlClient;
@@ -16,8 +15,7 @@ namespace cl2j.Database.Tests
     {
         private static ColumnDescriptor Column(object shape, string name)
         {
-            TestProviders.RegisterSqlServer();
-            var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
+            var formatter = TestProviders.SqlServerBuilder().DatabaseFormatter;
             return TableDescriptorFactory.Create(shape.GetType(), formatter).Columns.Single(c => c.Name == name);
         }
 

@@ -26,32 +26,35 @@ namespace cl2j.Database.Tests
                 => Entries.Add(new LogEntry(logLevel, exception, formatter(state, exception)));
         }
 
-        private sealed class UnsupportedDatabase(DatabaseOptions options, ILogger logger) : BaseDatabase(options, logger)
+        private sealed class UnsupportedDatabase(DatabaseOptions options, ILogger logger)
+            : BaseDatabase(new TestProviderCommandBuilder(), options, logger)
         {
-            public override Task<System.Data.Common.DbConnection> CreateConnection()
+            protected override Task<System.Data.Common.DbConnection> CreateConnection()
                 => Task.FromResult<System.Data.Common.DbConnection>(new UnsupportedConnection());
         }
 
-        private sealed class BrokenDatabase(DatabaseOptions options, ILogger logger) : BaseDatabase(options, logger)
+        private sealed class BrokenDatabase(DatabaseOptions options, ILogger logger)
+            : BaseDatabase(new TestProviderCommandBuilder(), options, logger)
         {
-            public override Task<System.Data.Common.DbConnection> CreateConnection()
+            protected override Task<System.Data.Common.DbConnection> CreateConnection()
                 => throw new InvalidOperationException("no server");
         }
 
         public static TheoryData<string, Func<IDatabase, Task>> Operations => new()
         {
-            { "Query", db => db.Query<Customer>() },
+            { "Query", db => db.Table<Customer>().Query() },
             { "Query(sql)", db => db.Query<Customer>("SELECT 1", new { Id = "a" }) },
-            { "Query(param)", db => db.Query<Customer>(new { Id = "a" }) },
+            { "Query(param)", db => db.Table<Customer>().Query(new { Id = "a" }) },
             { "QuerySingle(sql)", db => db.QuerySingle<Customer>("SELECT 1", new { Id = "a" }) },
-            { "QuerySingle(param)", db => db.QuerySingle<Customer>(new { Id = "a" }) },
-            { "QueryKeys", db => db.QueryKeys<Customer>(["a"]) },
-            { "Exists", db => db.Exists<Customer>(new { Id = "a" }) },
-            { "NewKey", db => db.NewKey<Customer>() },
-            { "Insert", db => db.Insert(new Customer { Id = "a" }) },
-            { "Update", db => db.Update(new Customer { Id = "a" }) },
-            { "UpdateColumn", db => db.Update(new Customer { Id = "a" }, "Name", "b") },
-            { "DeleteKey", db => db.DeleteKey<Customer>("a") },
+            { "QuerySingle(param)", db => db.Table<Customer>().QuerySingle(new { Id = "a" }) },
+            { "QueryKeys", db => db.Table<Customer>().QueryKeys(["a"]) },
+            { "Exists", db => db.Table<Customer>().Exists(new { Id = "a" }) },
+            { "NewKey", db => db.Table<Customer>().NewKey() },
+            { "Insert", db => db.Table<Customer>().Insert(new Customer { Id = "a" }) },
+            { "Update", db => db.Table<Customer>().Update(new Customer { Id = "a" }) },
+            { "UpdateColumn", db => db.Table<Customer>().UpdateColumn(new Customer { Id = "a" }, "Name", "b") },
+            { "DeleteKey", db => db.Table<Customer>().DeleteKey("a") },
+            { "BuildSelectStatement", db => db.Table<Customer>().BuildSelectStatement() },
             { "Execute", db => db.Execute("DELETE FROM Customer", new { Id = "a" }) },
             { "OpenSession", db => db.OpenSession() },
             { "BeginTransaction", db => db.BeginTransaction() },
@@ -90,27 +93,49 @@ namespace cl2j.Database.Tests
             Assert.NotEmpty(operation);
         }
 
+        public static TheoryData<string, Func<IDatabase, Task>, string> RawSqlOperations => new()
+        {
+            { "Query", db => db.Query<Customer>("SELECT 1", null, TestContext.Current.CancellationToken), "Database.Query<Customer> - Exception thrown" },
+            { "QuerySingle", db => db.QuerySingle<Customer>("SELECT 1", null, TestContext.Current.CancellationToken), "Database.QuerySingle<Customer> - Exception thrown" },
+            { "Execute", db => db.Execute("DELETE FROM Customer", null, TestContext.Current.CancellationToken), "Database.Execute - Exception thrown" },
+        };
+
+        [Theory]
+        [MemberData(nameof(RawSqlOperations))]
+        public async Task A_raw_sql_failure_is_logged_under_the_name_of_the_member_that_failed(string operation, Func<IDatabase, Task> call, string expected)
+        {
+            var logger = new RecordingLogger(LogLevel.Trace);
+
+            await Assert.ThrowsAnyAsync<Exception>(() => call(new UnsupportedDatabase(new DatabaseOptions(), logger)));
+
+            Assert.StartsWith(expected, Assert.Single(logger.Entries).Message, StringComparison.Ordinal);
+            Assert.NotEmpty(operation);
+        }
+
+        [Fact]
+        public async Task A_raw_query_is_traced_with_its_row_count_under_the_name_of_the_member()
+        {
+            var logger = new RecordingLogger(LogLevel.Trace);
+            var database = new RecordingDatabase(new TestProviderCommandBuilder(), new DatabaseOptions { TraceLevel = LogLevel.Information }, logger);
+
+            var rows = await database.Query<Parcel>("SELECT 1", new { Id = 3 }, TestContext.Current.CancellationToken);
+
+            Assert.Empty(rows);
+            var entry = Assert.Single(logger.Entries);
+            Assert.Equal(LogLevel.Information, entry.Level);
+            Assert.StartsWith("Query<Parcel>(", entry.Message, StringComparison.Ordinal);
+            Assert.Contains("-> 0 [", entry.Message, StringComparison.Ordinal);
+        }
+
         [Fact]
         public async Task A_failure_to_create_the_connection_reaches_the_caller_as_it_is()
         {
             var logger = new RecordingLogger(LogLevel.Trace);
 
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => new BrokenDatabase(new DatabaseOptions(), logger).Query<Customer>());
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => new BrokenDatabase(new DatabaseOptions(), logger).Table<Customer>().Query(TestContext.Current.CancellationToken));
 
             Assert.Equal("no server", ex.Message);
             Assert.Same(ex, Assert.Single(logger.Entries).Exception);
-        }
-
-        [Fact]
-        public async Task BuildSelectStatement_fails_without_logging_when_no_builder_supports_the_connection()
-        {
-            //Unlike the operations, building a statement does not catch: the caller sees the error
-            //and nothing is written to the log.
-            var logger = new RecordingLogger(LogLevel.Trace);
-
-            await Assert.ThrowsAnyAsync<Exception>(() => new UnsupportedDatabase(new DatabaseOptions(), logger).BuildSelectStatement<Customer>());
-
-            Assert.Empty(logger.Entries);
         }
     }
 }

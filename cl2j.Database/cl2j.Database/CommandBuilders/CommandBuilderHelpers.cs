@@ -7,11 +7,8 @@ using cl2j.Database.Keys;
 
 namespace cl2j.Database.CommandBuilders
 {
-    public abstract class CommandBuilderHelpers
+    internal static class CommandBuilderHelpers
     {
-        public static TextStatement GetCreateTableStatement(Type type, IDatabaseFormatter formatter)
-            => GetCreateTableStatement(TableDescriptorFactory.Create(type, formatter), formatter);
-
         internal static TextStatement GetCreateTableStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
             //More than one key column is a composite primary key: one table-level constraint over
@@ -104,9 +101,6 @@ namespace cl2j.Database.CommandBuilders
             };
         }
 
-        public static TextStatement GetDropTableStatement(Type type, IDatabaseFormatter formatter)
-            => GetDropTableStatement(TableDescriptorFactory.Create(type, formatter), formatter);
-
         internal static TextStatement GetDropTableStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
             return new TextStatement
@@ -115,9 +109,6 @@ namespace cl2j.Database.CommandBuilders
                 Text = $"DROP TABLE {tableDescriptor.NameFormatted}"
             };
         }
-
-        public static TextStatement GetInsertStatement(Type type, IDatabaseFormatter formatter)
-            => GetInsertStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
         internal static TextStatement GetInsertStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
@@ -131,9 +122,6 @@ namespace cl2j.Database.CommandBuilders
                 Text = $"INSERT INTO {tableDescriptor.NameFormatted} ({string.Join(',', fields)}) VALUES ({string.Join(',', parameters)})"
             };
         }
-
-        public static TextStatement GetUpdateStatement(Type type, IDatabaseFormatter formatter)
-            => GetUpdateStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
         internal static TextStatement GetUpdateStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
@@ -155,9 +143,6 @@ namespace cl2j.Database.CommandBuilders
             };
         }
 
-        public static TextStatement GetUpdateColumnStatement(Type type, string columnName, IDatabaseFormatter formatter)
-            => GetUpdateColumnStatement(TableDescriptorFactory.Create(type, formatter), columnName, formatter);
-
         internal static TextStatement GetUpdateColumnStatement(TableDescriptor tableDescriptor, string columnName, IDatabaseFormatter formatter)
         {
             var column = tableDescriptor.Columns.FirstOrDefault(c => c.Name == columnName && !c.IsKey) ?? throw new ArgumentException($"Column '{columnName}' not found or is a key column.");
@@ -172,9 +157,6 @@ namespace cl2j.Database.CommandBuilders
             };
         }
 
-        public static TextStatement GetDeleteStatement(Type type, IDatabaseFormatter formatter)
-            => GetDeleteStatement(TableDescriptorFactory.Create(type, formatter), formatter);
-
         internal static TextStatement GetDeleteStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
             var where = GetColumnWhereClause(tableDescriptor.Keys, formatter);
@@ -185,9 +167,6 @@ namespace cl2j.Database.CommandBuilders
                 Text = $"DELETE FROM {tableDescriptor.NameFormatted} WHERE {where}"
             };
         }
-
-        public static TextStatement GetQueryStatement(Type type, IDatabaseFormatter formatter)
-            => GetQueryStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
         internal static TextStatement GetQueryStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
@@ -200,9 +179,6 @@ namespace cl2j.Database.CommandBuilders
             };
         }
 
-        public static TextStatement GetQueryStatement(Type type, Type paramType, IDatabaseFormatter formatter)
-            => GetQueryStatement(TableDescriptorFactory.Create(type, formatter), paramType, formatter);
-
         internal static TextStatement GetQueryStatement(TableDescriptor tableDescriptor, Type paramType, IDatabaseFormatter formatter)
         {
             var statement = GetQueryStatement(tableDescriptor, formatter);
@@ -214,64 +190,6 @@ namespace cl2j.Database.CommandBuilders
 
             return statement;
         }
-
-        /// <summary>
-        ///     True when the database fills the column in by itself, so an INSERT must leave it out.
-        ///
-        ///     <para>
-        ///     The test used to be <c>Key != KeyType.Key</c> — every declared key was left out.
-        ///     That is right for an <c>int</c> key, which the DDL declares <c>IDENTITY(1,1)</c>,
-        ///     and for a <c>Guid</c> one, declared <c>DEFAULT NEWID()</c>. It is wrong for a string
-        ///     key: nothing generates that value, so the column was dropped from the INSERT and the
-        ///     NOT NULL primary key this library had just created rejected the row.
-        ///     </para>
-        ///
-        ///     <para>
-        ///     <c>KeyType.Key</c> is the obvious annotation to reach for on a primary key, so the
-        ///     failure landed on the most natural reading of the API — and the server named the
-        ///     column rather than the annotation, which made the trail back a long one. See issue
-        ///     #26.
-        ///     </para>
-        ///
-        ///     <para>
-        ///     It is the column's <see cref="ColumnDescriptor.KeySource"/>: <c>Server</c>, which
-        ///     <c>TableDescriptorFactory</c> allows only on a single key of a type the server
-        ///     supplies (<c>RelationalCommandBuilder.IsServerSuppliedType</c>, by default <c>int</c>,
-        ///     <c>long</c> or <c>Guid</c>), the keys <c>GetColumnKeyType</c> declares as an identity
-        ///     or a default.
-        ///     </para>
-        ///
-        ///     <para>
-        ///     Public so a provider's bulk insert leaves out the same columns as INSERT. SQL Server's
-        ///     used to leave out every <c>KeyType.Key</c> column, string keys included, so a bulk insert
-        ///     of a string-keyed entity sent no key and the NOT NULL primary key rejected it.
-        ///     </para>
-        /// </summary>
-        public static bool IsSuppliedByTheServer(ColumnDescriptor column)
-            //As TableDescriptorFactory resolved it: never a part of a composite key, which is
-            //declared NOT NULL with no identity and no default.
-            => column.KeySource == KeySource.Server;
-
-        /// <summary>
-        ///     True when the column is an identity key: an <c>int</c> or a <c>long</c> key the server
-        ///     supplies, which is what the DDL declares as an auto-incremented primary key.
-        ///
-        ///     <para>
-        ///     Narrower than <see cref="IsSuppliedByTheServer"/>, which also covers a <c>Guid</c> key.
-        ///     A Guid comes from a column default and no "last identity" function reports it, so only
-        ///     an identity column has a value to read back after an insert.
-        ///     </para>
-        ///
-        ///     <para>
-        ///     This is the rule of a provider that changes none. The library asks the command builder,
-        ///     <c>RelationalCommandBuilder.HasIdentityReadBack</c>.
-        ///     </para>
-        /// </summary>
-        public static bool IsIdentity(ColumnDescriptor column)
-            => column.KeySource == KeySource.Server && column.StoredType != Types.TypeGuid;
-
-        public static TextStatement GetQueryByKeyStatement(Type type, IDatabaseFormatter formatter)
-            => GetQueryByKeyStatement(TableDescriptorFactory.Create(type, formatter), formatter);
 
         internal static TextStatement GetQueryByKeyStatement(TableDescriptor tableDescriptor, IDatabaseFormatter formatter)
         {
@@ -294,9 +212,6 @@ namespace cl2j.Database.CommandBuilders
 
             return statement;
         }
-
-        public static TextStatement GetQueryByKeysStatement(Type type, IEnumerable<object> values, IDatabaseFormatter formatter)
-            => GetQueryByKeysStatement(TableDescriptorFactory.Create(type, formatter), values, formatter);
 
         internal static TextStatement GetQueryByKeysStatement(TableDescriptor tableDescriptor, IEnumerable<object> values, IDatabaseFormatter formatter)
         {
@@ -360,7 +275,7 @@ namespace cl2j.Database.CommandBuilders
             return $"{declared[..length]}_{digest}";
         }
 
-        private static string GetColumnWhereClause(List<ColumnDescriptor> columns, IDatabaseFormatter formatter)
+        private static string GetColumnWhereClause(IReadOnlyList<ColumnDescriptor> columns, IDatabaseFormatter formatter)
         {
             var sb = new StringBuilder();
             foreach (var column in columns)

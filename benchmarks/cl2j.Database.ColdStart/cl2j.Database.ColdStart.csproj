@@ -19,4 +19,9 @@
     <PackageReference Include="cl2j.Database.SqlServer" Version="$(CL2J_DB_VERSION)" />
   </ItemGroup>
 
+  <!-- A published package before 7.0 has no sessions: see Program.cs. -->
+  <PropertyGroup Condition="'$(CL2J_DB_VERSION)' != ''">
+    <DefineConstants>$(DefineConstants);CL2J_PACKAGE</DefineConstants>
+  </PropertyGroup>
+
 </Project>

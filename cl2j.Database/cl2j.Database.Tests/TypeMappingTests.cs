@@ -24,8 +24,7 @@ namespace cl2j.Database.Tests
     {
         private static IDatabaseFormatter Formatter()
         {
-            TestProviders.RegisterSqlServer();
-            return CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
+            return TestProviders.SqlServerBuilder().DatabaseFormatter;
         }
 
         private static TableDescriptor Describe(Type type) => TableDescriptorFactory.Create(type, Formatter());
@@ -197,7 +196,7 @@ namespace cl2j.Database.Tests
             Assert.NotEqual((SqlDbType)(-1), bound);
             var columns = Describe(row).Columns.Where(c => c.Name != "Id").ToList();
 
-            var table = DataTableHelpers.CreateDataTable(Array.Empty<object>(), "T", columns);
+            var table = StoredTable.Create(Array.Empty<object>(), "T", columns);
 
             Assert.All(columns, c => Assert.Equal(Nullable.GetUnderlyingType(c.Property.PropertyType) ?? c.Property.PropertyType, table.Columns[c.Name]!.DataType));
         }
@@ -210,7 +209,7 @@ namespace cl2j.Database.Tests
             var moment = new DateTimeOffset(2026, 9, 27, 13, 14, 15, TimeSpan.FromMinutes(330));
             var row = new MxDateTimeOffset { V = moment, R = moment.AddDays(1), N = moment.AddDays(2) };
 
-            var table = DataTableHelpers.CreateDataTable([row], "T", Describe(typeof(MxDateTimeOffset)).Columns.Where(c => c.Name != "Id"));
+            var table = StoredTable.Create([row], "T", Describe(typeof(MxDateTimeOffset)).Columns.Where(c => c.Name != "Id"));
 
             var cells = table.Rows[0];
             Assert.Equal(moment, (DateTimeOffset)cells["V"]);
@@ -225,7 +224,7 @@ namespace cl2j.Database.Tests
             //Insert writes NULL for it, because the property's type is Nullable, not DateTimeOffset.
             var row = new MxDateTimeOffset { V = DateTimeOffset.UnixEpoch, R = DateTimeOffset.UnixEpoch, N = null };
 
-            var table = DataTableHelpers.CreateDataTable([row], "T", Describe(typeof(MxDateTimeOffset)).Columns.Where(c => c.Name != "Id"));
+            var table = StoredTable.Create([row], "T", Describe(typeof(MxDateTimeOffset)).Columns.Where(c => c.Name != "Id"));
 
             Assert.Equal(DBNull.Value, table.Rows[0]["N"]);
         }

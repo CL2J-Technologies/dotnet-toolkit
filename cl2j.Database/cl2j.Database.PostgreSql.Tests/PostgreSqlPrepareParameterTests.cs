@@ -21,7 +21,7 @@ namespace cl2j.Database.PostgreSql.Tests
         [Table("Prepared")]
         private sealed class PreparedRow
         {
-            [Column(Name = "Id", Key = KeyType.Key, Length = 10)]
+            [Column(Name = "Id", IsKey = true, Length = 10)]
             public string Id { get; set; } = string.Empty;
 
             [Column(Name = "Plain", Json = true)]
@@ -46,10 +46,10 @@ namespace cl2j.Database.PostgreSql.Tests
             public DateTimeOffset Moment { get; set; }
         }
 
-        private static ICommandBuilder Builder()
+        private static PostgreSqlCommandBuilder Builder()
         {
-            TestProviders.RegisterPostgreSql();
-            return CommandBuilderFactory.GetCommandBuilder(new NpgsqlConnection());
+            
+            return new PostgreSqlCommandBuilder();
         }
 
         private static ColumnDescriptor Column(string name)

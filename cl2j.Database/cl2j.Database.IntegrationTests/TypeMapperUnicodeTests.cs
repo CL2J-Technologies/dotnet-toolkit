@@ -27,15 +27,15 @@ namespace cl2j.Database.IntegrationTests
             provider = services.BuildServiceProvider();
             database = provider.GetRequiredService<IDatabase>();
 
-            await using var connection = await database.CreateConnection();
-            await connection.DropTableIfExists(typeof(NationalNote), Cancel);
-            await connection.CreateTable<NationalNote>();
+            await using var session = await database.OpenSession();
+            await session.Table<NationalNote>().DropTableIfExists(Cancel);
+            await session.Table<NationalNote>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
-            await using (var connection = await database.CreateConnection())
-                await connection.DropTableIfExists(typeof(NationalNote), CancellationToken.None);
+            await using (var session = await database.OpenSession())
+                await session.Table<NationalNote>().DropTableIfExists(CancellationToken.None);
             await provider.DisposeAsync();
             GC.SuppressFinalize(this);
         }
@@ -43,30 +43,30 @@ namespace cl2j.Database.IntegrationTests
         [Fact]
         public async Task A_text_key_the_mapper_declares_nvarchar_keeps_what_it_holds()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(Cancel);
             var first = new NationalNote { Id = "Ω-日本", Text = "ключ" };
             var second = new NationalNote { Id = "Ψ-中文", Text = "θ" };
 
-            await connection.Insert(first);
-            await connection.BulkInsert([second]);
+            await session.Table<NationalNote>().Insert(first, Cancel);
+            await session.Table<NationalNote>().BulkInsert([second], Cancel);
 
-            Assert.Equal("ключ", (await connection.QueryKey<NationalNote>(first.Id))!.Text);
-            Assert.Equal("θ", (await connection.QuerySingle<NationalNote>(new { second.Id }))!.Text);
-            Assert.Equal(2, (await connection.QueryKeys<NationalNote>(new object[] { first.Id, second.Id })).Count);
+            Assert.Equal("ключ", (await session.Table<NationalNote>().QueryKey(first.Id, Cancel))!.Text);
+            Assert.Equal("θ", (await session.Table<NationalNote>().QuerySingle(new { second.Id }, Cancel))!.Text);
+            Assert.Equal(2, (await session.Table<NationalNote>().QueryKeys(new object[] { first.Id, second.Id }, Cancel)).Count);
 
             first.Text = "Ω";
-            await connection.Update(first);
-            Assert.Equal("Ω", Assert.Single(await connection.Query<NationalNote>(new { first.Text })).Text);
+            await session.Table<NationalNote>().Update(first, Cancel);
+            Assert.Equal("Ω", Assert.Single(await session.Table<NationalNote>().Query(new { first.Text }, Cancel)).Text);
 
-            await connection.Delete(first);
-            await connection.DeleteKey<NationalNote>(second.Id);
-            Assert.Empty(await connection.Query<NationalNote>());
+            await session.Table<NationalNote>().Delete(first, Cancel);
+            await session.Table<NationalNote>().DeleteKey(second.Id, Cancel);
+            Assert.Empty(await session.Table<NationalNote>().Query(Cancel));
         }
 
         [Table("NationalNotes")]
         private sealed class NationalNote
         {
-            [Column(Key = KeyType.Key, Length = 40)]
+            [Column(IsKey = true, Length = 40)]
             public string Id { get; set; } = string.Empty;
 
             [Column(Length = 40)]

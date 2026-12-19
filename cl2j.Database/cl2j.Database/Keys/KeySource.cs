@@ -18,6 +18,13 @@ namespace cl2j.Database.Keys
         ///     column is left out of <c>Insert</c> and <c>BulkInsert</c>. This is the rule by default:
         ///     a provider can change it, see <c>RelationalCommandBuilder.IsServerSuppliedType</c> and
         ///     <c>HasIdentityReadBack</c>.
+        ///
+        ///     <para>
+        ///     This, and not "is a key", is what leaves a column out of the <c>INSERT</c>: a key of
+        ///     another type, a <c>string</c> for one, is not filled in by the server, so it is sent as
+        ///     set. The columns a provider's bulk insert is given (<c>BulkWrite.Columns</c>) are the
+        ///     ones the <c>INSERT</c> writes.
+        ///     </para>
         /// </summary>
         Server = 1,
 

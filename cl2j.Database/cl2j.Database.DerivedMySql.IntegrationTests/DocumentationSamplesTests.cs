@@ -13,13 +13,33 @@ namespace cl2j.Database.MySql.IntegrationTests
     /// </summary>
     public class DocumentationSamplesTests
     {
+        private static void RegisterOne(IServiceCollection services, string connectionString)
+        {
+            //sample: Extending19
+            services.AddMySqlDatabase(o => o.ConnectionString = connectionString,
+                _ => new DerivedMySqlCommandBuilder());
+            //end sample
+        }
+
         private static void Register(IServiceCollection services, string connectionString, string reportingConnectionString)
         {
+            //sample: ProvidersImplementingAProvider2
             services.AddMySqlDatabase(o => o.ConnectionString = connectionString,
                 _ => new DerivedMySqlCommandBuilder());
 
             services.AddMySqlDatabase("reporting", o => o.ConnectionString = reportingConnectionString,
-                serviceProvider => new DerivedMySqlCommandBuilder(serviceProvider.GetService<IIdentifierGenerator>()));
+                _ => new DerivedMySqlCommandBuilder());
+            //end sample
+        }
+
+        [Fact]
+        public void The_registration_of_the_extending_page_gives_the_database_a_derived_builder()
+        {
+            var services = new ServiceCollection();
+            RegisterOne(services, "Server=localhost;Database=app");
+
+            using var provider = services.BuildServiceProvider();
+            Assert.IsType<DerivedMySqlCommandBuilder>(provider.GetRequiredService<ICommandBuilder>());
         }
 
         [Fact]

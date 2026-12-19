@@ -9,7 +9,7 @@
 | [set the column type of one property](#a-column-type-for-one-property) | `[Column(TypeName = "...")]` | None. It changes the declaration, not the conversion. |
 | [apply a rule that depends on the column](#extend-the-type-mapping) (its name, its length, its entity) | a type mapper that extends the provider's | One class. Only the columns it gives a handler to are converted. |
 | [decide the whole type table myself](#replace-the-type-mapping) | a type mapper that replaces the provider's | You answer for every column. |
-| [produce my own keys](#my-own-key-generator) | an `IIdentifierGenerator` | One class. |
+| [produce my own keys](#my-own-key-generator) | a key generator named on the column | One class. |
 | [read and write another table](#another-table) (an archive, a table per tenant) | `Table<T>(name)`, or `MapTable<T>` for a whole database | Nothing to the entity. A view builds its statements once. |
 | [support a related engine](#a-related-engine) (one that speaks nearly the SQL of SQL Server, MySQL or PostgreSQL) | a provider derived from one of the three | What differs, and tests against the engine. |
 | [change which keys the server supplies](#key-rules) | two members of the command builder of a derived or own provider | A class. It applies to every entity of the database. |
@@ -33,45 +33,17 @@ reads of the run-time reader were [measured](../../benchmarks/README.md#generate
 on an entity without a handler: the same speed as the generated reader from 100 rows up, at most about
 25 ns per call more at one row, the same allocations. What the conversion of a handled value costs was not measured.
 
-Each example below is a whole program, except in the two sections on derived providers and key rules, which show
-excerpts. It takes a connection string as its first argument:
-
-```
-dotnet run -- "<connection string>"
-```
+Each example below is compiled and run by a documentation test of the repository (the PostgreSQL ones against
+PostgreSQL, the others against SQL Server). The `using` lines are left out. The statements use `services` (an
+`IServiceCollection`) and `connectionString`; the types they need come first.
 
 ## A type of my own
 
 **When.** A property has a type the library does not map, such as `Email`, `Money` or `OrderId`, and
 you do not want a primitive property behind it.
 
+<!-- compiled: Extending1 -->
 ```cs
-using cl2j.Database;
-using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
-using cl2j.Database.SqlServer;
-using cl2j.Database.TypeHandlers;
-using Microsoft.Extensions.DependencyInjection;
-
-var services = new ServiceCollection();
-services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
-    .AddTypeHandler(new EmailHandler())                                        // a class
-    .AddTypeHandler<OrderId, int>(id => id.Value, value => new OrderId(value)); // or two functions
-
-await using var provider = services.BuildServiceProvider();
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-
-await connection.DropTableIfExists<Order>();
-await connection.CreateTable<Order>();
-
-var order = new Order { Contact = new Email("ada@example.com") };
-await connection.Insert(order);                                  // order.Id is the server's number
-await connection.BulkInsert([new Order { Contact = new Email("bob@example.com"), Backup = new Email("b@example.com") }]);
-
-var found = (await connection.Query<Order>(new { Contact = new Email("ada@example.com") })).Single();
-Console.WriteLine($"{found.Id == order.Id} {found.Contact.Address} {found.Backup is null}");   // True ada@example.com True
-
 public sealed record Email(string Address);
 
 public readonly record struct OrderId(int Value);
@@ -96,6 +68,26 @@ public class Order
 }
 ```
 
+<!-- compiled: Extending2 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .AddTypeHandler(new EmailHandler())                                         // a class
+    .AddTypeHandler<OrderId, int>(id => id.Value, value => new OrderId(value)); // or two functions
+
+await using var provider = services.BuildServiceProvider();
+var orders = provider.GetRequiredService<IDatabase>().Table<Order>();
+
+await orders.DropTableIfExists();
+await orders.CreateTable();
+
+var order = new Order { Contact = new Email("ada@example.com") };
+await orders.Insert(order);                                  // order.Id is the server's number
+await orders.BulkInsert([new Order { Contact = new Email("bob@example.com"), Backup = new Email("b@example.com") }]);
+
+var found = (await orders.Query(new { Contact = new Email("ada@example.com") })).Single();
+Console.WriteLine($"{found.Id == order.Id} {found.Contact.Address} {found.Backup is null}");   // True ada@example.com True
+```
+
 **Behaviour.**
 
 - **DDL.** The column is that of the stored type: `Length`, `Decimals`, `Required`, `Default` and
@@ -118,36 +110,8 @@ and called from several threads. See [Type handlers](type-handlers.md).
 **When.** Every property of a mapped type on a database needs another rule: here, every `DateTime` is
 written in UTC and read back as UTC.
 
+<!-- compiled: Extending3 -->
 ```cs
-using cl2j.Database;
-using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
-using cl2j.Database.SqlServer;
-using cl2j.Database.TypeHandlers;
-using Microsoft.Extensions.DependencyInjection;
-
-var services = new ServiceCollection();
-services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
-    .AddTypeHandler(new UtcDateTimeHandler());
-
-await using var provider = services.BuildServiceProvider();
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-
-await connection.DropTableIfExists<Visit>();
-await connection.CreateTable<Visit>();
-
-var now = DateTime.Now;                                        // local time
-await connection.Insert(new Visit { At = now });
-await connection.BulkInsert([new Visit { At = now, Left = now }]);
-
-foreach (var visit in await connection.Query<Visit>())
-    Console.WriteLine($"{visit.At.Kind} {(visit.At - now.ToUniversalTime()).Duration() < TimeSpan.FromSeconds(1)}");   // Utc True
-
-// A DateTime in a parameter object goes through the handler too.
-var recent = await connection.Query<Visit>("SELECT * FROM [Visits] WHERE [At] > @since", new { since = now.AddMinutes(-1) });
-Console.WriteLine(recent.Count);                               // 2
-
 public sealed class UtcDateTimeHandler : TypeHandler<DateTime, DateTime>
 {
     // A value of Unspecified kind is taken as local time.
@@ -165,6 +129,30 @@ public class Visit
 
     public DateTime? Left { get; set; }
 }
+```
+
+<!-- compiled: Extending4 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .AddTypeHandler(new UtcDateTimeHandler());
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+var visits = database.Table<Visit>();
+
+await visits.DropTableIfExists();
+await visits.CreateTable();
+
+var now = DateTime.Now;                                        // local time
+await visits.Insert(new Visit { At = now });
+await visits.BulkInsert([new Visit { At = now, Left = now }]);
+
+foreach (var visit in await visits.Query())
+    Console.WriteLine($"{visit.At.Kind} {(visit.At - now.ToUniversalTime()).Duration() < TimeSpan.FromSeconds(1)}");   // Utc True
+
+// A DateTime in a parameter object goes through the handler too.
+var recent = await database.Query<Visit>("SELECT * FROM [Visits] WHERE [At] > @since", new { since = now.AddMinutes(-1) });
+Console.WriteLine(recent.Count);                               // 2
 ```
 
 The stored type may differ from the property type: `AddTypeHandler<bool, string>(b => b ? "Y" : "N",
@@ -198,38 +186,8 @@ more members are there when the defaults do not do:
 A property that only has to be serialized needs none of this: `[Column(Json = true)]` already declares
 `jsonb` on PostgreSQL ([JSON columns](json-columns.md)). Use a handler when the conversion is yours.
 
+<!-- compiled: Extending5 -->
 ```cs
-using System.Data.Common;
-using cl2j.Database;
-using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
-using cl2j.Database.Descriptors;
-using cl2j.Database.PostgreSql;
-using cl2j.Database.TypeHandlers;
-using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
-using NpgsqlTypes;
-
-var services = new ServiceCollection();
-services.AddPostgreSqlDatabase(o => o.ConnectionString = args[0])
-    .AddTypeHandler(new PayloadHandler())
-    .AddTypeHandler(new TagsHandler())
-    .AddTypeHandler(new LocationHandler());
-
-await using var provider = services.BuildServiceProvider();
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-
-await connection.DropTableIfExists<Place>();
-await connection.CreateTable<Place>();
-
-await connection.Insert(new Place { Data = new Payload("{\"stars\": 5}"), Tags = new Tags("food", "open"), At = new Location(45.5, -73.6) });
-await connection.BulkInsert([new Place { Data = new Payload("{}"), Tags = new Tags("closed"), At = new Location(1, 2) }]);
-
-var found = (await connection.Query<Place>(new { Tags = new Tags("food", "open") })).Single();
-Console.WriteLine($"{found.Data.Json} {found.Tags} {found.At.X}");        // {"stars": 5} food,open 45.5
-Console.WriteLine((await connection.Query<Place>()).Count);               // 2
-
 public sealed record Payload(string Json);
 
 public sealed record Tags(params string[] Values)
@@ -287,6 +245,27 @@ public class Place
 }
 ```
 
+<!-- compiled: Extending6 -->
+```cs
+services.AddPostgreSqlDatabase(o => o.ConnectionString = connectionString)
+    .AddTypeHandler(new PayloadHandler())
+    .AddTypeHandler(new TagsHandler())
+    .AddTypeHandler(new LocationHandler());
+
+await using var provider = services.BuildServiceProvider();
+var places = provider.GetRequiredService<IDatabase>().Table<Place>();
+
+await places.DropTableIfExists();
+await places.CreateTable();
+
+await places.Insert(new Place { Data = new Payload("{\"stars\": 5}"), Tags = new Tags("food", "open"), At = new Location(45.5, -73.6) });
+await places.BulkInsert([new Place { Data = new Payload("{}"), Tags = new Tags("closed"), At = new Location(1, 2) }]);
+
+var found = (await places.Query(new { Tags = new Tags("food", "open") })).Single();
+Console.WriteLine($"{found.Data.Json} {found.Tags} {found.At.X}");        // {"stars": 5} food,open 45.5
+Console.WriteLine((await places.Query()).Count);                          // 2
+```
+
 **Behaviour.**
 
 - **DDL.** What `GetColumnType` returns, with the `DEFAULT` of the property appended. A `TypeName` on
@@ -313,31 +292,8 @@ not covered by this example.
 
 **When.** The column should hold the name of the value, not its number.
 
+<!-- compiled: Extending7 -->
 ```cs
-using cl2j.Database;
-using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
-using cl2j.Database.SqlServer;
-using Microsoft.Extensions.DependencyInjection;
-
-var services = new ServiceCollection();
-services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
-    .AddTypeHandler<Priority, string>(p => p.ToString(), s => Enum.Parse<Priority>(s));
-
-await using var provider = services.BuildServiceProvider();
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-
-await connection.DropTableIfExists<Ticket>();
-await connection.CreateTable<Ticket>();
-
-await connection.Insert(new Ticket { Priority = Priority.High });
-await connection.BulkInsert([new Ticket { Priority = Priority.Low, Previous = Priority.Normal }]);
-
-var high = (await connection.Query<Ticket>(new { Priority = Priority.High })).Single();
-Console.WriteLine($"{high.Priority} {high.Previous is null}");                                     // High True
-Console.WriteLine((await connection.Query<Ticket>("SELECT * FROM [Tickets] WHERE [Priority] = 'Low'")).Count);   // 1
-
 public enum Priority
 {
     Low,
@@ -358,6 +314,26 @@ public class Ticket
 }
 ```
 
+<!-- compiled: Extending8 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .AddTypeHandler<Priority, string>(p => p.ToString(), s => Enum.Parse<Priority>(s));
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+var tickets = database.Table<Ticket>();
+
+await tickets.DropTableIfExists();
+await tickets.CreateTable();
+
+await tickets.Insert(new Ticket { Priority = Priority.High });
+await tickets.BulkInsert([new Ticket { Priority = Priority.Low, Previous = Priority.Normal }]);
+
+var high = (await tickets.Query(new { Priority = Priority.High })).Single();
+Console.WriteLine($"{high.Priority} {high.Previous is null}");                                     // High True
+Console.WriteLine((await database.Query<Ticket>("SELECT * FROM [Tickets] WHERE [Priority] = 'Low'")).Count);   // 1
+```
+
 **Behaviour.**
 
 - **DDL.** A string column. It is not forced `NOT NULL` as a plain enum column is.
@@ -373,29 +349,8 @@ entities use the run-time reader (slower first read). Renaming a member changes 
 **When.** One column needs another SQL type than the mapping gives, and the value converts by itself:
 Unicode text, `money`, a longer date.
 
+<!-- compiled: Extending9 -->
 ```cs
-using cl2j.Database;
-using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
-using cl2j.Database.SqlServer;
-using Microsoft.Extensions.DependencyInjection;
-
-var services = new ServiceCollection();
-services.AddSqlServerDatabase(o => o.ConnectionString = args[0]);
-
-await using var provider = services.BuildServiceProvider();
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-
-await connection.DropTableIfExists<Product>();
-await connection.CreateTable<Product>();
-
-await connection.Insert(new Product { Name = "Crème 焼き", Price = 4.5m });
-await connection.BulkInsert([new Product { Name = "Thé", Price = 3m }]);
-
-var found = (await connection.Query<Product>(new { Name = "Crème 焼き" })).Single();
-Console.WriteLine($"{found.Name == "Crème 焼き"} {found.Price == 4.5m}");     // True True
-
 [Table("Products")]
 public class Product
 {
@@ -407,6 +362,23 @@ public class Product
     [Column(TypeName = "money")]
     public decimal Price { get; set; }
 }
+```
+
+<!-- compiled: Extending10 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);
+
+await using var provider = services.BuildServiceProvider();
+var products = provider.GetRequiredService<IDatabase>().Table<Product>();
+
+await products.DropTableIfExists();
+await products.CreateTable();
+
+await products.Insert(new Product { Name = "Crème 焼き", Price = 4.5m });
+await products.BulkInsert([new Product { Name = "Thé", Price = 3m }]);
+
+var found = (await products.Query(new { Name = "Crème 焼き" })).Single();
+Console.WriteLine($"{found.Name == "Crème 焼き"} {found.Price == 4.5m}");     // True True
 ```
 
 **Behaviour.**
@@ -437,34 +409,8 @@ for none) and what type `CREATE TABLE` declares (`GetColumnType`). `UseTypeMappe
 mapper of the provider, handlers of `AddTypeHandler` included, and takes the one to use. Derive from
 `DelegatingTypeMapper` and call the base method before or after your own rule, which decides who wins.
 
+<!-- compiled: Extending11 -->
 ```cs
-using cl2j.Database;
-using cl2j.Database.CommandBuilders;
-using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
-using cl2j.Database.Descriptors;
-using cl2j.Database.SqlServer;
-using cl2j.Database.TypeHandlers;
-using Microsoft.Extensions.DependencyInjection;
-
-var services = new ServiceCollection();
-services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
-    .UseTypeMapper(ours => new HouseRules(ours));
-
-await using var provider = services.BuildServiceProvider();
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-
-await connection.DropTableIfExists<Member>();
-Console.WriteLine(provider.GetRequiredService<ICommandBuilder>().GetCreateTableStatement(typeof(Member)).Text);
-await connection.CreateTable<Member>();
-
-await connection.Insert(new Member { Name = "Zoë 焼き", IsActive = true });
-await connection.BulkInsert([new Member { Name = "Bob", Newsletter = true }]);
-
-var active = (await connection.Query<Member>(new { IsActive = true })).Single();
-Console.WriteLine($"{active.Name == "Zoë 焼き"} {active.IsActive} {active.Newsletter}");   // True True False
-
 public sealed class YesNoHandler : TypeHandler<bool, string>
 {
     public override string ToStored(bool value) => value ? "Y" : "N";
@@ -506,6 +452,26 @@ public class Member
 
     public bool Newsletter { get; set; }           // bit
 }
+```
+
+<!-- compiled: Extending12 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .UseTypeMapper(ours => new HouseRules(ours));
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+var members = database.Table<Member>();
+
+await members.DropTableIfExists();
+await members.CreateTable();
+
+await members.Insert(new Member { Name = "Zoë 焼き", IsActive = true });
+await members.BulkInsert([new Member { Name = "Bob", Newsletter = true }]);
+
+var active = (await members.Query(new { IsActive = true })).Single();
+Console.WriteLine($"{active.Name == "Zoë 焼き"} {active.IsActive} {active.Newsletter}");   // True True False
+Console.WriteLine((await database.Query<Member>("SELECT * FROM [Members] WHERE [IsActive] = 'Y'")).Count);   // 1
 ```
 
 **Behaviour.**
@@ -550,45 +516,9 @@ and a type outside it should be refused rather than guessed.
 
 Derive from `TypeMapper` itself and ignore the argument of `UseTypeMapper`.
 
+<!-- compiled: Extending13 -->
 ```cs
-using cl2j.Database;
-using cl2j.Database.CommandBuilders;
-using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
-using cl2j.Database.Descriptors;
-using cl2j.Database.Exceptions;
-using cl2j.Database.SqlServer;
-using cl2j.Database.TypeHandlers;
-using Microsoft.Extensions.DependencyInjection;
-
-var services = new ServiceCollection();
-services.AddSqlServerDatabase(o => o.ConnectionString = args[0])
-    .UseTypeMapper(_ => new HouseTypes());
-
-await using var provider = services.BuildServiceProvider();
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-
-await connection.DropTableIfExists<Invoice>();
-Console.WriteLine(provider.GetRequiredService<ICommandBuilder>().GetCreateTableStatement(typeof(Invoice)).Text);
-await connection.CreateTable<Invoice>();
-
-await connection.Insert(new Invoice { Customer = "Ada", Total = 12.5m, Paid = true });
-await connection.BulkInsert([new Invoice { Customer = "Bob", Total = 3m }]);
-
-var paid = (await connection.Query<Invoice>(new { Paid = true })).Single();
-Console.WriteLine($"{paid.Customer} {paid.Total == 12.5m} {paid.Paid}");   // Ada True True
-
-try
-{
-    await connection.CreateTable<Measure>();
-}
-catch (DatabaseException)
-{
-    Console.WriteLine("refused");                                          // refused: double is not in the table
-}
-
-public sealed class YesNoHandler : TypeHandler<bool, string>
+public sealed class HouseYesNoHandler : TypeHandler<bool, string>
 {
     public override string ToStored(bool value) => value ? "Y" : "N";
 
@@ -597,7 +527,7 @@ public sealed class YesNoHandler : TypeHandler<bool, string>
 
 public sealed class HouseTypes : TypeMapper
 {
-    private readonly YesNoHandler yesNo = new();
+    private readonly HouseYesNoHandler yesNo = new();
 
     public override TypeHandler? GetHandler(ColumnDescriptor column) => TypeOf(column) == typeof(bool) ? yesNo : null;
 
@@ -618,8 +548,8 @@ public sealed class HouseTypes : TypeMapper
         => Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
 }
 
-[Table("Invoices")]
-public class Invoice
+[Table("Bills")]
+public class Bill
 {
     public int Id { get; set; }
 
@@ -640,6 +570,34 @@ public class Measure
 }
 ```
 
+<!-- compiled: Extending14 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .UseTypeMapper(_ => new HouseTypes());
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+var bills = database.Table<Bill>();
+
+await bills.DropTableIfExists();
+await bills.CreateTable();
+
+await bills.Insert(new Bill { Customer = "Ada", Total = 12.5m, Paid = true });
+await bills.BulkInsert([new Bill { Customer = "Bob", Total = 3m }]);
+
+var paid = (await bills.Query(new { Paid = true })).Single();
+Console.WriteLine($"{paid.Customer} {paid.Total == 12.5m} {paid.Paid}");   // Ada True True
+
+try
+{
+    await database.Table<Measure>().CreateTable();
+}
+catch (DatabaseException)
+{
+    Console.WriteLine("refused");                                          // refused: double is not in the table
+}
+```
+
 **Behaviour.** As for [an extension](#extend-the-type-mapping), with nothing behind your answers:
 handlers registered with `AddTypeHandler`, and any handler the provider's mapper gives, no longer
 apply unless you ask the mapper you were given.
@@ -651,46 +609,22 @@ from. The costs and limits of [an extension](#extend-the-type-mapping) apply.
 
 ## My own key generator
 
-**When.** `AutoGeneratedKey` values should have another shape than `KeyPrefix` + 32 hexadecimal
-characters, for instance ordered by time.
+**When.** The keys the library makes (`GuidV7KeyGenerator`, `PrefixedStringKeyGenerator`) do not have the
+shape you want, for instance a date in front.
 
+<!-- compiled: Extending15 -->
 ```cs
-using cl2j.Database;
-using cl2j.Database.CommandBuilders;
-using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
-using cl2j.Database.Descriptors;
-using cl2j.Database.SqlServer;
-using Microsoft.Extensions.DependencyInjection;
-
-var services = new ServiceCollection();
-services.AddSqlServerDatabase(o => o.ConnectionString = args[0], new PrefixedV7Generator());
-
-await using var provider = services.BuildServiceProvider();
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-
-await connection.DropTableIfExists<Invoice>();
-await connection.CreateTable<Invoice>();
-
-var invoice = new Invoice { Total = 10m };
-await connection.Insert(invoice);
-await connection.BulkInsert([new Invoice { Total = 20m }]);
-
-Console.WriteLine($"{invoice.Id.StartsWith("inv_")} {invoice.Id.Length}");                  // True 36
-Console.WriteLine((await connection.Query<Invoice>()).All(i => i.Id.StartsWith("inv_")));   // True
-Console.WriteLine((await database.NewKey<Invoice>()).StartsWith("inv_"));                   // True
-
-public class PrefixedV7Generator : IIdentifierGenerator
+/// <summary>Keys that sort by day, then by time: "inv_20261219_" and 32 hexadecimal characters.</summary>
+public sealed class DatedKeys : KeyGenerator<string>
 {
-    public string GenerateKey(ColumnDescriptor columnDescriptor)
-        => (columnDescriptor.ColumnAtribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
+    public override string NewKey(ColumnDescriptor column)
+        => $"inv_{DateTime.UtcNow:yyyyMMdd}_{Guid.CreateVersion7():N}";
 }
 
 [Table("Invoices")]
 public class Invoice
 {
-    [Column(Key = KeyType.AutoGeneratedKey, Length = 36, KeyPrefix = "inv_")]
+    [Column(IsKey = true, KeyGenerator = typeof(DatedKeys), Length = 50)]
     public string Id { get; set; } = null!;
 
     [Column(Length = 18, Decimals = 2)]
@@ -698,21 +632,39 @@ public class Invoice
 }
 ```
 
+<!-- compiled: Extending16 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);
+
+await using var provider = services.BuildServiceProvider();
+var invoices = provider.GetRequiredService<IDatabase>().Table<Invoice>();
+
+await invoices.DropTableIfExists();
+await invoices.CreateTable();
+
+var invoice = new Invoice { Total = 10m };
+await invoices.Insert(invoice);
+await invoices.BulkInsert([new Invoice { Total = 20m }]);
+
+Console.WriteLine($"{invoice.Id.StartsWith("inv_")} {invoice.Id.Length}");                  // True 45
+Console.WriteLine((await invoices.Query()).All(i => i.Id.StartsWith("inv_")));              // True
+Console.WriteLine((await invoices.NewKey()).StartsWith("inv_"));                          // True
+```
+
 **Behaviour.**
 
 - **DDL.** Unchanged: the generator does not declare the column. Keep what it returns within `Length`.
-- **Insert and bulk insert.** Each `AutoGeneratedKey` is generated, written to the property and sent.
-  `NewKey<T>()` uses the same generator.
+- **Insert and bulk insert.** Each key of the column is generated, written to the property and sent.
+  `NewKey()` of the table uses the same generator.
 - **Parameters and reads.** Unchanged.
-- **Null.** A value set before the insert is replaced, null or not. `SelfGeneratedKey` is never
-  generated.
+- **Null.** A value set before the insert is replaced when the key source is the generator. A key the caller
+  supplies, with a generator named, is generated only when the property is empty
+  ([Keys](keys.md)).
 
-**Cost and limits.** One call per generated key. One generator per registration. It returns a string:
-`int`, `long` and `Guid` keys are filled by the server. For a key of your own type, the property needs
-a string-stored handler, and the generated string goes through `FromStored`. More:
-[Keys](keys.md#identifier-generators). For a key of any other type, or a generator per column rather
-than per registration, declare an `IKeyGenerator<TKey>` on the column instead: see
-[Key generators](keys.md#key-generators).
+**Cost and limits.** One call per generated key. A generator is made once per database, with its public
+parameterless constructor; a generator of any key type, or one made from the container, is named in code
+with `Generated<TGenerator>()`. The key type must fit the column or its stored type, or the table is
+refused when it is described. More: [Keys](keys.md#key-generators).
 
 ## Another table
 
@@ -721,58 +673,12 @@ class: an archive, a table per tenant or per month, a staging table filled befor
 application whose database names its tables differently. `[Table]` gives the declared table; a view
 or a mapping gives another one, for every operation that names a table.
 
+<!-- compiled: Extending17 -->
 ```cs
-using cl2j.Database;
-using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
-using cl2j.Database.SqlServer;
-using Microsoft.Extensions.DependencyInjection;
-
-var services = new ServiceCollection();
-services.AddSqlServerDatabase(o => o.ConnectionString = args[0]);
-services.AddSqlServerDatabase("tenant", o => o.ConnectionString = args[0])
-    .MapTable<Invoice>("TenantInvoices");                  // this database keeps its invoices there
-
-await using var provider = services.BuildServiceProvider();
-var database = provider.GetRequiredService<IDatabase>();
-var tenant = provider.GetRequiredKeyedService<IDatabase>("tenant");
-
-var current = database.Table<Invoice>();                   // the table of [Table]
-var archive = database.Table<Invoice>("InvoiceArchive");   // a table named at run time
-
-foreach (var table in new[] { current, archive, tenant.Table<Invoice>() })
+[Table("Ledger")]
+public class LedgerEntry
 {
-    await table.DropTableIfExists();
-    await table.CreateTable();
-}
-
-await database.Insert(new Invoice { Customer = "Ada", Total = 10m });
-await database.Insert(new Invoice { Customer = "Bob", Total = 20m });
-await tenant.Insert(new Invoice { Customer = "Cy", Total = 30m });
-
-// Move the invoices to the archive, in one transaction
-await using (var connection = await database.CreateConnection())
-{
-    await using var transaction = await connection.BeginTransactionAsync();
-    var from = connection.Table<Invoice>(transaction);
-    var to = connection.Table<Invoice>("InvoiceArchive", transaction: transaction);
-
-    var invoices = await from.Query();
-    await to.BulkInsert(invoices);                          // the archive numbers its own rows
-    foreach (var invoice in invoices)
-        await from.Delete(invoice);
-
-    await transaction.CommitAsync();
-}
-
-Console.WriteLine((await current.Query()).Count);                                              // 0
-Console.WriteLine(string.Join(" ", (await archive.Query()).Select(i => i.Customer).Order()));  // Ada Bob
-Console.WriteLine((await tenant.Query<Invoice>()).Single().Customer);                          // Cy
-
-[Table("Invoices")]
-public class Invoice
-{
-    [Column(Key = KeyType.Key)]
+    [Column(IsKey = true)]
     public int Id { get; set; }
 
     [Column(Length = 50)]
@@ -781,6 +687,48 @@ public class Invoice
     [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
+```
+
+<!-- compiled: Extending18 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);
+services.AddSqlServerDatabase("tenant", o => o.ConnectionString = connectionString)
+    .MapTable<LedgerEntry>("TenantLedger");                // this database keeps its entries there
+
+await using var provider = services.BuildServiceProvider();
+var database = provider.GetRequiredService<IDatabase>();
+var tenant = provider.GetRequiredKeyedService<IDatabase>("tenant");
+
+var current = database.Table<LedgerEntry>();                   // the table of [Table]
+var archive = database.Table<LedgerEntry>("LedgerArchive");    // a table named at run time
+
+foreach (var table in new[] { current, archive, tenant.Table<LedgerEntry>() })
+{
+    await table.DropTableIfExists();
+    await table.CreateTable();
+}
+
+await current.Insert(new LedgerEntry { Customer = "Ada", Total = 10m });
+await current.Insert(new LedgerEntry { Customer = "Bob", Total = 20m });
+await tenant.Table<LedgerEntry>().Insert(new LedgerEntry { Customer = "Cy", Total = 30m });
+
+// Move the entries to the archive, in one transaction
+await using (var session = await database.BeginTransaction())
+{
+    var from = session.Table<LedgerEntry>();
+    var to = session.Table<LedgerEntry>("LedgerArchive");
+
+    var entries = await from.Query();
+    await to.BulkInsert(entries);                          // the archive numbers its own rows
+    foreach (var entry in entries)
+        await from.Delete(entry);
+
+    await session.Commit();
+}
+
+Console.WriteLine((await current.Query()).Count);                                              // 0
+Console.WriteLine(string.Join(" ", (await archive.Query()).Select(e => e.Customer).Order()));  // Ada Bob
+Console.WriteLine((await tenant.Table<LedgerEntry>().Query()).Single().Customer);              // Cy
 ```
 
 **Which table.** The first line that applies:
@@ -804,12 +752,12 @@ schema of `[Table]`.
   and `NewKey`. Each does what the operation of the same name does elsewhere, with the type handlers,
   the type mapper, key generation and identity write-back of the database, and takes an optional
   `CancellationToken` last.
-- **Connection and transaction.** A view of a connection runs on that connection, in the transaction
-  it was made with; no operation takes another one. Make a view per transaction. A view of an
-  `IDatabase` opens a connection for each operation, and has no transaction.
+- **Connection and transaction.** A view of a session runs on that session's connection, in its transaction if
+  it has one; no operation takes another one. Make the views from the session of the unit of work. A view
+  of an `IDatabase` opens a connection for each operation, and has no transaction.
 - **Mapping.** `MapTable` belongs to one database, named ones included, applies to that type exactly
-  (not to a type that derives from it) and is given once. It applies to the connections that database
-  opens: a connection you create yourself knows nothing of it.
+  (not to a type that derives from it) and is given once. It applies to every session of that database,
+  also one made with `database.Use(connection)`.
 - **Names.** A name is one identifier: a dot is part of it, and the schema is the other argument. It
   is quoted for the server, whatever it holds. A blank name or schema is an `ArgumentException`;
   `null` is the default schema.
@@ -844,17 +792,23 @@ schema of `[Table]`.
 **When.** The server speaks nearly the SQL of SQL Server, MySQL or PostgreSQL, through the same driver, and a
 few things differ. The three command builders are public: derive one, override what differs, and register it.
 
+<!-- compiled: Extending19 -->
 ```cs
 services.AddMySqlDatabase(o => o.ConnectionString = connectionString,
     _ => new DerivedMySqlCommandBuilder());
 ```
 
-`DerivedMySqlCommandBuilder` overrides a statement, a column type and a key rule of `MySqlCommandBuilder`:
+`DerivedMySqlCommandBuilder` overrides a statement, a column type and a key rule of `MySqlCommandBuilder`. This
+one overrides the column type of `json`, which MariaDB has no type for:
 
+<!-- compiled: Extending20 -->
 ```cs
-// A column type: what MariaDB makes of json, which has no JSON type of its own.
-protected override string GetJsonColumnType(ColumnAttribute attribute)
-    => attribute.Length <= 0 ? "longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin" : base.GetJsonColumnType(attribute);
+public class JsonAsLongTextCommandBuilder : MySqlCommandBuilder
+{
+    // A column type: what MariaDB makes of json, which has no JSON type of its own.
+    protected override string GetJsonColumnType(ColumnAttribute attribute)
+        => attribute.Length <= 0 ? "longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin" : base.GetJsonColumnType(attribute);
+}
 ```
 
 It passes the MySQL integration suite on MySQL 8.4 (one excluded test, named in its project file); it was not
@@ -865,7 +819,7 @@ mappings and entity configurations of the database apply to it.
 
 **Cost and limits.** The factory must return a new builder for each database: create one per database, once,
 since every instance is kept for the life of the process, and an instance shared by two is refused when the
-second database is resolved. A connection you create yourself does not use the registration. The whole class, what can be overridden and what to watch for:
+second database is resolved. A connection you give to `database.Use(...)` gets the handlers and the builder of that database. The whole class, what can be overridden and what to watch for:
 [Implementing a provider](providers/implementing-a-provider.md#a-related-engine-derive-a-provider).
 
 ## Key rules
@@ -873,10 +827,14 @@ second database is resolved. A connection you create yourself does not use the r
 **When.** The server of a derived or own provider supplies keys the three providers do not, or does not supply
 one they do. By default it supplies a single `int`, `long` or `Guid` key, and all but a `Guid` are read back.
 
+<!-- compiled: Extending21 -->
 ```cs
-// In the command builder: the server numbers a short key too.
-protected override bool IsServerSuppliedType(Type storedType)
-    => storedType == typeof(short) || base.IsServerSuppliedType(storedType);
+public class ShortKeyCommandBuilder : SqlServerCommandBuilder
+{
+    // The server numbers a short key too.
+    protected override bool IsServerSuppliedType(Type storedType)
+        => storedType == typeof(short) || base.IsServerSuppliedType(storedType);
+}
 ```
 
 **Behaviour.** `IsServerSuppliedType` decides the default source of a key and whether `KeySource.Server` is
@@ -894,34 +852,8 @@ otherwise with [`KeySource`](keys.md#who-supplies-the-value). Both members, and 
 runs; it is written against the PostgreSQL driver so that it can be tried as it is. Replace the driver
 and the SQL with your engine's.
 
+<!-- compiled: Extending22 -->
 ```cs
-using System.Data.Common;
-using cl2j.Database;
-using cl2j.Database.CommandBuilders;
-using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
-using cl2j.Database.Descriptors;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Npgsql;
-
-var services = new ServiceCollection();
-services.AddAcmeDatabase(o => o.ConnectionString = args[0]);
-
-await using var provider = services.BuildServiceProvider();
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-
-await connection.DropTableIfExists<Note>();
-await connection.CreateTable<Note>();
-
-var note = new Note { Text = "first" };
-await connection.Insert(note);
-await connection.BulkInsert([new Note { Text = "second" }]);
-
-var notes = await connection.Query<Note>();
-Console.WriteLine($"{note.Id} {notes.Count}");        // 1 2
-
 [Table("AcmeNotes")]
 public class Note
 {
@@ -932,24 +864,24 @@ public class Note
 
 public static class AcmeDatabaseExtensions
 {
-    public static IDatabaseBuilder AddAcmeDatabase(this IServiceCollection services, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+    public static IDatabaseBuilder AddAcmeDatabase(this IServiceCollection services, Action<DatabaseOptions> configure)
         => services.AddDatabaseProvider(null, configure,
-            () => new AcmeCommandBuilder(identifierGenerator),
+            () => new AcmeCommandBuilder(),
             (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
 }
 
 public class AcmeDatabase(string connectionString, DatabaseOptions options, ILogger logger, ICommandBuilder commandBuilder)
     : BaseDatabase(commandBuilder, options, logger)
 {
-    public override async Task<DbConnection> CreateConnection()
+    protected override async Task<DbConnection> CreateConnection()
     {
         var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
-        return Attach(connection);
+        return connection;
     }
 }
 
-internal sealed class AcmeCommandBuilder(IIdentifierGenerator? identifierGenerator) : RelationalCommandBuilder(identifierGenerator)
+internal sealed class AcmeCommandBuilder : RelationalCommandBuilder
 {
     public override bool Support(DbConnection connection) => connection is NpgsqlConnection;
 
@@ -1011,6 +943,24 @@ internal sealed class AcmeCommandBuilder(IIdentifierGenerator? identifierGenerat
             await own.CommitAsync(cancellationToken);
     }
 }
+```
+
+<!-- compiled: Extending23 -->
+```cs
+services.AddAcmeDatabase(o => o.ConnectionString = connectionString);
+
+await using var provider = services.BuildServiceProvider();
+var notes = provider.GetRequiredService<IDatabase>().Table<Note>();
+
+await notes.DropTableIfExists();
+await notes.CreateTable();
+
+var note = new Note { Text = "first" };
+await notes.Insert(note);
+await notes.BulkInsert([new Note { Text = "second" }]);
+
+var all = await notes.Query();
+Console.WriteLine($"{note.Id} {all.Count}");        // 1 2
 ```
 
 **Behaviour.**

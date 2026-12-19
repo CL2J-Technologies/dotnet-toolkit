@@ -13,7 +13,7 @@ namespace cl2j.Database.Tests
     ///     are given. Nothing in it is meant to look like a real database; it is distinguishable from
     ///     SQL Server on every axis the base class lets a provider vary.
     /// </summary>
-    internal class TestProviderCommandBuilder(string? defaultSchemaName = null, bool providesCurrentSchema = true, int maxKeysPerStatement = TestProviderCommandBuilder.KeysPerStatement) : RelationalCommandBuilder(null)
+    internal class TestProviderCommandBuilder(string? defaultSchemaName = null, bool providesCurrentSchema = true, int maxKeysPerStatement = TestProviderCommandBuilder.KeysPerStatement) : RelationalCommandBuilder
     {
         private readonly string? defaultSchemaName = defaultSchemaName;
         private readonly bool providesCurrentSchema = providesCurrentSchema;
@@ -63,9 +63,9 @@ namespace cl2j.Database.Tests
             if (type == Types.TypeGuid)
                 return "CHAR(36)";
             if (type == Types.TypeString)
-                return column.ColumnAtribute.Length > 0 ? $"VARCHAR({column.ColumnAtribute.Length})" : "TEXT";
+                return column.ColumnAttribute.Length > 0 ? $"VARCHAR({column.ColumnAttribute.Length})" : "TEXT";
             if (type == Types.TypeDecimal)
-                return FormatDecimal(column.ColumnAtribute);
+                return FormatDecimal(column.ColumnAttribute);
 
             return null;
         }

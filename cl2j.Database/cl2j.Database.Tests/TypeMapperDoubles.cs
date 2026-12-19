@@ -88,7 +88,7 @@ namespace cl2j.Database.Tests
     [Table("Papers")]
     internal sealed class Paper
     {
-        [Column(Key = KeyType.Key, Length = 40)]
+        [Column(IsKey = true, Length = 40)]
         public string Id { get; set; } = null!;
 
         public DateTime Day { get; set; }

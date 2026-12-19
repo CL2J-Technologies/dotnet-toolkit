@@ -25,17 +25,19 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(AnsiKeyedRow), CancellationToken.None);
-            await connection.CreateTable<AnsiKeyedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<AnsiKeyedRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<AnsiKeyedRow>().CreateTable();
 
             for (var i = 0; i < 20; i++)
-                await connection.Insert(new AnsiKeyedRow { Code = $"code-{i:D3}", Label = $"label {i}" });
+                await session.Table<AnsiKeyedRow>().Insert(new AnsiKeyedRow { Code = $"code-{i:D3}", Label = $"label {i}" });
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(AnsiKeyedRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<AnsiKeyedRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
@@ -43,9 +45,10 @@ namespace cl2j.Database.IntegrationTests
         public async Task An_AnsiString_parameter_seeks_the_index()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             await ClearPlanCacheAsync(connection);
 
-            var rows = await connection.Query<AnsiKeyedRow>(Statement, new { Code = new AnsiString("code-007") });
+            var rows = await session.Query<AnsiKeyedRow>(Statement, new { Code = new AnsiString("code-007") }, TestContext.Current.CancellationToken);
 
             Assert.Equal("label 7", Assert.Single(rows).Label);
             var plan = await FindPlanAsync(connection);
@@ -61,9 +64,10 @@ namespace cl2j.Database.IntegrationTests
         {
             //The negative control.
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             await ClearPlanCacheAsync(connection);
 
-            var rows = await connection.Query<AnsiKeyedRow>(Statement, new { Code = "code-007" });
+            var rows = await session.Query<AnsiKeyedRow>(Statement, new { Code = "code-007" }, TestContext.Current.CancellationToken);
 
             Assert.Equal("label 7", Assert.Single(rows).Label);
             var plan = await FindPlanAsync(connection);
@@ -110,9 +114,10 @@ namespace cl2j.Database.IntegrationTests
         public async Task An_AnsiString_with_a_Length_still_seeks_the_index()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             await ClearPlanCacheAsync(connection);
 
-            await connection.Query<AnsiKeyedRow>(Statement, new { Code = new AnsiString("code-007", 50) });
+            await session.Query<AnsiKeyedRow>(Statement, new { Code = new AnsiString("code-007", 50) }, TestContext.Current.CancellationToken);
 
             var plan = await FindPlanAsync(connection);
             Assert.NotNull(plan);

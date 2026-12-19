@@ -1,4 +1,3 @@
-using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using cl2j.Database.DataAnnotations;
@@ -6,11 +5,12 @@ using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.IntegrationTests
 {
     /// <summary>
-    ///     <c>QueryStream</c>, on the <c>DbConnection</c> extensions and through <c>IDatabase</c>: rows
+    ///     <c>QueryStream</c>, on a session and its table views and through <c>IDatabase</c>: rows
     ///     arrive one at a time while the reader is open, and everything the enumeration opened is
     ///     released however it ends. "Released" is checked on a real server the only way that shows:
     ///     the same connection runs another command afterwards (a connection with a reader still open
@@ -28,28 +28,30 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(StreamRow), CancellationToken.None);
-            await connection.CreateTable<StreamRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<StreamRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<StreamRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(StreamRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<StreamRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
-        private static async Task Fill(DbConnection connection, int count)
+        private async Task Fill(DbConnection connection, int count)
         {
             var rows = new List<StreamRow>(count);
             for (var i = 0; i < count; i++)
                 rows.Add(new StreamRow { Id = $"s{i:D6}", Position = i, Payload = new string('x', 100) });
-            await connection.BulkInsert(rows);
+            await fixture.Database.Use(connection).Table<StreamRow>().BulkInsert(rows);
         }
 
         //Raw SQL is written with SQL Server's [Name] quoting and rewritten to the provider's.
-        private static string Ordered(DbConnection connection)
-            => TestSql.Quote(connection, "SELECT [Id],[Position],[Payload] FROM [StreamRow] ORDER BY [Position]");
+        private string Ordered(DbConnection connection)
+            => TestSql.Quote(fixture, "SELECT [Id],[Position],[Payload] FROM [StreamRow] ORDER BY [Position]");
 
         private async Task<DbConnection> OpenFilled(int count)
         {
@@ -59,13 +61,14 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.QueryStream<T>(DbConnection, String, Object)")]
+        [Exercises("IDatabaseSession.QueryStream<T>(String, Object, CancellationToken)")]
         public async Task A_large_result_is_streamed_in_order_and_complete()
         {
             await using var connection = await OpenFilled(LargeCount);
+            var session = fixture.Database.Use(connection);
 
             var expected = 0;
-            await foreach (var row in connection.QueryStream<StreamRow>(Ordered(connection)))
+            await foreach (var row in session.QueryStream<StreamRow>(Ordered(connection)))
             {
                 Assert.Equal(expected, row.Position);
                 Assert.Equal($"s{expected:D6}", row.Id);
@@ -80,8 +83,9 @@ namespace cl2j.Database.IntegrationTests
         public async Task The_first_rows_are_available_before_the_rest_have_been_read()
         {
             await using var connection = await OpenFilled(LargeCount);
+            var session = fixture.Database.Use(connection);
 
-            await using var enumerator = connection.QueryStream<StreamRow>(Ordered(connection)).GetAsyncEnumerator();
+            await using var enumerator = session.QueryStream<StreamRow>(Ordered(connection)).GetAsyncEnumerator();
 
             Assert.True(await enumerator.MoveNextAsync());
             Assert.Equal(0, enumerator.Current.Position);
@@ -90,13 +94,14 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.QueryStream<T>(DbConnection, Object)")]
+        [Exercises("IDatabaseTable`1.QueryStream(Object, CancellationToken)")]
         public async Task Streaming_by_example_builds_the_statement_from_the_parameter()
         {
             await using var connection = await OpenFilled(10);
+            var session = fixture.Database.Use(connection);
 
             var positions = new List<int>();
-            await foreach (var row in connection.QueryStream<StreamRow>(new { Position = 7 }))
+            await foreach (var row in session.Table<StreamRow>().QueryStream(new { Position = 7 }))
                 positions.Add(row.Position);
 
             Assert.Equal([7], positions);
@@ -106,27 +111,28 @@ namespace cl2j.Database.IntegrationTests
         public async Task Streaming_without_a_statement_reads_the_whole_table()
         {
             await using var connection = await OpenFilled(25);
+            var session = fixture.Database.Use(connection);
 
             var count = 0;
-            await foreach (var _ in connection.QueryStream<StreamRow>())
+            await foreach (var _ in session.Table<StreamRow>().QueryStream())
                 ++count;
 
             Assert.Equal(25, count);
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.QueryStream<T>(DbConnection, String, Object, CancellationToken, DbTransaction)")]
+        [Exercises("IDatabaseSession.QueryStream<T>(String, Object, CancellationToken)")]
         public async Task Parameters_are_bound_and_the_transaction_is_honoured()
         {
             await using var connection = await OpenFilled(10);
             await using var transaction = await connection.BeginTransactionAsync();
 
             //Visible to the transaction that wrote it, and only to it.
-            await connection.Insert(new StreamRow { Id = "inside", Position = 99, Payload = "t" }, CancellationToken.None, transaction);
-            var sql = TestSql.Quote(connection, "SELECT [Id],[Position],[Payload] FROM [StreamRow] WHERE [Position] >= @Position ORDER BY [Position]");
+            await fixture.Database.Use(connection, transaction).Table<StreamRow>().Insert(new StreamRow { Id = "inside", Position = 99, Payload = "t" }, CancellationToken.None);
+            var sql = TestSql.Quote(fixture, "SELECT [Id],[Position],[Payload] FROM [StreamRow] WHERE [Position] >= @Position ORDER BY [Position]");
 
             var seen = new List<int>();
-            await foreach (var row in connection.QueryStream<StreamRow>(sql, new { Position = 8 }, CancellationToken.None, transaction))
+            await foreach (var row in fixture.Database.Use(connection, transaction).QueryStream<StreamRow>(sql, new { Position = 8 }, CancellationToken.None))
                 seen.Add(row.Position);
             await transaction.RollbackAsync();
 
@@ -137,25 +143,27 @@ namespace cl2j.Database.IntegrationTests
         public async Task An_empty_result_is_an_empty_stream()
         {
             await using var connection = await OpenFilled(3);
-            var sql = TestSql.Quote(connection, "SELECT [Id],[Position],[Payload] FROM [StreamRow] WHERE [Position] > @Position");
+            var session = fixture.Database.Use(connection);
+            var sql = TestSql.Quote(fixture, "SELECT [Id],[Position],[Payload] FROM [StreamRow] WHERE [Position] > @Position");
 
             var count = 0;
-            await foreach (var _ in connection.QueryStream<StreamRow>(sql, new { Position = 1000 }))
+            await foreach (var _ in session.QueryStream<StreamRow>(sql, new { Position = 1000 }))
                 ++count;
 
             Assert.Equal(0, count);
             //Nothing is left open on it.
-            Assert.Equal(3, (await connection.Query<StreamRow>()).Count);
+            Assert.Equal(3, (await session.Table<StreamRow>().Query()).Count);
         }
 
         [Fact]
         public async Task An_empty_result_ignores_the_columns_it_lacks_as_a_list_does()
         {
             await using var connection = await OpenFilled(1);
-            var sql = TestSql.Quote(connection, "SELECT [Id] FROM [StreamRow] WHERE [Position] > @Position");
+            var session = fixture.Database.Use(connection);
+            var sql = TestSql.Quote(fixture, "SELECT [Id] FROM [StreamRow] WHERE [Position] > @Position");
 
             var count = 0;
-            await foreach (var _ in connection.QueryStream<StreamRow>(sql, new { Position = 1000 }))
+            await foreach (var _ in session.QueryStream<StreamRow>(sql, new { Position = 1000 }))
                 ++count;
 
             Assert.Equal(0, count);
@@ -165,11 +173,12 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_missing_column_fails_on_the_first_row_naming_it()
         {
             await using var connection = await OpenFilled(3);
-            var sql = TestSql.Quote(connection, "SELECT [Id] FROM [StreamRow]");
+            var session = fixture.Database.Use(connection);
+            var sql = TestSql.Quote(fixture, "SELECT [Id] FROM [StreamRow]");
 
             var ex = await Record.ExceptionAsync(async () =>
             {
-                await foreach (var _ in connection.QueryStream<StreamRow>(sql))
+                await foreach (var _ in session.QueryStream<StreamRow>(sql))
                 {
                 }
             });
@@ -177,16 +186,17 @@ namespace cl2j.Database.IntegrationTests
             Assert.NotNull(ex);
             Assert.Contains("Position", ex.Message, StringComparison.OrdinalIgnoreCase);
             //And it does not leave the reader open.
-            Assert.Equal(3, (await connection.Query<StreamRow>()).Count);
+            Assert.Equal(3, (await session.Table<StreamRow>().Query()).Count);
         }
 
         [Fact]
         public async Task Leaving_the_loop_early_releases_the_reader_so_the_connection_can_be_used_again()
         {
             await using var connection = await OpenFilled(LargeCount);
+            var session = fixture.Database.Use(connection);
 
             var seen = 0;
-            await foreach (var _ in connection.QueryStream<StreamRow>(Ordered(connection)))
+            await foreach (var _ in session.QueryStream<StreamRow>(Ordered(connection)))
             {
                 if (++seen == 5)
                     break;
@@ -194,7 +204,7 @@ namespace cl2j.Database.IntegrationTests
 
             Assert.Equal(5, seen);
             //A reader still open on the connection would make every one of these throw.
-            Assert.Equal(LargeCount, (await connection.Query<StreamRow>()).Count);
+            Assert.Equal(LargeCount, (await session.Table<StreamRow>().Query()).Count);
             Assert.Equal(LargeCount, await Count(connection));
         }
 
@@ -202,9 +212,10 @@ namespace cl2j.Database.IntegrationTests
         public async Task Leaving_early_on_a_large_result_returns_promptly_and_frees_the_connection()
         {
             await using var connection = await OpenFilled(LargeCount);
+            var session = fixture.Database.Use(connection);
 
             var stopwatch = Stopwatch.StartNew();
-            await foreach (var _ in connection.QueryStream<StreamRow>(Ordered(connection)))
+            await foreach (var _ in session.QueryStream<StreamRow>(Ordered(connection)))
                 break;
 
             //A functional check, not a benchmark: it only has to finish. Abandoning twenty thousand rows
@@ -217,10 +228,11 @@ namespace cl2j.Database.IntegrationTests
         public async Task An_exception_in_the_loop_releases_the_reader()
         {
             await using var connection = await OpenFilled(100);
+            var session = fixture.Database.Use(connection);
 
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             {
-                await foreach (var _ in connection.QueryStream<StreamRow>(Ordered(connection)))
+                await foreach (var _ in session.QueryStream<StreamRow>(Ordered(connection)))
                     throw new InvalidOperationException("stop");
             });
 
@@ -231,12 +243,13 @@ namespace cl2j.Database.IntegrationTests
         public async Task Cancelling_in_the_middle_stops_the_stream_and_releases_the_reader()
         {
             await using var connection = await OpenFilled(LargeCount);
+            var session = fixture.Database.Use(connection);
             using var cts = new CancellationTokenSource();
 
             var seen = 0;
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             {
-                await foreach (var _ in connection.QueryStream<StreamRow>(Ordered(connection), null, cts.Token))
+                await foreach (var _ in session.QueryStream<StreamRow>(Ordered(connection), null, cts.Token))
                 {
                     if (++seen == 10)
                         await cts.CancelAsync();
@@ -251,12 +264,13 @@ namespace cl2j.Database.IntegrationTests
         public async Task The_token_given_to_the_enumerator_cancels_as_well()
         {
             await using var connection = await OpenFilled(LargeCount);
+            var session = fixture.Database.Use(connection);
             using var cts = new CancellationTokenSource();
 
             var seen = 0;
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             {
-                await foreach (var _ in connection.QueryStream<StreamRow>(Ordered(connection)).WithCancellation(cts.Token))
+                await foreach (var _ in session.QueryStream<StreamRow>(Ordered(connection)).WithCancellation(cts.Token))
                 {
                     if (++seen == 10)
                         await cts.CancelAsync();
@@ -271,12 +285,13 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_token_cancelled_before_the_start_reads_nothing()
         {
             await using var connection = await OpenFilled(5);
+            var session = fixture.Database.Use(connection);
             using var cts = new CancellationTokenSource();
             await cts.CancelAsync();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             {
-                await foreach (var _ in connection.QueryStream<StreamRow>(Ordered(connection), null, cts.Token))
+                await foreach (var _ in session.QueryStream<StreamRow>(Ordered(connection), null, cts.Token))
                 {
                 }
             });
@@ -285,34 +300,20 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        public async Task A_closed_connection_is_opened_by_the_stream_and_left_open()
-        {
-            await using var connection = await fixture.OpenAsync();
-            await Fill(connection, 4);
-            await connection.CloseAsync();
-
-            var count = 0;
-            await foreach (var _ in connection.QueryStream<StreamRow>())
-                ++count;
-
-            Assert.Equal(4, count);
-            Assert.Equal(ConnectionState.Open, connection.State);
-        }
-
-        [Fact]
         public async Task The_generated_reader_streams_the_same_rows_as_the_run_time_one()
         {
             await using var connection = await OpenFilled(50);
+            var session = fixture.Database.Use(connection);
 
-            var formatter = CommandBuilders.CommandBuilderFactory.GetCommandBuilder(connection).DatabaseFormatter;
+            var formatter = fixture.CommandBuilder.DatabaseFormatter;
             Assert.True(DbReaderExtensions.GetRowReader<StreamRow>(TableDescriptorFactory.Create(typeof(StreamRow), formatter)).IsGenerated);
             Assert.False(DbReaderExtensions.GetRowReader<RuntimeStreamRow>(TableDescriptorFactory.Create(typeof(RuntimeStreamRow), formatter)).IsGenerated);
 
             var generated = new List<StreamRow>();
-            await foreach (var row in connection.QueryStream<StreamRow>(Ordered(connection)))
+            await foreach (var row in session.QueryStream<StreamRow>(Ordered(connection)))
                 generated.Add(row);
             var runtime = new List<RuntimeStreamRow>();
-            await foreach (var row in connection.QueryStream<RuntimeStreamRow>(Ordered(connection)))
+            await foreach (var row in session.QueryStream<RuntimeStreamRow>(Ordered(connection)))
                 runtime.Add(row);
 
             Assert.Equal(50, generated.Count);
@@ -320,9 +321,9 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("IDatabase.QueryStream<T>(CancellationToken)")]
-        [Exercises("IDatabase.QueryStream<T>(Object, CancellationToken)")]
         [Exercises("IDatabase.QueryStream<T>(String, Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryStream(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryStream(Object, CancellationToken)")]
         public async Task The_database_streams_and_releases_its_connection_when_it_is_done()
         {
             await using var connection = await OpenFilled(LargeCount);
@@ -335,17 +336,17 @@ namespace cl2j.Database.IntegrationTests
             Assert.Equal(LargeCount, expected);
 
             var all = 0;
-            await foreach (var _ in database.QueryStream<StreamRow>())
+            await foreach (var _ in database.Table<StreamRow>().QueryStream())
                 ++all;
             Assert.Equal(LargeCount, all);
 
             var byExample = new List<int>();
-            await foreach (var row in database.QueryStream<StreamRow>(new { Position = 3 }))
+            await foreach (var row in database.Table<StreamRow>().QueryStream(new { Position = 3 }))
                 byExample.Add(row.Position);
             Assert.Equal([3], byExample);
 
             var filtered = new List<int>();
-            var filter = TestSql.Quote(connection, "SELECT [Id],[Position],[Payload] FROM [StreamRow] WHERE [Position] < @Position ORDER BY [Position]");
+            var filter = TestSql.Quote(fixture, "SELECT [Id],[Position],[Payload] FROM [StreamRow] WHERE [Position] < @Position ORDER BY [Position]");
             await foreach (var row in database.QueryStream<StreamRow>(filter, new { Position = 3 }))
                 filtered.Add(row.Position);
             Assert.Equal([0, 1, 2], filtered);
@@ -361,7 +362,7 @@ namespace cl2j.Database.IntegrationTests
             //they are all out. A stream that kept its connection would hang the loop before the end.
             for (var i = 0; i < AbandonedStreams; ++i)
             {
-                await foreach (var _ in database.QueryStream<StreamRow>())
+                await foreach (var _ in database.Table<StreamRow>().QueryStream())
                     break;
             }
 
@@ -371,7 +372,7 @@ namespace cl2j.Database.IntegrationTests
                 var seen = 0;
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
                 {
-                    await foreach (var _ in database.QueryStream<StreamRow>(local.Token))
+                    await foreach (var _ in database.Table<StreamRow>().QueryStream(local.Token))
                     {
                         if (++seen == 2)
                             await local.CancelAsync();
@@ -402,10 +403,10 @@ namespace cl2j.Database.IntegrationTests
             Assert.Contains("QueryStream", entry.Message, StringComparison.Ordinal);
         }
 
-        private static async Task<int> Count(DbConnection connection)
+        private async Task<int> Count(DbConnection connection)
         {
             var count = 0;
-            await foreach (var _ in connection.QueryStream<StreamRow>())
+            await foreach (var _ in fixture.Database.Use(connection).Table<StreamRow>().QueryStream())
                 ++count;
             return count;
         }
@@ -418,7 +419,7 @@ namespace cl2j.Database.IntegrationTests
         [Table("StreamRow")]
         private sealed class RuntimeStreamRow
         {
-            [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+            [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
             public string Id { get; set; } = string.Empty;
 
             [Column(Name = "Position")]
