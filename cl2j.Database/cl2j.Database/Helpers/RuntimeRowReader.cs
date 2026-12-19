@@ -44,6 +44,7 @@ namespace cl2j.Database.Helpers
             [Types.TypeByte] = ValuesMethod(nameof(DbReaderValues.ToByte)),
             [Types.TypeFloat] = ValuesMethod(nameof(DbReaderValues.ToSingle)),
             [Types.TypeDateTimeOffset] = ValuesMethod(nameof(DbReaderValues.ToDateTimeOffset)),
+            [Types.TypeDateTime] = ValuesMethod(nameof(DbReaderValues.ToDateTime)),
         };
 
         private static readonly Dictionary<Type, MethodInfo> TypedGetters = new()

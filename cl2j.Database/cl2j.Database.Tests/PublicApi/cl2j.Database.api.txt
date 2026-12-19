@@ -207,6 +207,7 @@ method public static System.Collections.Generic.IEnumerable<System.Reflection.Pr
 method public static System.Collections.Generic.List<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.Descriptors.DescriptorsHelpers.GetKeys(this System.Collections.Generic.List<cl2j.Database.Descriptors.ColumnDescriptor> columns)
 method public static System.Data.DataTable cl2j.Database.Helpers.DataTableHelpers.CreateDataTable<T>(System.Collections.Generic.IEnumerable<T> items, string table, System.Collections.Generic.IEnumerable<cl2j.Database.Descriptors.ColumnDescriptor> columns)
 method public static System.DateOnly cl2j.Database.Helpers.DbReaderValues.ToDateOnly(object value)
+method public static System.DateTime cl2j.Database.Helpers.DbReaderValues.ToDateTime(object value)
 method public static System.DateTimeOffset cl2j.Database.Helpers.DbReaderValues.ToDateTimeOffset(object value)
 method public static System.Guid cl2j.Database.Helpers.DbReaderValues.ToGuid(object value, System.Data.Common.DbDataReader reader, int ordinal)
 method public static System.Threading.Tasks.Task cl2j.Database.ConnectionExtensions.BulkInsert<TIn>(this System.Data.Common.DbConnection connection, System.Collections.Generic.IEnumerable<TIn> items)
