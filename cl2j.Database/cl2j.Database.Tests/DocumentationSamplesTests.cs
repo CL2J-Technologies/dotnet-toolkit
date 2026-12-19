@@ -152,7 +152,7 @@ namespace cl2j.Database.Tests.DocumentationSamples
             Assert.All(rendered.Parameters, parameter =>
             {
                 Assert.Null(parameter.Value);
-                Assert.Equal(typeof(int), parameter.Type);
+                Assert.Equal(typeof(int?), parameter.Column!.Property.PropertyType);
             });
         }
 
@@ -177,7 +177,7 @@ namespace cl2j.Database.Tests.DocumentationSamples
             Assert.All(rendered.Parameters, parameter =>
             {
                 Assert.Null(parameter.Value);
-                Assert.Equal(typeof(AnsiString), parameter.Type);
+                Assert.Equal(typeof(AnsiString?), parameter.Column!.Property.PropertyType);
             });
         }
 

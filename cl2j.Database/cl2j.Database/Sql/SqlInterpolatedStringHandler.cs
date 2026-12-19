@@ -44,7 +44,7 @@ namespace cl2j.Database
         private readonly List<string> segments;
         private readonly List<object?> values;
 
-        //The static type of each hole, a Nullable<T> unwrapped: what declares a null value.
+        //The static type of each hole, a Nullable<T> included: the type of the property it stands for.
         private readonly List<Type?> types;
 
         /// <summary>Called by the compiler with the length of the text and the number of holes.</summary>
@@ -80,7 +80,7 @@ namespace cl2j.Database
         ///     The value is a collection other than a string or a <c>byte[]</c>, or the hole comes
         ///     right after another.
         /// </exception>
-        public readonly void AppendFormatted<T>(T value) => Add(value, Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T));
+        public readonly void AppendFormatted<T>(T value) => Add(value, typeof(T));
 
         /// <summary>Called by the compiler for a hole whose value has no type of its own, such as <c>null</c>.</summary>
         /// <exception cref="ArgumentException">
@@ -114,7 +114,7 @@ namespace cl2j.Database
         /// <summary>The value of each hole, in order.</summary>
         internal readonly List<object?> Values => values;
 
-        /// <summary>The static type of each hole, in order; <c>null</c> for one that has none, such as <c>{null}</c>.</summary>
+        /// <summary>The static type of each hole, in order, a <c>Nullable&lt;T&gt;</c> included; <c>null</c> for one that has none, such as <c>{null}</c>.</summary>
         internal readonly List<Type?> Types => types;
 
         private readonly void Add(object? value, Type? type)

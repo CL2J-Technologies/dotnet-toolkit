@@ -277,8 +277,7 @@ namespace cl2j.Database.IntegrationTests
         [Column(IsKey = true, Length = 40)]
         public string Id { get; set; } = string.Empty;
 
-        //Required, so read with GetDateTime: Npgsql hands a date to GetValue as a DateOnly, which
-        //an optional DateTime does not take, with a mapper or with a TypeName.
+        //Required, so read with GetDateTime; an optional date column is read in DateColumnReadTestsBase.
         [Column(Required = true)]
         public DateTime Day { get; set; }
 

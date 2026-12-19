@@ -500,8 +500,7 @@ Console.WriteLine((await database.Query<Member>("SELECT * FROM [Members] WHERE [
   when a type is named for it. A handler on a built-in type or an enum moves the entity to the
   run-time reader.
 - A named type changes the declaration, not the read: the column must come back as something the
-  property type is read from, otherwise give it a handler. On PostgreSQL, for instance, a `date`
-  column is not read into a `DateTime` that is neither required nor a key.
+  property type is read from, otherwise give it a handler.
 - An exception thrown by `GetColumnType` surfaces only at `CREATE TABLE`. Elsewhere the column counts
   as having no declared type.
 - A handler's `ClrType` must be the type of the property (the wrapped one for a `Nullable<T>`), and

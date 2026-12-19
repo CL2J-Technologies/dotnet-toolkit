@@ -2,6 +2,8 @@ using System.Data;
 using System.Data.Common;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
+using cl2j.Database.Descriptors;
+using cl2j.Database.Exceptions;
 using cl2j.Database.Domain;
 using cl2j.Database.MySql;
 using cl2j.Database.PostgreSql;
@@ -227,14 +229,39 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public void A_hole_of_a_type_with_a_handler_is_sent_as_its_stored_value()
+        public void A_hole_is_rendered_with_the_column_a_property_of_its_type_has_and_the_value_it_was_given()
         {
             var builder = TypeHandlerHarness.SqlServer();
             var email = new Email("a@example.com");
+            int? count = 3;
+            var plain = 4;
 
-            var rendered = NewDatabase().Sql($"SELECT 1 WHERE Email = {email}").Render(builder);
+            var rendered = NewDatabase().Sql($"SELECT 1 WHERE Email = {email} AND Count = {count} AND Plain = {plain} AND Other = {null}").Render(builder);
 
-            Assert.Equal("a@example.com", Assert.Single(rendered.Parameters).Value);
+            var columns = rendered.Parameters.Select(p => p.Column).ToList();
+            Assert.IsType<EmailHandler>(columns[0]!.TypeHandler);
+            Assert.Equal(typeof(Email), columns[0]!.Property.PropertyType);
+            Assert.Null(columns[1]!.TypeHandler);
+            Assert.Equal(typeof(int?), columns[1]!.Property.PropertyType);
+            Assert.Equal(typeof(int), columns[2]!.Property.PropertyType);
+            Assert.Null(columns[3]);
+            //What the handler stores, converted as the statement is rendered.
+            Assert.Equal("a@example.com", rendered.Parameters[0].Value);
+            Assert.Equal(3, rendered.Parameters[1].Value);
+        }
+
+        [Fact]
+        public void A_hole_known_only_as_an_object_is_served_by_the_type_of_its_value()
+        {
+            var builder = TypeHandlerHarness.SqlServer();
+            object email = new Email("a@example.com");
+            object count = 3;
+            IComparable text = "text";
+
+            var rendered = NewDatabase().Sql($"SELECT 1 WHERE Email = {email} AND Count = {count} AND Text = {text}").Render(builder);
+
+            var types = rendered.Parameters.Select(p => p.Column!.Property.PropertyType).ToList();
+            Assert.Equal([typeof(Email), typeof(int), typeof(string)], types);
         }
 
         [Fact]
@@ -501,17 +528,17 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public async Task A_null_hole_of_a_type_the_provider_cannot_declare_keeps_the_default_of_the_provider()
+        public async Task A_null_hole_of_a_type_the_provider_cannot_declare_is_refused_as_a_null_property_of_that_type_is()
         {
-            //SqlClient infers nothing from a struct of the application: the null is sent as before,
-            //with the provider's default type, rather than failing on the declaration.
+            //SqlClient infers nothing from a struct of the application, and no handler serves it: as
+            //for a property of that type, which a hole is bound as, the declaration fails and says so.
             var database = new SqlDatabase(new SqlBuilder()) { ParameterFactory = () => new SqlParameter() };
             Spot? none = null;
 
-            await database.Sql($"UPDATE `x` SET `a` = {none}").Execute(Token);
+            var fromHole = await Assert.ThrowsAsync<ArgumentException>(() => database.Sql($"UPDATE `x` SET `a` = {none}").Execute(Token));
+            var fromProperty = await Assert.ThrowsAsync<ArgumentException>(() => database.Execute("UPDATE `x` SET `a` = @a", new { a = none }));
 
-            var parameter = (SqlParameter)Assert.Single(Assert.Single(database.Connections).Commands).Parameters[0];
-            Assert.Equal(DBNull.Value, parameter.Value);
+            Assert.Equal(fromProperty.Message, fromHole.Message);
         }
 
         [Fact]
@@ -524,6 +551,174 @@ namespace cl2j.Database.Tests
             var parameter = (SqlParameter)Assert.Single(Assert.Single(database.Connections).Commands).Parameters[0];
             Assert.Equal(DBNull.Value, parameter.Value);
             Assert.Equal(new SqlParameter().SqlDbType, parameter.SqlDbType);
+        }
+
+        #endregion
+
+        #region A hole binds as a property of a parameter object does
+
+        //A hole has no column, so the one a property of its type would have in an anonymous parameter
+        //object is used: the handler, how its parameter is declared and prepared, all the same.
+        private static async Task<(SqlParameter Hole, SqlParameter Property)> Bound<T>(ICommandBuilder builder, T value)
+        {
+            var database = new SqlDatabase(builder) { ParameterFactory = () => new SqlParameter() };
+
+            await database.Sql($"UPDATE `x` SET `a` = {value}").Execute(Token);
+            await database.Execute("UPDATE `x` SET `a` = @a", new { a = value });
+
+            var parameters = database.Connections.Select(c => (SqlParameter)Assert.Single(c.Commands).Parameters[0]).ToList();
+            return (parameters[0], parameters[1]);
+        }
+
+        private static void SameBinding((SqlParameter Hole, SqlParameter Property) pair)
+        {
+            Assert.Equal(pair.Property.Value, pair.Hole.Value);
+            Assert.Equal(pair.Property.SqlDbType, pair.Hole.SqlDbType);
+            Assert.Equal(pair.Property.DbType, pair.Hole.DbType);
+            Assert.Equal(pair.Property.Size, pair.Hole.Size);
+            Assert.Equal(pair.Property.Precision, pair.Hole.Precision);
+            Assert.Equal(pair.Property.Scale, pair.Hole.Scale);
+        }
+
+        [Fact]
+        public async Task A_hole_of_a_built_in_type_is_declared_as_a_property_of_that_type_is()
+        {
+            var builder = new SqlBuilder();
+
+            SameBinding(await Bound(builder, "text"));
+            SameBinding(await Bound(builder, new string('x', 5000)));
+            SameBinding(await Bound(builder, 7));
+            SameBinding(await Bound(builder, 7L));
+            SameBinding(await Bound(builder, true));
+            SameBinding(await Bound(builder, 12.5m));
+            SameBinding(await Bound(builder, 123_456_789_012.5m));
+            SameBinding(await Bound(builder, 1.25d));
+            SameBinding(await Bound(builder, Guid.NewGuid()));
+            SameBinding(await Bound(builder, new DateTime(2026, 12, 11, 10, 30, 0, DateTimeKind.Utc)));
+            SameBinding(await Bound(builder, new DateTimeOffset(2026, 12, 11, 10, 30, 0, TimeSpan.FromHours(-5))));
+            SameBinding(await Bound(builder, TimeSpan.FromMinutes(90)));
+            SameBinding(await Bound(builder, DayOfWeek.Friday));
+            SameBinding(await Bound(builder, new byte[] { 1, 2, 3 }));
+            SameBinding(await Bound(builder, new AnsiString("code", 20)));
+        }
+
+        [Fact]
+        public async Task A_null_hole_is_declared_as_a_null_property_of_that_type_is()
+        {
+            var builder = new SqlBuilder();
+
+            SameBinding(await Bound<string?>(builder, null));
+            SameBinding(await Bound<int?>(builder, null));
+            SameBinding(await Bound<decimal?>(builder, null));
+            SameBinding(await Bound<DateTime?>(builder, null));
+            SameBinding(await Bound<DateTimeOffset?>(builder, null));
+            SameBinding(await Bound<DayOfWeek?>(builder, null));
+            SameBinding(await Bound<byte[]?>(builder, null));
+            SameBinding(await Bound<AnsiString?>(builder, null));
+        }
+
+        [Fact]
+        public async Task A_hole_of_a_type_with_a_handler_is_bound_as_a_property_of_that_type_is()
+        {
+            var builder = TypeHandlerHarness.SqlServer();
+
+            var email = await Bound(builder, new Email("a@example.com"));
+            var money = await Bound(builder, new Money(12.5m));
+            var order = await Bound(builder, new OrderId(3));
+            var none = await Bound<Email?>(builder, null);
+            var nothing = await Bound<Money?>(builder, null);
+
+            SameBinding(email);
+            SameBinding(money);
+            SameBinding(order);
+            SameBinding(none);
+            SameBinding(nothing);
+            Assert.Equal("a@example.com", email.Hole.Value);
+            Assert.Equal(12.5m, money.Hole.Value);
+            Assert.Equal(3, order.Hole.Value);
+            Assert.Equal(DBNull.Value, none.Hole.Value);
+            Assert.Equal(SqlDbType.NVarChar, none.Hole.SqlDbType);
+        }
+
+        [Fact]
+        public async Task A_hole_whose_value_is_known_only_as_an_object_goes_through_the_handler_of_its_type()
+        {
+            var builder = TypeHandlerHarness.SqlServer();
+            object email = new Email("a@example.com");
+
+            var pair = await Bound(builder, email);
+
+            Assert.Equal("a@example.com", pair.Hole.Value);
+        }
+
+        [Fact]
+        public async Task A_hole_is_prepared_by_its_handler_once_with_a_column_of_its_type()
+        {
+            var handler = new SizingHandler();
+            var builder = TypeHandlerHarness.SqlServer(b => b.AddTypeHandler(handler));
+            Sized? none = null;
+
+            var pair = await Bound(builder, new Sized("a"));
+            var nulled = await Bound(builder, none);
+
+            SameBinding(pair);
+            SameBinding(nulled);
+            Assert.Equal(SizingHandler.Size, pair.Hole.Size);
+            Assert.Equal(SizingHandler.Size, nulled.Hole.Size);
+            Assert.Equal(DBNull.Value, nulled.Hole.Value);
+            //A hole and a property each, for the value and for the null.
+            Assert.Equal([typeof(Sized), typeof(Sized), typeof(Sized), typeof(Sized)], handler.Columns);
+        }
+
+        [Fact]
+        public async Task A_hole_whose_handler_converts_a_built_in_type_is_converted_once()
+        {
+            var builder = TypeHandlerHarness.SqlServer(b => b.AddTypeHandler(new ExclaimingHandler()));
+
+            var pair = await Bound(builder, "hey");
+
+            SameBinding(pair);
+            Assert.Equal("hey!", pair.Hole.Value);
+        }
+
+        [Fact]
+        public async Task A_hole_is_served_by_the_type_mapper_of_the_database_as_a_property_is()
+        {
+            //Marked is registered nowhere: only the mapper serves it, by its type.
+            var builder = TypeHandlerHarness.SqlServer(b => b.UseTypeMapper(ours => new MarkMapper(ours)));
+
+            var pair = await Bound(builder, new Marked("x"));
+            var none = await Bound<Marked?>(builder, null);
+
+            SameBinding(pair);
+            SameBinding(none);
+            Assert.Equal("mark:x", pair.Hole.Value);
+            Assert.Equal(DBNull.Value, none.Hole.Value);
+            Assert.Equal(SqlDbType.NVarChar, none.Hole.SqlDbType);
+        }
+
+        [Fact]
+        public async Task A_hole_is_never_taken_for_a_key_whatever_the_key_convention_says()
+        {
+            //A string property that is a key is declared as ANSI text. The value of a hole is not a key.
+            var builder = TypeHandlerHarness.SqlServer(b => b.Conventions(c => c.Key(_ => true)));
+
+            var pair = await Bound(builder, "text");
+
+            SameBinding(pair);
+            Assert.Equal(SqlDbType.NVarChar, pair.Hole.SqlDbType);
+        }
+
+        [Fact]
+        public async Task A_hole_whose_handler_the_type_mapper_gives_for_another_type_is_refused_as_a_property_is()
+        {
+            var builder = TypeHandlerHarness.SqlServer(b => b.UseTypeMapper(ours => new WrongMapper(ours)));
+            var database = new SqlDatabase(builder);
+            var value = 5;
+
+            var thrown = await Assert.ThrowsAsync<DatabaseException>(() => database.Sql($"UPDATE `x` SET `a` = {value}").Execute(Token));
+
+            Assert.Contains("the handler 'ExclaimingHandler'", thrown.Message, StringComparison.Ordinal);
         }
 
         #endregion
@@ -961,6 +1156,60 @@ namespace cl2j.Database.Tests
 
         /// <summary>A type of the application no provider knows, and no handler serves.</summary>
         private readonly record struct Spot(int X);
+
+        /// <summary>A type whose handler prepares its parameter, for a test to see the column it is given.</summary>
+        internal sealed record Sized(string Text);
+
+        internal sealed class SizingHandler : TypeHandler<Sized, string>
+        {
+            public const int Size = 77;
+
+            public List<Type> Columns { get; } = [];
+
+            public override string ToStored(Sized value) => value.Text;
+
+            public override Sized FromStored(string value) => new(value);
+
+            public override void PrepareParameter(DbParameter parameter, ColumnDescriptor column)
+            {
+                Columns.Add(column.Property.PropertyType);
+                parameter.Size = Size;
+            }
+        }
+
+        /// <summary>A handler of a built-in type: what it stores must be applied once.</summary>
+        internal sealed class ExclaimingHandler : TypeHandler<string, string>
+        {
+            public override string ToStored(string value) => value + "!";
+
+            public override string FromStored(string value) => value[..^1];
+        }
+
+        /// <summary>A type no handler is registered for.</summary>
+        internal sealed record Marked(string Text);
+
+        internal sealed class MarkHandler : TypeHandler<Marked, string>
+        {
+            public override string ToStored(Marked value) => "mark:" + value.Text;
+
+            public override Marked FromStored(string value) => new(value["mark:".Length..]);
+        }
+
+        /// <summary>Serves <see cref="Marked"/> by type.</summary>
+        internal sealed class MarkMapper(TypeMapper inner) : DelegatingTypeMapper(inner)
+        {
+            private readonly MarkHandler handler = new();
+
+            public override TypeHandler? GetHandler(ColumnDescriptor column)
+                => (Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType) == typeof(Marked) ? handler : base.GetHandler(column);
+        }
+
+        /// <summary>Gives every int property the handler of strings.</summary>
+        internal sealed class WrongMapper(TypeMapper inner) : DelegatingTypeMapper(inner)
+        {
+            public override TypeHandler? GetHandler(ColumnDescriptor column)
+                => column.Property.PropertyType == typeof(int) ? new ExclaimingHandler() : base.GetHandler(column);
+        }
 
         /// <summary>A type whose handler fails to convert it.</summary>
         internal sealed class Failing;

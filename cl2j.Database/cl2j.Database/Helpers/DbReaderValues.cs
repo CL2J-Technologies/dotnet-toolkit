@@ -16,7 +16,8 @@ namespace cl2j.Database.Helpers
     ///     SqlClient returns a <c>date</c> as a <see cref="DateTime"/>, a <c>time</c> as a
     ///     <see cref="TimeSpan"/> and a <c>char(1)</c> as a <see cref="string"/> (issue #46). Npgsql
     ///     returns a <see cref="short"/> for a <see cref="byte"/> property, PostgreSQL having no one-byte
-    ///     integer. Npgsql (<c>timestamptz</c>) and MySqlConnector (<c>datetime</c> has no offset) return
+    ///     integer, and a <see cref="DateOnly"/> for a <c>date</c> column read into a
+    ///     <see cref="DateTime"/> property (issue #167). Npgsql (<c>timestamptz</c>) and MySqlConnector (<c>datetime</c> has no offset) return
     ///     a <see cref="DateTime"/> for a <see cref="DateTimeOffset"/> property. MySQL stores a
     ///     <see cref="float"/> in a double column, so a double is accepted for a float property. A value
     ///     that already has the property's type is passed through.
@@ -35,6 +36,21 @@ namespace cl2j.Database.Helpers
             DateTime d => DateOnly.FromDateTime(d),
             _ => (DateOnly)value
         };
+
+        /// <summary>
+        ///     A <see cref="DateTime"/> is passed through. A <see cref="DateOnly"/> (Npgsql hands one back
+        ///     for a <c>date</c> column from <see cref="DbDataReader.GetValue"/>) is read as the first
+        ///     instant of that day, the <see cref="DateTime"/> of <see cref="DateTimeKind.Unspecified"/>
+        ///     kind that <see cref="DbDataReader.GetDateTime"/> gives for the same column.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static DateTime ToDateTime(object value)
+            => value is DateTime d ? d : DateTimeNotHandedBack(value);
+
+        //Apart from ToDateTime, which stays the type test and unboxing a cast is. Anything but a date
+        //fails as that cast does.
+        private static DateTime DateTimeNotHandedBack(object value)
+            => value is DateOnly date ? date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified) : (DateTime)value;
 
         /// <summary>A <see cref="TimeSpan"/> (SqlClient <c>time</c>) is read as a time of day.</summary>
         public static TimeOnly ToTimeOnly(object value) => value switch

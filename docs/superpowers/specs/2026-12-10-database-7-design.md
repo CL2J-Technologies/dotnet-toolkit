@@ -365,7 +365,7 @@ failing, 100% of changed lines, floors at 100%.
 7. Benchmarks against 6.7.0, a migration trial of Cooperius and f4f against the branch, the
    release PR.
 
-Separately, on `main`: the PostgreSQL date fix #167 ships as 6.7.1 without waiting for 7.0.
+The PostgreSQL date fix #167 ships with 7.0 only (owner's decision of 2026-12-19): no 6.7.1 on `main`.
 Dependabot's minor updates (#182) follow their normal path.
 
 ## 9. Left to the builder

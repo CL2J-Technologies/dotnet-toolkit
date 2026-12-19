@@ -141,6 +141,33 @@ namespace cl2j.Database.Generators.Tests
         }
 
         [Fact]
+        public void A_DateTime_read_through_GetValue_goes_through_the_DateTime_helper()
+        {
+            var result = GeneratorHarness.RunClean(Usings + """
+                public class Days
+                {
+                    public int Id { get; set; }
+                    public DateTime Plain { get; set; }
+                    public DateTime? Optional { get; set; }
+
+                    [Column(Required = true)]
+                    public DateTime? RequiredMaybe { get; set; }
+
+                    [Column(Required = true)]
+                    public DateTime Required { get; set; }
+                }
+                """);
+
+            var source = result.SourceOf("Days");
+
+            const string helper = "global::cl2j.Database.Helpers.DbReaderValues.ToDateTime";
+            Assert.Contains($"var v1 = x1 is global::System.DBNull ? default(global::System.DateTime) : {helper}(x1);", source, StringComparison.Ordinal);
+            Assert.Contains($"var v2 = x2 is global::System.DBNull ? default(global::System.DateTime?) : (global::System.DateTime?){helper}(x2);", source, StringComparison.Ordinal);
+            Assert.Contains($"var v3 = (global::System.DateTime?){helper}(reader.GetValue(ordinals[3]));", source, StringComparison.Ordinal);
+            Assert.Contains("var v4 = reader.GetDateTime(ordinals[4]);", source, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void A_type_the_library_does_not_map_is_read_through_the_handler_helper()
         {
             var result = GeneratorHarness.RunClean(Usings + """
