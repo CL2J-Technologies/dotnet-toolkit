@@ -61,10 +61,10 @@ Anti-goals (7.0 fails if any of these happens, even if it works)
 
 ## 4. Who migrates, and what it costs
 
-Measured on 2026-12-10 (regex counts, about ±5%). Only two applications are in scope: Cooperius and
-f4f. TourDuChapeau (on 2.0.0) and cl2j.SmartEntity (attributes only) are out.
+Measured on 2026-12-10 (regex counts, about ±5%). Only two applications are in scope: application A and
+application B. A third application (on 2.0.0) and cl2j.SmartEntity (attributes only) are out.
 
-| | Cooperius (6.5.2) | f4f (source reference) |
+| | Application A (6.5.2) | Application B (source reference) |
 |---|---|---|
 | Wiring | `AddDatabase` + `new SqlServerDatabase` + `UseDatabase` + `Register` | `AddDatabase` with 6 keyed domain databases, each with an optional read replica; `Register` |
 | Calls in production | 79, all on `IDatabase` | 413, through its own `IReadDatabase`/`IWriteDatabase` wrapper (11 KB) |
@@ -74,9 +74,9 @@ f4f. TourDuChapeau (on 2.0.0) and cl2j.SmartEntity (attributes only) are out.
 | Transactions | none | none (`sp_getapplock` in raw SQL) |
 | Tests | `DispatchProxy` fakes of `IDatabase` | through the wrapper, against a SQL Server fixture |
 
-With raw SQL kept as it is (decided, section 5), the estimate is about half a day for Cooperius
-(wiring, 18 calls to `Table<T>()`, 9 entities, the fakes) and about a day for f4f (wiring of the
-named databases, the wrapper, 36 entities). f4f also hand-writes 6 INSERTs and wraps key parameters in
+With raw SQL kept as it is (decided, section 5), the estimate is about half a day for application A
+(wiring, 18 calls to `Table<T>()`, 9 entities, the fakes) and about a day for application B (wiring of the
+named databases, the wrapper, 36 entities). Application B also hand-writes 6 INSERTs and wraps key parameters in
 `SqlAnsi.Key` to get `varchar`; 7.0 should make both unnecessary (sections 6.7 and 6.3).
 
 ## 5. Approaches and decisions
@@ -123,7 +123,7 @@ Migration
 ### 6.1 Entry point and lifetime
 
 - `IDatabase` is the only entry point. One per database; a named database is a keyed service, as in
-  6.7 (`AddSqlServerDatabase(name, ...)`), which covers f4f's six domain databases. A read replica is a
+  6.7 (`AddSqlServerDatabase(name, ...)`), which covers application B's six domain databases. A read replica is a
   second named database with its own connection string.
 - Removed: every operation extension on `DbConnection` (`ConnectionExtensions`, 42 methods), the
   static registration (`SqlServer.Register()`, `MySql.Register()`, `PostgreSql.Register()`,
@@ -167,19 +167,19 @@ var orders = await db.Sql($"SELECT * FROM Orders WHERE Total > {min}").Query<Ord
 
 Reason: if `Query<T>(string)` gained an interpolated-handler overload, every existing call written as
 `Query<T>($"... {constant}")` would silently bind to it, and text interpolated on purpose (a table
-name, a column list, f4f's `SqlAnsi.Key("@Id")`) would become a parameter at run time. That is the
+name, a column list, application B's `SqlAnsi.Key("@Id")`) would become a parameter at run time. That is the
 anti-goal "silently changes what a query does". With a distinct `Sql(...)` entry, existing code keeps
 its meaning and the new form is opt-in. The `Sql` handler turns each interpolated value into a
 parameter and accepts no raw text hole (a way to splice trusted text, such as an identifier, may be
 added as an explicit, named method on the handler).
 
-`BuildSelectStatement` stays on the table view (f4f calls it 79 times).
+`BuildSelectStatement` stays on the table view (application B calls it 79 times).
 
 String parameters: today an anonymous-object parameter is `nvarchar`, which turns an index seek on a
-`varchar` key into a scan; f4f works around it with `SqlAnsi.Key`. 7.0 adds a way to say a raw-SQL
+`varchar` key into a scan; application B works around it with `SqlAnsi.Key`. 7.0 adds a way to say a raw-SQL
 parameter is ANSI (for example an `AnsiString` wrapper value, or typing parameters from the table's
 column when the query is built from a table view). Which form is left to the plan; the outcome is that
-f4f can drop `SqlAnsi.Key`.
+application B can drop `SqlAnsi.Key`.
 
 ### 6.4 Sessions and transactions
 
@@ -263,7 +263,7 @@ provider uses to read back a server value become part of the provider contract (
 works with any generator. Every source can be declared with an attribute, in code, or by a convention.
 
 - Caller-supplied keys are sent by `Insert`. 6.7 already does this for a `string` key declared
-  `KeyType.Key` (pinned by `StringKeyInsertTestsBase`), so 7.0 changes nothing here; f4f's hand-written
+  `KeyType.Key` (pinned by `StringKeyInsertTestsBase`), so 7.0 changes nothing here; application B's hand-written
   INSERTs predate that fix and become unnecessary. If a phase 0 characterisation test disagrees with
   this document, the test (today's behaviour) wins and the document is corrected.
 - `IKeyGenerator<TKey>` is synchronous (generation must be cheap and is called per row). A generator
@@ -340,10 +340,10 @@ behaviour is pinned, so phase 0 adds:
 2. **Behaviour per member and per provider.** For each public member that reaches the database, at
    least one integration test in the shared suite, so it runs on all three providers. Gaps found are
    filled before phase 1.
-3. **Application scenarios.** Characterisation tests of what Cooperius and f4f rely on, in the shared
+3. **Application scenarios.** Characterisation tests of what application A and application B rely on, in the shared
    suite: raw SQL with anonymous parameters, `BuildSelectStatement` with a `WHERE` fragment, prefixed
    generated string keys, natural and composite string keys supplied by the caller (and whether
-   `Insert` sends them: f4f believes it does not), `Json`, `Ignore`, `ForeignKey`, keyed named
+   `Insert` sends them: application B believes it does not), `Json`, `Ignore`, `ForeignKey`, keyed named
    databases, a transaction on a connection.
 
 Through phases 1–6 those tests stay green on the old surface while their counterparts are written on
@@ -362,7 +362,7 @@ failing, 100% of changed lines, floors at 100%.
 5. Dependency majors (one PR each).
 6. Removal of the old surface, migration notes, docs (README, `docs/`, `extending.md`), with the
    performance notes of section 3.
-7. Benchmarks against 6.7.0, a migration trial of Cooperius and f4f against the branch, the
+7. Benchmarks against 6.7.0, a migration trial of application A and application B against the branch, the
    release PR.
 
 The PostgreSQL date fix #167 ships with 7.0 only (owner's decision of 2026-12-19): no 6.7.1 on `main`.
