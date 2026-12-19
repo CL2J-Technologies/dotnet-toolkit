@@ -87,8 +87,8 @@ Pinned by `GuidFormatTests`.
 
 | Connection string | Strategy | Needs |
 |---|---|---|
-| contains `AllowLoadLocalInfile=true` | `MySqlBulkCopy` (`LOAD DATA LOCAL INFILE`) | the server must allow it too: `local_infile=ON`, off by default since 8.0 |
-| otherwise | multi-row `INSERT` statements of 1000 rows (a [derived provider](implementing-a-provider.md#what-to-watch-for) can change the size) | nothing |
+| contains `AllowLoadLocalInfile=true`, and not `NoBackslashEscapes=true` | `MySqlBulkCopy` (`LOAD DATA LOCAL INFILE`) | the server must allow it too: `local_infile=ON`, off by default since 8.0 |
+| otherwise (including `NoBackslashEscapes=true`) | multi-row `INSERT` statements of 1000 rows (a [derived provider](implementing-a-provider.md#what-to-watch-for) can change the size) | nothing |
 
 Neither is atomic by itself: `LOAD DATA LOCAL` implies `IGNORE`, so a duplicate key is skipped and
 the other rows are kept, and each `INSERT` statement commits on its own. When the caller passes no
@@ -101,6 +101,14 @@ the shared bases, which run twice (`...BulkCopyTests` use the `AllowLoadLocalInf
 
 Empty input writes nothing. Without `AllowLoadLocalInfile` the fallback is slower but needs no
 server setting.
+
+**`NO_BACKSLASH_ESCAPES`.** A server in that `sql_mode` needs `NoBackslashEscapes=true` in the connection
+string, for the driver to quote its values to match. `MySqlBulkCopy` cannot work there: it writes its escape
+character into the `LOAD DATA` statement as the literal `'\\'`, which that mode reads as two characters, and
+the server answers `Field separator argument is not what is expected`; MySqlConnector 3 has no setting for it. So
+with `NoBackslashEscapes=true` the provider uses the `INSERT` statements, even with `AllowLoadLocalInfile=true`.
+The option is read from the connection string, not from the session, so there is no extra round trip. Pinned by
+`NoBackslashEscapesTests`, with backslashes, quotes, tabs and line breaks, on both strategies.
 
 ## Differences from SQL Server
 
