@@ -202,6 +202,8 @@ namespace cl2j.Database.CommandBuilders
         /// </summary>
         public virtual TextStatement GetTableExistsStatement(TableDescriptor table)
         {
+            ArgumentNullException.ThrowIfNull(table);
+
             //A schema is bound when someone names one; otherwise the server's current one decides,
             //unless the provider has a fixed default (SQL Server puts a table in dbo).
             var schema = table.Schema ?? DefaultSchemaName;
@@ -246,14 +248,22 @@ namespace cl2j.Database.CommandBuilders
         ///     <c>DROP TABLE</c> of the table.
         /// </summary>
         public virtual TextStatement GetDropTableStatement(TableDescriptor table)
-            => CommandBuilderHelpers.GetDropTableStatement(table, this);
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            return CommandBuilderHelpers.GetDropTableStatement(table, this);
+        }
 
         /// <summary>
         ///     <c>CREATE TABLE</c> for the table, with column types from <see cref="GetColumnDataType"/>
         ///     and key declarations from <see cref="GetColumnKeyType"/>.
         /// </summary>
         public virtual TextStatement GetCreateTableStatement(TableDescriptor table)
-            => CommandBuilderHelpers.GetCreateTableStatement(table, this);
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            return CommandBuilderHelpers.GetCreateTableStatement(table, this);
+        }
 
         /// <summary>
         ///     Whether the server can supply the value of a key stored as this type. It decides the
@@ -306,6 +316,8 @@ namespace cl2j.Database.CommandBuilders
         /// </summary>
         public virtual TextStatement GetInsertStatement(TableDescriptor table)
         {
+            ArgumentNullException.ThrowIfNull(table);
+
             var statement = CommandBuilderHelpers.GetInsertStatement(table, this);
 
             var identity = KeyRules.ReadBackKey(statement.TableDescriptor, this);
@@ -340,38 +352,62 @@ namespace cl2j.Database.CommandBuilders
         ///     <c>UPDATE</c> of every non-key column, filtered by the keys.
         /// </summary>
         public virtual TextStatement GetUpdateStatement(TableDescriptor table)
-            => CommandBuilderHelpers.GetUpdateStatement(table, this);
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            return CommandBuilderHelpers.GetUpdateStatement(table, this);
+        }
 
         /// <summary>
         ///     <c>UPDATE</c> of one named non-key column, filtered by the keys.
         /// </summary>
         public virtual TextStatement GetUpdateColumnStatement(TableDescriptor table, string columnName)
-            => CommandBuilderHelpers.GetUpdateColumnStatement(table, columnName, this);
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            return CommandBuilderHelpers.GetUpdateColumnStatement(table, columnName, this);
+        }
 
         /// <summary>
         ///     <c>DELETE</c> filtered by the keys.
         /// </summary>
         public virtual TextStatement GetDeleteStatement(TableDescriptor table)
-            => CommandBuilderHelpers.GetDeleteStatement(table, this);
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            return CommandBuilderHelpers.GetDeleteStatement(table, this);
+        }
 
         /// <summary>
         ///     <c>SELECT</c> of every column of the table, unfiltered. The filtered and by-key
         ///     statements do not call it: each is overridden on its own.
         /// </summary>
         public virtual TextStatement GetQueryStatement(TableDescriptor table)
-            => CommandBuilderHelpers.GetQueryStatement(table, this);
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            return CommandBuilderHelpers.GetQueryStatement(table, this);
+        }
 
         /// <summary>
         ///     <c>SELECT</c> filtered by one equality predicate per column of <paramref name="paramType"/>.
         /// </summary>
         public virtual TextStatement GetQueryStatement(TableDescriptor table, Type paramType)
-            => CommandBuilderHelpers.GetQueryStatement(table, paramType, this);
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            return CommandBuilderHelpers.GetQueryStatement(table, paramType, this);
+        }
 
         /// <summary>
         ///     <c>SELECT</c> filtered by the key column(s).
         /// </summary>
         public virtual TextStatement GetQueryByKeyStatement(TableDescriptor table)
-            => CommandBuilderHelpers.GetQueryByKeyStatement(table, this);
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            return CommandBuilderHelpers.GetQueryByKeyStatement(table, this);
+        }
 
         /// <summary>
         ///     <c>SELECT</c> filtered by <c>key IN (...)</c> with one generated parameter per value.
@@ -379,7 +415,11 @@ namespace cl2j.Database.CommandBuilders
         ///     <see cref="MaxKeysPerStatement"/>.
         /// </summary>
         public virtual TextStatement GetQueryByKeysStatement(TableDescriptor table, IEnumerable<object> values)
-            => CommandBuilderHelpers.GetQueryByKeysStatement(table, values, this);
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            return CommandBuilderHelpers.GetQueryByKeysStatement(table, values, this);
+        }
 
         /// <summary>
         ///     The shared preamble of a bulk insert: it builds the descriptor, selects the columns an

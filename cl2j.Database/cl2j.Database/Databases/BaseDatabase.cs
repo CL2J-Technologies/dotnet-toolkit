@@ -154,6 +154,8 @@ namespace cl2j.Database.Databases
 
         public async Task<List<T>> Query<T>(string sql, object? param = null)
         {
+            ArgumentNullException.ThrowIfNull(sql);
+
             try
             {
                 var sw = Stopwatch.StartNew();
@@ -186,6 +188,8 @@ namespace cl2j.Database.Databases
 
         public async Task<T?> QuerySingle<T>(string sql, object? param = null)
         {
+            ArgumentNullException.ThrowIfNull(sql);
+
             try
             {
                 using var connection = await CreateConnection();
@@ -201,6 +205,8 @@ namespace cl2j.Database.Databases
 
         public async Task<int> Execute(string sql, object? param = null)
         {
+            ArgumentNullException.ThrowIfNull(sql);
+
             try
             {
                 using var connection = await CreateConnection();

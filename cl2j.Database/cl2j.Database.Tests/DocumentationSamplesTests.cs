@@ -1258,9 +1258,9 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             ICommandBuilder builder = new MigrationBuilder();
 #pragma warning restore CA1859
 
-            Assert.ThrowsAny<Exception>(() => builder.GetInsertStatement(null!));
-            Assert.ThrowsAny<Exception>(() => builder.GetInsertStatement(default!));
-            Assert.ThrowsAny<Exception>(() => builder.GetQueryStatement(default!, default!));
+            Assert.Throws<ArgumentNullException>(() => builder.GetInsertStatement(null!));
+            Assert.Throws<ArgumentNullException>(() => builder.GetInsertStatement(default!));
+            Assert.Throws<ArgumentNullException>(() => builder.GetQueryStatement(default!, default!));
         }
 
         [Fact]

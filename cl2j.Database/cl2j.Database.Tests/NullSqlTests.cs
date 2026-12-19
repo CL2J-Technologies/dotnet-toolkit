@@ -1,4 +1,5 @@
 using cl2j.Database.Databases;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -64,6 +65,34 @@ namespace cl2j.Database.Tests
 
             Assert.Equal("sql", thrown.ParamName);
             Assert.Empty(connection.Commands);
+        }
+
+        private sealed class RecordingLogger : ILogger
+        {
+            public int Entries { get; private set; }
+
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                => Entries++;
+        }
+
+        [Theory]
+        [InlineData("Query")]
+        [InlineData("QuerySingle")]
+        [InlineData("Execute")]
+        public async Task A_database_refuses_a_null_text_before_it_opens_a_connection_and_logs_no_failure(string operation)
+        {
+            var logger = new RecordingLogger();
+            var database = new RecordingDatabase(new TestProviderCommandBuilder(), logger: logger);
+
+            var thrown = await Assert.ThrowsAsync<ArgumentNullException>(() => RunOnDatabase(database, operation));
+
+            Assert.Equal("sql", thrown.ParamName);
+            Assert.Empty(database.Connections);
+            Assert.Equal(0, logger.Entries);
         }
 
         [Fact]

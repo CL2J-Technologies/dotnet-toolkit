@@ -34,7 +34,7 @@ var byAda = await sales.Query(new { Customer = "Ada" });                // WHERE
 var same = await sales.QueryKey(sale.Id);                               // by the key column
 
 var manySales = Enumerable.Range(0, 1000).Select(i => new Sale { Customer = "c" + i, Total = i });
-await sales.BulkInsert(manySales);                                      // SqlBulkCopy: 1,000,000 rows in about 1.6 s
+await sales.BulkInsert(manySales);                                      // one SqlBulkCopy call
 ```
 
 # Why cl2j.Database

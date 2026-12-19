@@ -288,7 +288,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
             var same = await sales.QueryKey(sale.Id);                               // by the key column
             
             var manySales = Enumerable.Range(0, 1000).Select(i => new Sale { Customer = "c" + i, Total = i });
-            await sales.BulkInsert(manySales);                                      // SqlBulkCopy: 1,000,000 rows in about 1.6 s
+            await sales.BulkInsert(manySales);                                      // one SqlBulkCopy call
             //end sample
         }
 
