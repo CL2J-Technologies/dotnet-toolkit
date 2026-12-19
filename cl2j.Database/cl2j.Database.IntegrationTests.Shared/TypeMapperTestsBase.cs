@@ -92,18 +92,18 @@ namespace cl2j.Database.IntegrationTests
             var connection = connectionSession.Connection;
             await connectionSession.Table<MappedPaper>().CreateTable();
 
-            await yes.Insert(Paper("first", true));
-            await oui.Insert(Paper("second", true));
+            await yes.Table<MappedPaper>().Insert(Paper("first", true));
+            await oui.Table<MappedPaper>().Insert(Paper("second", true));
             await using var otherSession = await oui.OpenSession();
             await otherSession.Table<MappedPaper>().BulkInsert([Paper("third", true)]);
 
             Assert.Equal("Y", await Scalar(connection, "SELECT [Active] FROM [MappedPapers] WHERE [Id] = 'first'"));
             Assert.Equal("O", await Scalar(connection, "SELECT [Active] FROM [MappedPapers] WHERE [Id] = 'second'"));
             Assert.Equal("O", await Scalar(connection, "SELECT [Active] FROM [MappedPapers] WHERE [Id] = 'third'"));
-            Assert.True((await yes.QuerySingle<MappedPaper>(new { Id = "first" }))!.Active);
-            Assert.True((await oui.QuerySingle<MappedPaper>(new { Id = "second" }))!.Active);
+            Assert.True((await yes.Table<MappedPaper>().QuerySingle(new { Id = "first" }))!.Active);
+            Assert.True((await oui.Table<MappedPaper>().QuerySingle(new { Id = "second" }))!.Active);
             //The first database again, after the second has read the same type.
-            Assert.Equal("first", Assert.Single(await yes.Query<MappedPaper>(new { Active = true })).Id);
+            Assert.Equal("first", Assert.Single(await yes.Table<MappedPaper>().Query(new { Active = true })).Id);
         }
 
         [Fact]
@@ -274,7 +274,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("MappedPapers")]
     public sealed class MappedPaper
     {
-        [Column(Key = KeyType.Key, Length = 40)]
+        [Column(IsKey = true, Length = 40)]
         public string Id { get; set; } = string.Empty;
 
         //Required, so read with GetDateTime: Npgsql hands a date to GetValue as a DateOnly, which

@@ -154,7 +154,7 @@ namespace cl2j.Database.IntegrationTests
         {
             await using var session = await database.OpenSession();
 
-            //The 7.0 declaration of what SelfGeneratedKey says above: a plain column, zero included.
+            //A key the caller supplies is sent as set, zero included.
             await session.Table<KmCallerSourceIntRow>().Insert(new KmCallerSourceIntRow { Id = 7, Label = "seven" }, Cancel);
             await session.Table<KmCallerSourceIntRow>().Insert(new KmCallerSourceIntRow { Id = 0, Label = "zero" }, Cancel);
 
@@ -163,7 +163,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.NewKey<TKey>(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.NewKey<TKey>(CancellationToken)")]
         public async Task NewKey_of_TKey_returns_a_value_from_the_key_generator()
         {
             await using var session = await database.OpenSession();
@@ -268,7 +268,7 @@ namespace cl2j.Database.IntegrationTests
     public sealed class KmCallerIntRow
     {
         //A 6.7 declaration: until 7.0 the table got an identity column, which refused the value set.
-        [Column(Key = KeyType.SelfGeneratedKey)]
+        [Column(IsKey = true, KeySource = KeySource.Caller)]
         public int Id { get; set; }
 
         [Column(Length = 50)]

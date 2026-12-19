@@ -11,8 +11,8 @@ namespace cl2j.Database.IntegrationTests
     public abstract class ExistenceTestsBase(IDatabaseFixture fixture)
     {
         [Fact]
-        [Exercises("DatabaseTable`1.CreateTable(CancellationToken)")]
-        [Exercises("DatabaseTable`1.TableExists(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.CreateTable(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.TableExists(CancellationToken)")]
         public async Task A_table_that_was_created_is_reported_as_existing()
         {
             await using var connection = await fixture.OpenAsync();
@@ -51,7 +51,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.DropTableIfExists(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.DropTableIfExists(CancellationToken)")]
         public async Task Drop_table_if_exists_is_still_the_forgiving_one()
         {
             //Which is where "only if it is there" belongs, rather than inside DropTable.

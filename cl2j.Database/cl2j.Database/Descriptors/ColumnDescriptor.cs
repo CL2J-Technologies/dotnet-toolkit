@@ -36,7 +36,7 @@ namespace cl2j.Database.Descriptors
 
         public PropertyInfo Property { get; set; } = null!;
 
-        public ColumnAttribute ColumnAtribute { get; set; } = null!;
+        public ColumnAttribute ColumnAttribute { get; set; } = null!;
 
         /// <summary>
         ///     The column type named for the column, written as given, length and precision included;
@@ -94,8 +94,7 @@ namespace cl2j.Database.Descriptors
         /// <summary>
         ///     Who supplies the value of the key: the server, the <see cref="KeyGenerator"/> or the
         ///     caller; <c>null</c> when the column is not a key. Never <see cref="Keys.KeySource.Default"/>.
-        ///     Set once, by <see cref="TableDescriptorFactory"/>, which translates the 6.7 kinds of key
-        ///     into it.
+        ///     Set once, by <see cref="TableDescriptorFactory"/>, from what the key declares.
         /// </summary>
         public KeySource? KeySource { get; internal set; }
 
@@ -112,24 +111,22 @@ namespace cl2j.Database.Descriptors
         /// <summary>
         ///     The settings this column carries, as the <see cref="ColumnAttribute"/> that 6.7 hooks
         ///     such as <c>GetJsonColumnType</c> take: built from the resolved settings, not read from
-        ///     the attribute on the property. The name, the kind of key, the key prefix, the key source
-        ///     and the key generator come from <see cref="ColumnAtribute"/>, which still holds them as
-        ///     declared, on the attribute or in code. Built on first use, once the descriptor is
-        ///     complete.
+        ///     the attribute on the property. The name, the key source and the key generator come from
+        ///     <see cref="ColumnAttribute"/>, which still holds them as declared, on the attribute or
+        ///     in code. Built on first use, once the descriptor is complete.
         /// </summary>
         internal ColumnAttribute ResolvedAttribute => resolvedAttribute ??= new ColumnAttribute
         {
-            Name = ColumnAtribute.Name,
+            Name = ColumnAttribute.Name,
             TypeName = TypeName ?? string.Empty,
             Length = Length,
             Decimals = Decimals,
-            Key = ColumnAtribute.Key,
+            IsKey = ColumnAttribute.IsKey,
             Required = Required,
             Json = Json,
             Default = Default ?? string.Empty,
-            KeyPrefix = ColumnAtribute.KeyPrefix,
-            KeySource = ColumnAtribute.KeySource,
-            KeyGenerator = ColumnAtribute.KeyGenerator
+            KeySource = ColumnAttribute.KeySource,
+            KeyGenerator = ColumnAttribute.KeyGenerator
         };
 
         /// <summary>
@@ -188,9 +185,9 @@ namespace cl2j.Database.Descriptors
 
         public override string ToString()
         {
-            //The declared name and the kind of key have no setting of their own yet: they are read
-            //from the attribute, so the text stays what 6.7 wrote.
-            return $"{Name} Column[Name={ColumnAtribute.Name}, TypeName={TypeName}, Key={ColumnAtribute.Key}, Required={Required}, Json={Json}, Length={Length}, Decimals={Decimals}, Default={Default}]";
+            //The declared name and whether the attribute says it is a key have no setting of their own:
+            //they are read from the attribute, so the text stays what 6.7 wrote.
+            return $"{Name} Column[Name={ColumnAttribute.Name}, TypeName={TypeName}, Key={(ColumnAttribute.IsKey ? "Key" : "None")}, Required={Required}, Json={Json}, Length={Length}, Decimals={Decimals}, Default={Default}]";
         }
     }
 }

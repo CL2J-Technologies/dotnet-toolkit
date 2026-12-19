@@ -23,7 +23,7 @@ namespace cl2j.Database.MySql.IntegrationTests
         [Table("ServerStringKey")]
         private sealed class Voucher
         {
-            [Column(Key = KeyType.Key, Length = 36)]
+            [Column(IsKey = true, Length = 36)]
             public string Id { get; set; } = string.Empty;
 
             public int Position { get; set; }

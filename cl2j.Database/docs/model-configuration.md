@@ -332,7 +332,7 @@ provider packages do; another one fails with a `DatabaseException` about the ent
 A [type mapper](extending.md#extend-the-type-mapping) or a provider reads a column's settings from
 the `ColumnDescriptor`: `column.Length`, `column.Decimals`, `column.Required`, `column.Json`,
 `column.TypeName`, `column.Default`. These are the resolved settings, code included. A hook written for
-6.7 that reads `column.ColumnAtribute` still sees the settings given in code: for a column configured in
+6.7 that reads `column.ColumnAttribute` still sees the settings given in code: for a column configured in
 code that attribute is a merged copy, and the attribute on the property is not changed. A column the code
 does not configure keeps the attribute of its property.
 
@@ -407,7 +407,7 @@ setting.
 
 - **Names.** A name a rule gives behaves as the same name given by `[Table]` or `[Column(Name)]` in
   everything the library writes and reads: statements and their parameters, reads, bulk insert, DDL, and
-  `column.ColumnAtribute` in a type hook. A class that raw SQL rows are read into follows the column
+  `column.ColumnAttribute` in a type hook. A class that raw SQL rows are read into follows the column
   rule too: name the columns of the result as the rule names them. The table and key rules are not asked
   about an anonymous filter object. The column name `UpdateColumn` takes is the one the column has, as with
   `[Column(Name)]`.

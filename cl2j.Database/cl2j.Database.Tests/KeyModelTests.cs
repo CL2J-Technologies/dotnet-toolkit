@@ -14,8 +14,7 @@ namespace cl2j.Database.Tests
 {
     /// <summary>
     ///     The key model: whether a column is a key is apart from who supplies its value, the server,
-    ///     a key generator or the caller. Every 6.7 declaration (<see cref="KeyType"/>,
-    ///     <c>KeyPrefix</c>, the <c>IIdentifierGenerator</c>) is translated into that model in one
+    ///     a key generator or the caller. The declarations are resolved into that model in one
     ///     place, <see cref="TableDescriptorFactory"/>, and every statement reads the model.
     /// </summary>
     public class KeyModelTests
@@ -35,10 +34,10 @@ namespace cl2j.Database.Tests
 
         //A SQL Server command builder made through dependency injection, with the handler of
         //CustomerId. The caller disposes the container.
-        private static (ServiceProvider Provider, ICommandBuilder Builder) Container(IIdentifierGenerator? identifierGenerator = null)
+        private static (ServiceProvider Provider, ICommandBuilder Builder) Container()
         {
             var services = new ServiceCollection();
-            services.AddSqlServerDatabase(o => o.ConnectionString = "Server=localhost;Database=Test", identifierGenerator)
+            services.AddSqlServerDatabase(o => o.ConnectionString = "Server=localhost;Database=Test")
                 .AddTypeHandler(new CustomerIdHandler());
             var provider = services.BuildServiceProvider();
             return (provider, provider.GetRequiredService<ICommandBuilder>());
@@ -90,41 +89,6 @@ namespace cl2j.Database.Tests
 
             Assert.Equal(KeySource.Caller, column.KeySource);
             Assert.Null(column.KeyGenerator);
-        }
-
-        [Fact]
-        public void An_auto_generated_key_comes_from_the_identifier_generator_of_the_database()
-        {
-            var (provider, builder) = Container(identifierGenerator: new FixedIdentifierGenerator("fixed"));
-            using (provider)
-            {
-                var column = TableDescriptorFactory.Create(typeof(AutoRow), builder.DatabaseFormatter).Keys.Single();
-
-                Assert.Equal(KeySource.Generator, column.KeySource);
-                Assert.Equal(typeof(string), column.KeyGenerator!.KeyType);
-                Assert.Equal("fixed", column.KeyGenerator.NewKey(column));
-            }
-        }
-
-        [Fact]
-        public void A_self_generated_key_is_supplied_by_the_caller_with_the_generator_of_NewKey()
-        {
-            var column = Column(typeof(SelfRow), "Id");
-
-            Assert.Equal(KeySource.Caller, column.KeySource);
-            var key = Assert.IsType<string>(column.KeyGenerator!.NewKey(column));
-            Assert.StartsWith("se_", key, StringComparison.Ordinal);
-            Assert.Equal(3 + 32, key.Length);
-        }
-
-        [Fact]
-        public void The_identifier_generator_of_a_formatter_that_is_not_a_command_builder_is_the_default_one()
-        {
-            var column = TableDescriptorFactory.Create(typeof(AutoRow), new PlainFormatter()).Keys.Single();
-
-            var key = Assert.IsType<string>(column.KeyGenerator!.NewKey(column));
-            Assert.StartsWith("au_", key, StringComparison.Ordinal);
-            Assert.Equal(3 + 32, key.Length);
         }
 
         [Theory]
@@ -219,17 +183,6 @@ namespace cl2j.Database.Tests
             Assert.IsType<CustomerIdGenerator>(Column(typeof(TypedIdOwnGeneratorRow), "Id").KeyGenerator);
         }
 
-        [Theory]
-        [InlineData(typeof(MixedAutoRow))]
-        [InlineData(typeof(MixedSelfRow))]
-        public void A_column_that_mixes_the_67_and_70_key_declarations_is_refused(Type type)
-        {
-            var exception = Assert.Throws<DatabaseException>(() => Describe(type));
-
-            Assert.Contains("mixes the 6.7 and 7.0 key declarations", exception.Message, StringComparison.Ordinal);
-            Assert.Contains($"{type.Name}.Id", exception.Message, StringComparison.Ordinal);
-        }
-
         [Fact]
         public void A_key_source_that_is_not_defined_is_refused()
         {
@@ -270,7 +223,7 @@ namespace cl2j.Database.Tests
         [InlineData(typeof(GeneratedGuidRow), "INSERT INTO [KmGeneratedGuid] ([Id],[Label]) VALUES (@Id,@Label)")]
         public void Insert_leaves_out_server_keys_only(Type type, string expected)
         {
-            Assert.Equal(expected, SqlServerBuilder().GetInsertStatement(type).Text);
+            Assert.Equal(expected, SqlServerBuilder().InsertStatement(type).Text);
         }
 
         [Theory]
@@ -286,7 +239,7 @@ namespace cl2j.Database.Tests
             var builder = SqlServerBuilder();
             var table = Describe(type).Name;
 
-            var text = Normalise(builder.GetCreateTableStatement(type).Text);
+            var text = Normalise(builder.CreateTableStatement(type).Text);
 
             Assert.Contains($"\t{key}\n", text, StringComparison.Ordinal);
             Assert.Equal(constraint, text.Contains($"CONSTRAINT [PK_{table}] PRIMARY KEY ([Id])", StringComparison.Ordinal));
@@ -295,7 +248,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_single_int_key_supplied_by_the_caller_is_created_without_identity()
         {
-            var text = Normalise(SqlServerBuilder().GetCreateTableStatement(typeof(SelfIntRow)).Text);
+            var text = Normalise(SqlServerBuilder().CreateTableStatement(typeof(SelfIntRow)).Text);
 
             var expected =
                 "CREATE TABLE [KmSelfInt] \n" +
@@ -310,7 +263,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_key_of_a_type_no_provider_declares_is_still_refused()
         {
-            var exception = Assert.Throws<DatabaseException>(() => SqlServerBuilder().GetCreateTableStatement(typeof(CallerDoubleRow)));
+            var exception = Assert.Throws<DatabaseException>(() => SqlServerBuilder().CreateTableStatement(typeof(CallerDoubleRow)));
 
             Assert.Equal("Unsupported key type 'Double'", exception.Message);
         }
@@ -467,15 +420,6 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public async Task NewKey_of_a_string_still_serves_a_67_generated_key()
-        {
-            var database = Connect(SqlServerBuilder());
-
-            Assert.StartsWith("au_", await database.Table<AutoRow>().NewKey(Token), StringComparison.Ordinal);
-            Assert.StartsWith("se_", await database.Table<SelfRow>().NewKey(Token), StringComparison.Ordinal);
-        }
-
-        [Fact]
         public async Task NewKey_of_a_string_names_NewKey_of_TKey_for_a_key_of_another_type()
         {
             var database = Connect(SqlServerBuilder());
@@ -507,16 +451,18 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public void A_prefixed_string_generator_makes_keys_as_long_as_the_identifier_generator_does()
+        public void A_prefixed_string_generator_makes_its_prefix_and_32_hexadecimal_digits_and_never_the_same_key_twice()
         {
-            var column = Column(typeof(AutoRow), "Id");
-            IKeyGenerator generator = new PrefixedStringKeyGenerator("ord_");
+            var column = Column(typeof(PlainStringKeyRow), "Id");
+            var generator = new PrefixedStringKeyGenerator("ord_");
 
-            var key = Assert.IsType<string>(generator.NewKey(column));
+            var first = generator.NewKey(column);
 
-            Assert.Equal(typeof(string), generator.KeyType);
-            Assert.StartsWith("ord_", key, StringComparison.Ordinal);
-            Assert.Equal(GuidIdentifierGenerator.Default.GenerateKey(Column(typeof(PlainStringKeyRow), "Id")).Length, key.Length - "ord_".Length);
+            Assert.StartsWith("ord_", first, StringComparison.Ordinal);
+            Assert.Equal(4 + 32, first.Length);
+            Assert.DoesNotContain("-", first, StringComparison.Ordinal);
+            Assert.NotEqual(first, generator.NewKey(column));
+            Assert.Equal(32, new PrefixedStringKeyGenerator(string.Empty).NewKey(column).Length);
         }
 
         #endregion
@@ -530,8 +476,6 @@ namespace cl2j.Database.Tests
         [InlineData(typeof(ConventionIdRow), "S")]
         [InlineData(typeof(CallerWithGeneratorRow), "O")]
         [InlineData(typeof(GeneratedGuidRow), "O")]
-        [InlineData(typeof(AutoRow), "O")]
-        [InlineData(typeof(SelfRow), "O")]
         public void A_key_is_read_strictly_unless_it_has_a_generator(Type type, string mode)
         {
             Assert.Contains($"|Id=Id:{mode}", RuntimeRowReader.Shape(Describe(type)), StringComparison.Ordinal);
@@ -540,20 +484,6 @@ namespace cl2j.Database.Tests
         #endregion
 
         #region Entities and generators
-
-        private sealed class PlainFormatter : IDatabaseFormatter
-        {
-            public string FormatTableName(string table, string? schema = null) => table;
-            public string FormatColumnName(string name) => name;
-            public string GetColumnDataType(ColumnDescriptor column) => throw new NotSupportedException();
-            public string GetColumnKeyType(ColumnDescriptor column) => throw new NotSupportedException();
-            public string FormatParameterName(string name) => "@" + name;
-        }
-
-        private sealed class FixedIdentifierGenerator(string key) : IIdentifierGenerator
-        {
-            public string GenerateKey(ColumnDescriptor columnDescriptor) => key;
-        }
 
         public sealed class CountingLongGenerator : KeyGenerator<long>
         {
@@ -578,7 +508,7 @@ namespace cl2j.Database.Tests
         [Table("KmNotAKey")]
         private sealed class NotAKeyRow
         {
-            [Column(Key = KeyType.Key, Length = 10)]
+            [Column(IsKey = true, Length = 10)]
             public string Code { get; set; } = "";
 
             public int Number { get; set; }
@@ -587,28 +517,28 @@ namespace cl2j.Database.Tests
         [Table("KmPlainInt")]
         private sealed class PlainIntKeyRow
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int Id { get; set; }
         }
 
         [Table("KmPlainLong")]
         private sealed class PlainLongKeyRow
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public long Id { get; set; }
         }
 
         [Table("KmPlainGuid")]
         private sealed class PlainGuidKeyRow
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public Guid Id { get; set; }
         }
 
         [Table("KmPlainString")]
         private sealed class PlainStringKeyRow
         {
-            [Column(Key = KeyType.Key, Length = 20)]
+            [Column(IsKey = true, Length = 20)]
             public string Id { get; set; } = "";
         }
 
@@ -621,38 +551,24 @@ namespace cl2j.Database.Tests
         [Table("KmExplicitDefault")]
         private sealed class ExplicitDefaultRow
         {
-            [Column(Key = KeyType.Key, KeySource = KeySource.Default)]
+            [Column(IsKey = true, KeySource = KeySource.Default)]
             public int Id { get; set; }
         }
 
         [Table("KmPlainComposite")]
         private sealed class PlainCompositeRow
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int OrderId { get; set; }
 
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int LineNo { get; set; }
-        }
-
-        [Table("KmAuto")]
-        private sealed class AutoRow
-        {
-            [Column(Key = KeyType.AutoGeneratedKey, Length = 40, KeyPrefix = "au_")]
-            public string Id { get; set; } = "";
-        }
-
-        [Table("KmSelf")]
-        private sealed class SelfRow
-        {
-            [Column(Key = KeyType.SelfGeneratedKey, Length = 40, KeyPrefix = "se_")]
-            public string Id { get; set; } = "";
         }
 
         [Table("KmSelfInt")]
         private sealed class SelfIntRow
         {
-            [Column(Key = KeyType.SelfGeneratedKey)]
+            [Column(IsKey = true, KeySource = KeySource.Caller)]
             public int Id { get; set; }
 
             [Column(Length = 20)]
@@ -794,20 +710,6 @@ namespace cl2j.Database.Tests
         {
             [Column(KeyGenerator = typeof(CustomerIdGenerator))]
             public CustomerId Id { get; set; }
-        }
-
-        [Table("KmMixedAuto")]
-        private sealed class MixedAutoRow
-        {
-            [Column(Key = KeyType.AutoGeneratedKey, KeySource = KeySource.Caller, Length = 40)]
-            public string Id { get; set; } = "";
-        }
-
-        [Table("KmMixedSelf")]
-        private sealed class MixedSelfRow
-        {
-            [Column(Key = KeyType.SelfGeneratedKey, KeyGenerator = typeof(GuidV7KeyGenerator))]
-            public Guid Id { get; set; }
         }
 
         [Table("KmUndefinedSource")]

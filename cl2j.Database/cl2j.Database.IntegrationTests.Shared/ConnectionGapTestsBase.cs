@@ -29,7 +29,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.CreateTableIfRequired(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.CreateTableIfRequired(CancellationToken)")]
         public async Task CreateTableIfRequired_creates_a_missing_table_and_leaves_an_existing_one_alone()
         {
             await using var connection = await fixture.OpenAsync();
@@ -46,7 +46,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.DropTable(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.DropTable(CancellationToken)")]
         public async Task The_generic_DropTable_removes_the_table()
         {
             await using var connection = await fixture.OpenAsync();
@@ -58,7 +58,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.DropTableIfExists(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.DropTableIfExists(CancellationToken)")]
         public async Task The_generic_DropTableIfExists_is_quiet_about_a_table_that_is_not_there()
         {
             await using var connection = await fixture.OpenAsync();
@@ -84,8 +84,8 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.BulkInsert(IEnumerable`1, CancellationToken)")]
-        public async Task BulkInsert_fills_in_the_auto_generated_keys_before_writing()
+        [Exercises("IDatabaseTable`1.BulkInsert(IEnumerable`1, CancellationToken)")]
+        public async Task BulkInsert_fills_in_the_generated_keys_before_writing()
         {
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
@@ -131,7 +131,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.Query(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Query(Object, CancellationToken)")]
         public async Task Query_by_example_filters_and_a_null_example_does_not()
         {
             await using var connection = await fixture.OpenAsync();
@@ -147,7 +147,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.QuerySingle(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QuerySingle(Object, CancellationToken)")]
         public async Task QuerySingle_by_example_finds_the_row_or_reports_none()
         {
             await using var connection = await fixture.OpenAsync();
@@ -203,7 +203,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.Delete(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Delete(T, CancellationToken)")]
         public async Task Delete_by_entity_removes_the_row_with_that_key()
         {
             await using var connection = await fixture.OpenAsync();

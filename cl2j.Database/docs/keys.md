@@ -560,7 +560,7 @@ using cl2j.Database.Descriptors;
 public class PrefixedV7Generator : IIdentifierGenerator
 {
     public string GenerateKey(ColumnDescriptor columnDescriptor)
-        => (columnDescriptor.ColumnAtribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
+        => (columnDescriptor.ColumnAttribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
 }
 
 services.AddSqlServerDatabase(o => o.ConnectionString = connectionString, new PrefixedV7Generator());

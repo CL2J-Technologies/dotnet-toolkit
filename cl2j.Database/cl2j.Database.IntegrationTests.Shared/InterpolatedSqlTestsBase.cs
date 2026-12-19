@@ -219,7 +219,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("sql_rows")]
     public sealed class SqlRow
     {
-        [Column(Name = "id", Key = KeyType.Key, Length = 20)]
+        [Column(Name = "id", IsKey = true, Length = 20)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "label", Length = 100)]

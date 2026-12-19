@@ -50,13 +50,13 @@ namespace cl2j.Database.Databases
         ///     The default table of <typeparamref name="T"/>, with the configuration of the session's
         ///     database, on the session's connection and in its transaction.
         /// </summary>
-        DatabaseTable<T> Table<T>();
+        IDatabaseTable<T> Table<T>();
 
         /// <summary>Another table holding <typeparamref name="T"/>, on the session's connection and in its transaction.</summary>
         /// <param name="name">The name of the table, as one identifier: a dot is part of it. It is quoted, whatever it holds.</param>
         /// <param name="schema">Its schema; <c>null</c> for the default one of the server.</param>
         /// <exception cref="ArgumentException">The name is blank, or a schema is given and is blank.</exception>
-        DatabaseTable<T> Table<T>(string name, string? schema = null);
+        IDatabaseTable<T> Table<T>(string name, string? schema = null);
 
         /// <summary>The rows of a raw SQL query, with the properties of <paramref name="param"/> as its parameters.</summary>
         Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default);

@@ -39,10 +39,10 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
 
         public IDatabase Database { get; private set; } = null!;
 
-        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)
             => name is null
-                ? services.AddPostgreSqlDatabase(configure, identifierGenerator)
-                : services.AddPostgreSqlDatabase(name, configure, identifierGenerator);
+                ? services.AddPostgreSqlDatabase(configure)
+                : services.AddPostgreSqlDatabase(name, configure);
 
         public async ValueTask InitializeAsync()
         {

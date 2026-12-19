@@ -41,7 +41,7 @@ namespace cl2j.Database.Tests
             => TypeHandlerHarness.SqlServer(b => b.AddTypeHandler(new NationalDocumentIdHandler()).AddTypeHandler(new LegacyDateHandler()));
 
         private static string[] Lines(ICommandBuilder builder, Type type)
-            => [.. builder.GetCreateTableStatement(type).Text.Split('\n').Select(line => line.Trim().TrimStart(','))];
+            => [.. builder.CreateTableStatement(type).Text.Split('\n').Select(line => line.Trim().TrimStart(','))];
 
         [Fact]
         public void A_handler_can_declare_the_column_type()
@@ -137,12 +137,12 @@ namespace cl2j.Database.Tests
         {
             var builder = Places();
 
-            var exception = Assert.Throws<DatabaseException>(() => builder.GetCreateTableStatement(typeof(Visit)));
+            var exception = Assert.Throws<DatabaseException>(() => builder.CreateTableStatement(typeof(Visit)));
 
             Assert.Contains(nameof(Coordinates), exception.Message, StringComparison.Ordinal);
             Assert.Contains("TypeName", exception.Message, StringComparison.Ordinal);
             Assert.Contains("GetColumnType", exception.Message, StringComparison.Ordinal);
-            Assert.Contains("[Where]", builder.GetInsertStatement(typeof(Visit)).Text, StringComparison.Ordinal);
+            Assert.Contains("[Where]", builder.InsertStatement(typeof(Visit)).Text, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -163,7 +163,7 @@ namespace cl2j.Database.Tests
         public void A_stored_type_the_provider_has_no_column_for_is_read_and_bulk_written()
         {
             var descriptor = TableDescriptorFactory.Create(typeof(Visit), Places().DatabaseFormatter);
-            var rows = DataTableHelpers.CreateDataTable([new Visit { Id = 1, Where = new Place(1, 2) }], "Visits", descriptor.Columns);
+            var rows = StoredTable.Create([new Visit { Id = 1, Where = new Place(1, 2) }], "Visits", descriptor.Columns);
 
             Assert.Equal(typeof(Coordinates), rows.Columns["Back"]!.DataType);
             var reader = DbReaderExtensions.GetRowReader<Visit>(descriptor);
@@ -196,7 +196,7 @@ namespace cl2j.Database.Tests
         [Table("Notes")]
         private sealed class Note
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public DocumentId Id { get; set; }
 
             [Column(Length = 12)]
@@ -211,7 +211,7 @@ namespace cl2j.Database.Tests
 
         private sealed class NoteKey
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public DocumentId Id { get; set; }
 
             public DateTime At { get; set; }
@@ -224,8 +224,8 @@ namespace cl2j.Database.Tests
             public override DocumentId FromStored(string value) => new(value);
 
             public override string? GetColumnType(ColumnDescriptor column)
-                => column.ColumnAtribute.Key != KeyType.None ? "nvarchar(40)"
-                    : string.IsNullOrEmpty(column.ColumnAtribute.Default) ? null : "nchar(4)";
+                => column.ColumnAttribute.IsKey ? "nvarchar(40)"
+                    : string.IsNullOrEmpty(column.ColumnAttribute.Default) ? null : "nchar(4)";
         }
 
         private sealed class LegacyDateHandler : TypeHandler<DateTime, DateTime>

@@ -1,6 +1,7 @@
 using System.Data.Common;
 using cl2j.Database.DataAnnotations;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.IntegrationTests
 {
@@ -113,7 +114,7 @@ namespace cl2j.Database.IntegrationTests
         [Table("par]ent", Schema = "od]d")]
         public class BracketParent
         {
-            [Column(Key = KeyType.SelfGeneratedKey, Length = 20)]
+            [Column(IsKey = true, KeySource = KeySource.Caller, Length = 20, KeyGenerator = typeof(StringKeys))]
             public string Id { get; set; } = string.Empty;
 
             [Column(Length = 50)]
@@ -123,7 +124,7 @@ namespace cl2j.Database.IntegrationTests
         [Table("ch]ild", Schema = "od]d")]
         public class BracketChild
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int Id { get; set; }
 
             [Column(Length = 20)]
@@ -135,10 +136,10 @@ namespace cl2j.Database.IntegrationTests
         [Table("col]umns")]
         public class BracketColumns
         {
-            [Column(Name = "Num]ber", Key = KeyType.Key)]
+            [Column(Name = "Num]ber", IsKey = true)]
             public int Number { get; set; }
 
-            [Column(Name = "Te]xt", Key = KeyType.Key, Length = 20)]
+            [Column(Name = "Te]xt", IsKey = true, Length = 20)]
             public string Text { get; set; } = string.Empty;
         }
     }

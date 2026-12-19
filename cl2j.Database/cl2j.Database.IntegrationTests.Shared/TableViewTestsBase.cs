@@ -82,27 +82,27 @@ namespace cl2j.Database.IntegrationTests
         [InlineData(false, true)]
         [InlineData(true, false)]
         [InlineData(true, true)]
-        [Exercises("DatabaseTable`1.BuildSelectStatement(String, CancellationToken)")]
-        [Exercises("DatabaseTable`1.BulkInsert(IEnumerable`1, CancellationToken)")]
-        [Exercises("DatabaseTable`1.CreateTable(CancellationToken)")]
-        [Exercises("DatabaseTable`1.CreateTableIfRequired(CancellationToken)")]
-        [Exercises("DatabaseTable`1.Delete(T, CancellationToken)")]
-        [Exercises("DatabaseTable`1.DeleteKey(Object, CancellationToken)")]
-        [Exercises("DatabaseTable`1.DropTable(CancellationToken)")]
-        [Exercises("DatabaseTable`1.DropTableIfExists(CancellationToken)")]
-        [Exercises("DatabaseTable`1.Exists(Object, CancellationToken)")]
-        [Exercises("DatabaseTable`1.Insert(T, CancellationToken)")]
-        [Exercises("DatabaseTable`1.Insert<TOut>(T, CancellationToken)")]
-        [Exercises("DatabaseTable`1.Query(CancellationToken)")]
-        [Exercises("DatabaseTable`1.Query(Object, CancellationToken)")]
-        [Exercises("DatabaseTable`1.QueryKey(Object, CancellationToken)")]
-        [Exercises("DatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)")]
-        [Exercises("DatabaseTable`1.QuerySingle(Object, CancellationToken)")]
-        [Exercises("DatabaseTable`1.QueryStream(CancellationToken)")]
-        [Exercises("DatabaseTable`1.QueryStream(Object, CancellationToken)")]
-        [Exercises("DatabaseTable`1.TableExists(CancellationToken)")]
-        [Exercises("DatabaseTable`1.Update(T, CancellationToken)")]
-        [Exercises("DatabaseTable`1.UpdateColumn<TValue>(T, String, TValue, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.BuildSelectStatement(String, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.BulkInsert(IEnumerable`1, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.CreateTable(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.CreateTableIfRequired(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Delete(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.DeleteKey(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.DropTable(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.DropTableIfExists(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Exists(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Insert(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Insert<TOut>(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Query(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Query(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryKey(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QuerySingle(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryStream(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryStream(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.TableExists(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Update(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.UpdateColumn<TValue>(T, String, TValue, CancellationToken)")]
         public async Task Every_operation_through_a_view_reaches_its_table_and_leaves_the_default_one(bool throughDatabase, bool otherSchema)
         {
             var schema = otherSchema ? OtherSchema : null;
@@ -262,7 +262,7 @@ namespace cl2j.Database.IntegrationTests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        [Exercises("DatabaseTable`1.NewKey(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.NewKey(CancellationToken)")]
         public async Task Each_kind_of_key_works_through_a_view(bool throughDatabase)
         {
             await using var connection = await Open(database);
@@ -388,24 +388,25 @@ namespace cl2j.Database.IntegrationTests
             await session.Table<ViewItem>().CreateTable();
             Assert.True(await session.Table<ViewItem>().TableExists());
 
-            var first = await db.Insert(new ViewItem { Label = "a", Quantity = 1 });
+            var first = new ViewItem { Label = "a", Quantity = 1 };
+            await db.Table<ViewItem>().Insert(first);
             var second = new ViewItem { Label = "b", Quantity = 2 };
             await session.Table<ViewItem>().Insert(second, Cancel);
             await session.Table<ViewItem>().BulkInsert([new ViewItem { Label = "c", Quantity = 3 }], Cancel);
             Assert.Equal("3", await Scalar(connection, count));
 
             first.Label = "a2";
-            await db.Update(first);
-            await db.Update(second, nameof(ViewItem.Quantity), 20);
+            await db.Table<ViewItem>().Update(first);
+            await db.Table<ViewItem>().UpdateColumn(second, nameof(ViewItem.Quantity), 20);
             await session.Table<ViewItem>().UpdateColumn(second, nameof(ViewItem.Label), "b2", Cancel);
-            Assert.Equal(["a2", "b2", "c"], (await db.Query<ViewItem>()).Select(i => i.Label).Order());
-            Assert.Equal("a2", (await db.QuerySingle<ViewItem>(new { first.Id }))!.Label);
-            Assert.Equal(20, Assert.Single(await db.Query<ViewItem>(new { Label = "b2" })).Quantity);
-            Assert.True(await db.Exists<ViewItem>(new { Label = "c" }));
+            Assert.Equal(["a2", "b2", "c"], (await db.Table<ViewItem>().Query()).Select(i => i.Label).Order());
+            Assert.Equal("a2", (await db.Table<ViewItem>().QuerySingle(new { first.Id }))!.Label);
+            Assert.Equal(20, Assert.Single(await db.Table<ViewItem>().Query(new { Label = "b2" })).Quantity);
+            Assert.True(await db.Table<ViewItem>().Exists(new { Label = "c" }));
             Assert.Equal(2, (await session.Table<ViewItem>().QueryKeys([first.Id, second.Id])).Count);
-            Assert.Equal(3, (await Read(db.QueryStream<ViewItem>(Cancel))).Count);
-            Assert.Equal(3, (await db.Query<ViewItem>(await db.BuildSelectStatement<ViewItem>(), null)).Count);
-            await db.DeleteKey<ViewItem>(first.Id);
+            Assert.Equal(3, (await Read(db.Table<ViewItem>().QueryStream(Cancel))).Count);
+            Assert.Equal(3, (await db.Query<ViewItem>(await db.Table<ViewItem>().BuildSelectStatement(), null)).Count);
+            await db.Table<ViewItem>().DeleteKey(first.Id);
             await session.Table<ViewItem>().Delete(second, Cancel);
             Assert.Equal("1", await Scalar(connection, count));
             await Untouched();
@@ -442,12 +443,12 @@ namespace cl2j.Database.IntegrationTests
             await session.Table<ViewItem>().CreateTable();
             await on.Table<ViewItem>().CreateTable();
 
-            await left.Insert(new ViewItem { Label = "left" });
-            await right.Insert(new ViewItem { Label = "right" });
+            await left.Table<ViewItem>().Insert(new ViewItem { Label = "left" });
+            await right.Table<ViewItem>().Insert(new ViewItem { Label = "right" });
             await on.Table<ViewItem>().BulkInsert([new ViewItem { Label = "right again" }], Cancel);
 
-            Assert.Equal("left", Assert.Single(await left.Query<ViewItem>()).Label);
-            Assert.Equal(["right", "right again"], (await right.Query<ViewItem>()).Select(i => i.Label).Order(StringComparer.Ordinal));
+            Assert.Equal("left", Assert.Single(await left.Table<ViewItem>().Query()).Label);
+            Assert.Equal(["right", "right again"], (await right.Table<ViewItem>().Query()).Select(i => i.Label).Order(StringComparer.Ordinal));
             Assert.Equal("1", await Scalar(leftConnection, $"SELECT COUNT(*) FROM {Qualified("ViewMappedLeft", null)}"));
             Assert.Equal("2", await Scalar(leftConnection, $"SELECT COUNT(*) FROM {Qualified("ViewMappedRight", OtherSchema)}"));
             //The first database again, after the second has read the same type, and the declared table.

@@ -45,7 +45,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("PkClustered")]
     public sealed class PkClusteredRow
     {
-        [Column(Name = "Code", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Code", IsKey = true, Length = 50)]
         public string Code { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 50)]

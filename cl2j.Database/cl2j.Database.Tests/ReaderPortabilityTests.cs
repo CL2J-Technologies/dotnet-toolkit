@@ -199,7 +199,7 @@ namespace cl2j.Database.Tests
     [Table("PortableRequiredByte")]
     public sealed class PortableRequiredByteRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Level", Required = true)]
@@ -209,7 +209,7 @@ namespace cl2j.Database.Tests
     [Table("PortableOptionalByte")]
     public sealed class PortableOptionalByteRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Level")]
@@ -222,7 +222,7 @@ namespace cl2j.Database.Tests
     [Table("PortableRequiredMoment")]
     public sealed class PortableRequiredMomentRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Moment", Required = true)]
@@ -232,7 +232,7 @@ namespace cl2j.Database.Tests
     [Table("PortableOptionalMoment")]
     public sealed class PortableOptionalMomentRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Moment")]
@@ -245,7 +245,7 @@ namespace cl2j.Database.Tests
     [Table("PortableMixed")]
     public sealed class PortableMixedRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Level")]

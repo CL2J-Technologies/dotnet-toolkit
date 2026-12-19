@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
@@ -25,31 +26,57 @@ namespace cl2j.Database.Tests
 
             public IDatabaseFormatter DatabaseFormatter => throw new NotSupportedException();
 
-            public IIdentifierGenerator IdentifierGenerator => throw new NotSupportedException();
+            public TextStatement GetTableExistsStatement(TableDescriptor table) => throw new NotSupportedException();
 
-            public TextStatement GetTableExistsStatement(Type type) => throw new NotSupportedException();
+            public TextStatement GetDropTableStatement(TableDescriptor table) => throw new NotSupportedException();
 
-            public TextStatement GetDropTableStatement(Type type) => throw new NotSupportedException();
+            public TextStatement GetCreateTableStatement(TableDescriptor table) => throw new NotSupportedException();
 
-            public TextStatement GetCreateTableStatement(Type type) => throw new NotSupportedException();
+            public TextStatement GetInsertStatement(TableDescriptor table) => throw new NotSupportedException();
 
-            public TextStatement GetInsertStatement(Type type) => throw new NotSupportedException();
+            public TextStatement GetUpdateStatement(TableDescriptor table) => throw new NotSupportedException();
 
-            public TextStatement GetUpdateStatement(Type type) => throw new NotSupportedException();
+            public TextStatement GetUpdateColumnStatement(TableDescriptor table, string columnName) => throw new NotSupportedException();
 
-            public TextStatement GetUpdateColumnStatement(Type type, string columnName) => throw new NotSupportedException();
+            public TextStatement GetDeleteStatement(TableDescriptor table) => throw new NotSupportedException();
 
-            public TextStatement GetDeleteStatement(Type type) => throw new NotSupportedException();
+            public TextStatement GetQueryStatement(TableDescriptor table) => throw new NotSupportedException();
 
-            public TextStatement GetQueryStatement(Type type) => throw new NotSupportedException();
+            public TextStatement GetQueryStatement(TableDescriptor table, Type paramType) => throw new NotSupportedException();
 
-            public TextStatement GetQueryStatement(Type type, Type paramType) => throw new NotSupportedException();
+            public TextStatement GetQueryByKeyStatement(TableDescriptor table) => throw new NotSupportedException();
 
-            public TextStatement GetQueryByKeyStatement(Type type) => throw new NotSupportedException();
-
-            public TextStatement GetQueryByKeysStatement(Type type, IEnumerable<object> values) => throw new NotSupportedException();
+            public TextStatement GetQueryByKeysStatement(TableDescriptor table, IEnumerable<object> values) => throw new NotSupportedException();
 
             public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, DatabaseOptions options, CancellationToken cancellationToken, DbTransaction? transaction = null) => throw new NotSupportedException();
+        }
+
+        private static List<MethodInfo> StatementMethods()
+            => typeof(ICommandBuilder).GetMethods().Where(m => m.Name.StartsWith("Get", StringComparison.Ordinal) && m.Name.EndsWith("Statement", StringComparison.Ordinal)).ToList();
+
+        [Fact]
+        public void The_interface_asks_for_the_statements_of_a_table_never_of_a_type()
+        {
+            var statements = StatementMethods();
+
+            Assert.Equal(11, statements.Count);
+            Assert.All(statements, m => Assert.Equal(typeof(TableDescriptor), m.GetParameters()[0].ParameterType));
+        }
+
+        [Fact]
+        public void The_base_class_answers_the_interface_with_its_own_public_virtual_members()
+        {
+            var map = typeof(RelationalCommandBuilder).GetInterfaceMap(typeof(ICommandBuilder));
+            var statements = StatementMethods();
+            var answers = map.InterfaceMethods.Zip(map.TargetMethods).Where(pair => statements.Contains(pair.First)).ToList();
+
+            Assert.Equal(11, answers.Count);
+            Assert.All(answers, pair =>
+            {
+                Assert.True(pair.Second.IsPublic, pair.Second.Name);
+                Assert.True(pair.Second.IsVirtual, pair.Second.Name);
+                Assert.Equal(typeof(TableDescriptor), pair.Second.GetParameters()[0].ParameterType);
+            });
         }
 
         [Fact]

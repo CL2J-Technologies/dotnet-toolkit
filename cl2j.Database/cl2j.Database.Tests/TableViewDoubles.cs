@@ -13,7 +13,7 @@ namespace cl2j.Database.Tests
     [Table("Parcels", Schema = "sales")]
     internal class Parcel
     {
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
 
         [Column(Length = 50)]
@@ -26,14 +26,14 @@ namespace cl2j.Database.Tests
 
     internal sealed class Crate
     {
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     }
 
     [Table("ParcelNotes")]
     internal sealed class ParcelNote
     {
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
 
         [ForeignKey("FK_ParcelNotes_Parcels", "Parcels", "Id", "sales")]
@@ -46,7 +46,7 @@ namespace cl2j.Database.Tests
     {
         public const string Constraint = "FK_ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé";
 
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
 
         [ForeignKey(Constraint, "Parcels", "Id", "sales")]
@@ -107,10 +107,16 @@ namespace cl2j.Database.Tests
     {
         private object target = null!;
 
-        internal static ICommandBuilder Around(ICommandBuilder target)
+        /// <summary>The descriptors of the tables the statements it was asked for are for.</summary>
+        internal List<Descriptors.TableDescriptor> Asked { get; } = [];
+
+        internal static ICommandBuilder Around(ICommandBuilder target) => Around(target, out _);
+
+        internal static ICommandBuilder Around(ICommandBuilder target, out ForeignCommandBuilder foreign)
         {
             var proxy = Create<ICommandBuilder, ForeignCommandBuilder>();
-            ((ForeignCommandBuilder)(object)proxy).target = target;
+            foreign = (ForeignCommandBuilder)(object)proxy;
+            foreign.target = target;
             return proxy;
         }
 
@@ -118,6 +124,7 @@ namespace cl2j.Database.Tests
         {
             try
             {
+                Asked.AddRange(args?.OfType<Descriptors.TableDescriptor>() ?? []);
                 return targetMethod!.Invoke(target, args);
             }
             catch (TargetInvocationException exception)
@@ -128,37 +135,8 @@ namespace cl2j.Database.Tests
         }
     }
 
-    /// <summary>A provider written before table views: it changes statements by type only.</summary>
-    internal sealed class TypeStatementOverrides : TestProviderCommandBuilder
+    internal sealed class InsertByTable : TestProviderCommandBuilder
     {
-        public override TextStatement GetTableExistsStatement(Type type) => base.GetTableExistsStatement(type);
-        public override TextStatement GetDropTableStatement(Type type) => base.GetDropTableStatement(type);
-        public override TextStatement GetCreateTableStatement(Type type) => base.GetCreateTableStatement(type);
-        public override TextStatement GetInsertStatement(Type type) => base.GetInsertStatement(type);
-        public override TextStatement GetUpdateStatement(Type type) => base.GetUpdateStatement(type);
-        public override TextStatement GetUpdateColumnStatement(Type type, string columnName) => base.GetUpdateColumnStatement(type, columnName);
-        public override TextStatement GetDeleteStatement(Type type) => base.GetDeleteStatement(type);
-        public override TextStatement GetQueryStatement(Type type) => base.GetQueryStatement(type);
-        public override TextStatement GetQueryStatement(Type type, Type paramType) => base.GetQueryStatement(type, paramType);
-        public override TextStatement GetQueryByKeyStatement(Type type) => base.GetQueryByKeyStatement(type);
-        public override TextStatement GetQueryByKeysStatement(Type type, IEnumerable<object> values) => base.GetQueryByKeysStatement(type, values);
-    }
-
-    internal sealed class InsertByTypeOnly : TestProviderCommandBuilder
-    {
-        public int Calls { get; private set; }
-
-        public override TextStatement GetInsertStatement(Type type)
-        {
-            ++Calls;
-            return base.GetInsertStatement(type);
-        }
-    }
-
-    internal sealed class InsertByBoth : TestProviderCommandBuilder
-    {
-        public override TextStatement GetInsertStatement(Type type) => base.GetInsertStatement(type);
-
         public override TextStatement GetInsertStatement(Descriptors.TableDescriptor table)
         {
             var statement = base.GetInsertStatement(table);

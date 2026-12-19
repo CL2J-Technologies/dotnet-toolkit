@@ -18,7 +18,7 @@ A minimal provider that runs, and the lighter ways to extend an existing one, ar
 ## A related engine: derive a provider
 
 `SqlServerCommandBuilder`, `MySqlCommandBuilder` and `PostgreSqlCommandBuilder` are public, not sealed, and
-have a public parameterless constructor and one that takes an `IIdentifierGenerator?`. A provider for a related
+have a public parameterless constructor. A provider for a related
 engine is a class that derives from one of them, in an assembly of its own, and overrides only what differs.
 This one is
 [`DerivedMySqlCommandBuilder`](../../cl2j.Database.Testing.DerivedMySql/DerivedMySqlCommandBuilder.cs), with
@@ -33,11 +33,6 @@ using cl2j.Database.MySql;
 public class DerivedMySqlCommandBuilder : MySqlCommandBuilder
 {
     public DerivedMySqlCommandBuilder()
-    {
-    }
-
-    public DerivedMySqlCommandBuilder(IIdentifierGenerator? identifierGenerator)
-        : base(identifierGenerator)
     {
     }
 
@@ -73,7 +68,7 @@ services.AddMySqlDatabase(o => o.ConnectionString = connectionString,
     _ => new DerivedMySqlCommandBuilder());
 
 services.AddMySqlDatabase("reporting", o => o.ConnectionString = reportingConnectionString,
-    serviceProvider => new DerivedMySqlCommandBuilder(serviceProvider.GetService<IIdentifierGenerator>()));
+    _ => new DerivedMySqlCommandBuilder());
 ```
 
 `AddSqlServerDatabase<TBuilder>` and `AddPostgreSqlDatabase<TBuilder>` do the same for their builders. The
@@ -140,7 +135,7 @@ Call `base` for what does not differ. What is private in a provider builder is n
 
 ### 2.1 The command builder
 
-`public class <Name>CommandBuilder(IIdentifierGenerator? identifierGenerator) : RelationalCommandBuilder(identifierGenerator)`
+`public class <Name>CommandBuilder : RelationalCommandBuilder`
 
 Public and not sealed, as the built-in ones are, lets others derive it for a related engine; a provider of your
 own application may as well be `internal sealed`.
@@ -254,7 +249,7 @@ public static class AcmeRegistrationFromServices
 {
     public static IDatabaseBuilder AddAcmeDatabaseFromServices(this IServiceCollection services, string? name, Action<DatabaseOptions> configure)
         => services.AddDatabaseProvider(name, configure,
-            serviceProvider => new AcmeCommandBuilder(serviceProvider.GetService<IIdentifierGenerator>()),
+            _ => new AcmeCommandBuilder(),
             (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
 }
 ```
@@ -330,7 +325,7 @@ The provider-neutral tests live in `cl2j.Database.IntegrationTests.Shared` as ab
   - `string ConnectionString`;
   - `Task<DbConnection> OpenAsync()` — a new, open connection per call;
   - `IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)` — the provider's `IDatabase`;
-  - `IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)`
+  - `IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)`
     — the provider's registration extension, which the shared `DependencyInjectionTestsBase` drives;
   - `Type ConnectionType` — compared exactly (`SqlConnection`);
   - `Type ServerExceptionType` — the exact type the driver throws for a rejected statement

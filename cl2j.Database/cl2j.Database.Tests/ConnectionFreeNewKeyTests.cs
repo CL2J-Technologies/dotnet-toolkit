@@ -6,7 +6,7 @@ using Xunit;
 namespace cl2j.Database.Tests
 {
     /// <summary>
-    ///     <c>DatabaseTable&lt;T&gt;.NewKey&lt;TKey&gt;()</c> on a view of a database makes the key in
+    ///     <c>IDatabaseTable&lt;T&gt;.NewKey&lt;TKey&gt;()</c> on a view of a database makes the key in
     ///     memory, from the database's own command builder: it opens no connection.
     /// </summary>
     public class ConnectionFreeNewKeyTests
@@ -74,7 +74,7 @@ namespace cl2j.Database.Tests
         [Table("CfPlain")]
         private sealed class CfPlainRow
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public Guid Id { get; set; }
         }
     }

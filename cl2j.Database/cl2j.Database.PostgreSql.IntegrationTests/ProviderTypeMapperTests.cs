@@ -97,7 +97,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         [Table("Entries")]
         private sealed class Entry
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int Id { get; set; }
 
             //Required, so read with the typed getters, which convert from date and bigint.

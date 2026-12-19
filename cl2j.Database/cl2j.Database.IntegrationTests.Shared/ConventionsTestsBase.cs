@@ -127,15 +127,16 @@ namespace cl2j.Database.IntegrationTests
         [Fact]
         public async Task The_same_operations_work_through_the_facade()
         {
-            var item = await snake.Insert(Shipment("facade", 4));
+            var item = Shipment("facade", 4);
+            await snake.Table<CvShipment>().Insert(item);
 
             Assert.True(item.Code > 0);
             item.ItemCount = 5;
-            await snake.Update(item);
-            Assert.Equal(5, (await snake.QuerySingle<CvShipment>(new { item.Code }))!.ItemCount);
-            Assert.Single(await snake.Query<CvShipment>(new { CustomerName = "facade" }));
-            await snake.DeleteKey<CvShipment>(item.Code);
-            Assert.Empty(await snake.Query<CvShipment>());
+            await snake.Table<CvShipment>().Update(item);
+            Assert.Equal(5, (await snake.Table<CvShipment>().QuerySingle(new { item.Code }))!.ItemCount);
+            Assert.Single(await snake.Table<CvShipment>().Query(new { CustomerName = "facade" }));
+            await snake.Table<CvShipment>().DeleteKey(item.Code);
+            Assert.Empty(await snake.Table<CvShipment>().Query());
         }
 
         [Fact]
@@ -205,12 +206,12 @@ namespace cl2j.Database.IntegrationTests
 
             foreach (var statement in new Func<ICommandBuilder, Type, string>[]
             {
-                (b, t) => b.GetCreateTableStatement(t).Text,
-                (b, t) => b.GetInsertStatement(t).Text,
-                (b, t) => b.GetUpdateStatement(t).Text,
-                (b, t) => b.GetDeleteStatement(t).Text,
-                (b, t) => b.GetQueryStatement(t).Text,
-                (b, t) => b.GetQueryByKeyStatement(t).Text
+                (b, t) => b.CreateTableStatement(t).Text,
+                (b, t) => b.InsertStatement(t).Text,
+                (b, t) => b.UpdateStatement(t).Text,
+                (b, t) => b.DeleteStatement(t).Text,
+                (b, t) => b.QueryStatement(t).Text,
+                (b, t) => b.QueryByKeyStatement(t).Text
             })
                 Assert.Equal(statement(attributed, twin), statement(conventional, type));
 
@@ -236,7 +237,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("cv_shipment")]
     public class CvAttributedShipment
     {
-        [Column(Name = "code", Key = KeyType.Key)]
+        [Column(Name = "code", IsKey = true)]
         public int Code { get; set; }
 
         [Column(Name = "customer_name", Length = 60)]

@@ -69,8 +69,8 @@ namespace cl2j.Database.Tests
             var declared = Describe(typeof(AllTypesRow)).Columns.Single(c => c.Name == "Declared");
             var bounded = Describe(typeof(AllTypesRow)).Columns.Single(c => c.Name == "Bounded");
 
-            Assert.Equal("geography", declared.ColumnAtribute.TypeName);
-            Assert.Equal(64, bounded.ColumnAtribute.Length);
+            Assert.Equal("geography", declared.ColumnAttribute.TypeName);
+            Assert.Equal(64, bounded.ColumnAttribute.Length);
         }
 
         [Fact]
@@ -90,7 +90,7 @@ namespace cl2j.Database.Tests
 
             var key = Assert.Single(descriptor.Keys);
             Assert.Equal("Id", key.Name);
-            Assert.Equal(KeyType.Key, key.ColumnAtribute.Key);
+            Assert.True(key.ColumnAttribute.IsKey);
         }
 
         [Fact]
@@ -150,38 +150,6 @@ namespace cl2j.Database.Tests
             Assert.Equal("Customer", foreignKey.ReferenceTable);
             Assert.Equal("Id", foreignKey.ReferenceField);
             Assert.Null(foreignKey.ReferenceSchema);
-        }
-
-        [Fact]
-        public void A_generated_key_is_a_guid_without_separators()
-        {
-            var column = Describe(typeof(Customer)).Columns.Single(c => c.Name == "Id");
-
-            var key = GuidIdentifierGenerator.Default.GenerateKey(column);
-
-            Assert.Equal(32, key.Length);
-            Assert.DoesNotContain("-", key, StringComparison.Ordinal);
-        }
-
-        [Fact]
-        public void A_generated_key_carries_its_prefix()
-        {
-            var column = Describe(typeof(PrefixedRow)).Columns.Single(c => c.Name == "Id");
-
-            var key = GuidIdentifierGenerator.Default.GenerateKey(column);
-
-            Assert.StartsWith("cus_", key, StringComparison.Ordinal);
-            Assert.Equal(36, key.Length);
-        }
-
-        [Fact]
-        public void Two_generated_keys_differ()
-        {
-            var column = Describe(typeof(Customer)).Columns.Single(c => c.Name == "Id");
-
-            Assert.NotEqual(
-                GuidIdentifierGenerator.Default.GenerateKey(column),
-                GuidIdentifierGenerator.Default.GenerateKey(column));
         }
     }
 }

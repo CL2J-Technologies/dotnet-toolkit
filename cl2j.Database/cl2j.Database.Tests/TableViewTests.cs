@@ -9,12 +9,12 @@ using Xunit;
 namespace cl2j.Database.Tests
 {
     /// <summary>
-    ///     A <see cref="DatabaseTable{T}"/> runs every operation of the library that names a table
+    ///     An <see cref="IDatabaseTable{T}"/> runs every operation of the library that names a table
     ///     against the table it was given. See issue #152.
     /// </summary>
     public class TableViewTests
     {
-        private static readonly Dictionary<string, Func<DatabaseTable<Parcel>, CancellationToken, Task>> Operations = new()
+        private static readonly Dictionary<string, Func<IDatabaseTable<Parcel>, CancellationToken, Task>> Operations = new()
         {
             ["TableExists"] = (view, token) => view.TableExists(token),
             ["CreateTable"] = (view, token) => view.CreateTable(token),
@@ -62,7 +62,7 @@ namespace cl2j.Database.Tests
                 Configure = connection => connection.ScalarResult = operation == "CreateTableIfRequired" ? null : 1
             };
 
-        private static async Task<string> Run(string operation, DatabaseTable<Parcel> view)
+        private static async Task<string> Run(string operation, IDatabaseTable<Parcel> view)
         {
             var token = TestContext.Current.CancellationToken;
             if (operation == "BuildSelectStatement")
@@ -77,7 +77,7 @@ namespace cl2j.Database.Tests
             => [.. database.Connections.SelectMany(c => c.Commands).Select(command
                 => command.CommandText + " | " + string.Join(",", command.Parameters.Cast<DbParameter>().Select(p => $"{p.ParameterName}={p.Value}")))];
 
-        private static async Task<List<string>> Trace(string operation, TestProviderCommandBuilder builder, Func<IDatabaseSession, DatabaseTable<Parcel>> view)
+        private static async Task<List<string>> Trace(string operation, TestProviderCommandBuilder builder, Func<IDatabaseSession, IDatabaseTable<Parcel>> view)
         {
             var database = Database(operation, builder);
             var connection = database.Open();
@@ -266,13 +266,6 @@ namespace cl2j.Database.Tests
 
             Assert.ThrowsAny<ArgumentException>(() => database.Table<Parcel>(name!, schema)).AssertParameter(parameter);
             Assert.ThrowsAny<ArgumentException>(() => database.Use(database.Open()).Table<Parcel>(name!, schema)).AssertParameter(parameter);
-        }
-
-        [Fact]
-        public void A_view_needs_a_database()
-        {
-            Assert.Throws<ArgumentNullException>(() => ((IDatabase)null!).Table<Parcel>());
-            Assert.Throws<ArgumentNullException>(() => ((IDatabase)null!).Table<Parcel>("Archive"));
         }
 
         [Fact]

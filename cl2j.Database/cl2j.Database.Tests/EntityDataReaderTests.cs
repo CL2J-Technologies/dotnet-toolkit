@@ -130,7 +130,7 @@ namespace cl2j.Database.Tests
 
         private static void AssertSameAsADataTable<T>(List<ColumnDescriptor> columns, params T[] items)
         {
-            var table = DataTableHelpers.CreateDataTable(items, "T", columns);
+            var table = StoredTable.Create(items, "T", columns);
             using var reader = new EntityDataReader<T>(columns, items);
 
             foreach (DataRow row in table.Rows)

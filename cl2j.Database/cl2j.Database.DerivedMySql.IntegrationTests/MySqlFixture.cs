@@ -51,12 +51,12 @@ namespace cl2j.Database.MySql.IntegrationTests
 
         public IDatabase Database { get; private set; } = null!;
 
-        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
-            => AddMySqlDatabase(services, name, configure, identifierGenerator);
+        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)
+            => AddMySqlDatabase(services, name, configure);
 
-        internal static IDatabaseBuilder AddMySqlDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator)
+        internal static IDatabaseBuilder AddMySqlDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)
         {
-            Func<IServiceProvider, DerivedMySqlCommandBuilder> builder = _ => new DerivedMySqlCommandBuilder(identifierGenerator);
+            Func<IServiceProvider, DerivedMySqlCommandBuilder> builder = _ => new DerivedMySqlCommandBuilder();
 
             return name is null
                 ? services.AddMySqlDatabase(configure, builder)
@@ -113,8 +113,8 @@ namespace cl2j.Database.MySql.IntegrationTests
             public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
                 => new MySqlDatabase(inner.BulkCopyConnectionString, options, logger, new DerivedMySqlCommandBuilder());
 
-            public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
-                => MySqlFixture.AddMySqlDatabase(services, name, configure, identifierGenerator);
+            public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)
+                => MySqlFixture.AddMySqlDatabase(services, name, configure);
 
             public Type ConnectionType => inner.ConnectionType;
 

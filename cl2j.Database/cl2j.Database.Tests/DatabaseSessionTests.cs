@@ -7,6 +7,7 @@ using cl2j.Database.Databases;
 using cl2j.Database.Exceptions;
 using Microsoft.Extensions.Logging;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.Tests
 {
@@ -144,22 +145,6 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_database_given_a_null_command_builder_is_refused()
             => Assert.Throws<ArgumentNullException>("commandBuilder", () => new SessionDatabase(null!));
-
-        //A view runs with the configuration of its database, which only a BaseDatabase gives.
-        [Fact]
-        public void A_database_that_is_not_a_BaseDatabase_has_no_table_views()
-        {
-            IDatabase database = new SessionlessDatabase();
-
-            var byType = Assert.Throws<NotSupportedException>(() => database.Table<Parcel>());
-            var byName = Assert.Throws<NotSupportedException>(() => database.Table<Parcel>("Archive"));
-
-            foreach (var thrown in new[] { byType, byName })
-            {
-                Assert.Contains(nameof(SessionlessDatabase), thrown.Message, StringComparison.Ordinal);
-                Assert.Contains("BaseDatabase", thrown.Message, StringComparison.Ordinal);
-            }
-        }
 
         #endregion
 
@@ -915,15 +900,15 @@ namespace cl2j.Database.Tests
         /// </summary>
         private sealed class ViewSession(IDatabaseSession session) : IDatabaseSession
         {
-            private readonly DatabaseTable<Parcel> parcels = session.Table<Parcel>();
-            private readonly DatabaseTable<Parcel> archive = session.Table<Parcel>("Archive", "old");
-            private readonly DatabaseTable<SessionKeyed> keyed = session.Table<SessionKeyed>();
+            private readonly IDatabaseTable<Parcel> parcels = session.Table<Parcel>();
+            private readonly IDatabaseTable<Parcel> archive = session.Table<Parcel>("Archive", "old");
+            private readonly IDatabaseTable<SessionKeyed> keyed = session.Table<SessionKeyed>();
 
             public DbConnection Connection => session.Connection;
             public DbTransaction? Transaction => session.Transaction;
 
-            public DatabaseTable<T> Table<T>() => (DatabaseTable<T>)(typeof(T) == typeof(Parcel) ? parcels : (object)keyed);
-            public DatabaseTable<T> Table<T>(string name, string? schema = null) => (DatabaseTable<T>)(object)archive;
+            public IDatabaseTable<T> Table<T>() => (IDatabaseTable<T>)(typeof(T) == typeof(Parcel) ? parcels : (object)keyed);
+            public IDatabaseTable<T> Table<T>(string name, string? schema = null) => (IDatabaseTable<T>)(object)archive;
 
             public Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
             public Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -990,20 +975,11 @@ namespace cl2j.Database.Tests
         /// <summary>An implementation of <see cref="IDatabase"/> written before sessions existed.</summary>
         private sealed class SessionlessDatabase : IDatabase
         {
+            public IDatabaseTable<T> Table<T>() => throw new NotSupportedException();
+            public IDatabaseTable<T> Table<T>(string name, string? schema = null) => throw new NotSupportedException();
             public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<string> NewKey<T>() => throw new NotSupportedException();
-            public Task<T> Insert<T>(T t) where T : class => throw new NotSupportedException();
-            public Task<T> Update<T>(T t) where T : class => throw new NotSupportedException();
-            public Task Update<T, TValue>(T t, string columnName, TValue value) where T : class => throw new NotSupportedException();
-            public Task DeleteKey<T>(object key) where T : class => throw new NotSupportedException();
-            public Task<string> BuildSelectStatement<T>(string? sqlStatement = null) => throw new NotSupportedException();
-            public Task<List<T>> Query<T>() => throw new NotSupportedException();
             public Task<List<T>> Query<T>(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<List<T>> Query<T>(object? param) => throw new NotSupportedException();
             public Task<T?> QuerySingle<T>(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<T?> QuerySingle<T>(object param) => throw new NotSupportedException();
-            public Task<List<T>> QueryKeys<T>(IEnumerable<string> keys) => throw new NotSupportedException();
-            public Task<bool> Exists<T>(object param) => throw new NotSupportedException();
         }
 
         /// <summary>
@@ -1144,7 +1120,7 @@ namespace cl2j.Database.Tests
         [Table("SessionKeyed")]
         internal sealed class SessionKeyed
         {
-            [Column(Key = KeyType.SelfGeneratedKey, Length = 40)]
+            [Column(IsKey = true, KeySource = KeySource.Caller, Length = 40, KeyGenerator = typeof(StringKeys))]
             public string Id { get; set; } = string.Empty;
         }
 

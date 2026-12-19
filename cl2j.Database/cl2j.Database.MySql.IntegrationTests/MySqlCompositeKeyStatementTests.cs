@@ -15,10 +15,10 @@ namespace cl2j.Database.MySql.IntegrationTests
         [Table("OrderLine")]
         private sealed class OrderLineRow
         {
-            [Column(Name = "OrderId", Key = KeyType.Key)]
+            [Column(Name = "OrderId", IsKey = true)]
             public int OrderId { get; set; }
 
-            [Column(Name = "LineNo", Key = KeyType.Key)]
+            [Column(Name = "LineNo", IsKey = true)]
             public int LineNo { get; set; }
 
             [Column(Name = "Sku", Length = 20)]
@@ -28,7 +28,7 @@ namespace cl2j.Database.MySql.IntegrationTests
         [Table("UnboundedKey")]
         private sealed class UnboundedKeyRow
         {
-            [Column(Name = "Code", Key = KeyType.Key)]
+            [Column(Name = "Code", IsKey = true)]
             public string Code { get; set; } = string.Empty;
         }
 
@@ -36,7 +36,7 @@ namespace cl2j.Database.MySql.IntegrationTests
         public void A_string_key_without_a_length_is_refused_and_named()
         {
             //longtext cannot be a key; the server's own message names neither table nor property.
-            var ex = Assert.Throws<Exceptions.DatabaseException>(() => Builder().GetCreateTableStatement(typeof(UnboundedKeyRow)));
+            var ex = Assert.Throws<Exceptions.DatabaseException>(() => Builder().CreateTableStatement(typeof(UnboundedKeyRow)));
 
             Assert.Contains("Code", ex.Message, StringComparison.Ordinal);
             Assert.Contains("A string key needs a Length: [Column(Length = 50)]", ex.Message, StringComparison.Ordinal);
@@ -52,7 +52,7 @@ namespace cl2j.Database.MySql.IntegrationTests
         [Fact]
         public void A_composite_key_is_one_table_level_constraint_with_no_auto_increment()
         {
-            var text = Normalise(Builder().GetCreateTableStatement(typeof(OrderLineRow)).Text);
+            var text = Normalise(Builder().CreateTableStatement(typeof(OrderLineRow)).Text);
 
             Assert.Contains("`OrderId` int NOT NULL", text, StringComparison.Ordinal);
             Assert.Contains("`LineNo` int NOT NULL", text, StringComparison.Ordinal);
@@ -64,7 +64,7 @@ namespace cl2j.Database.MySql.IntegrationTests
         [Fact]
         public void Insert_sends_every_column_of_a_composite_key()
         {
-            var text = Builder().GetInsertStatement(typeof(OrderLineRow)).Text;
+            var text = Builder().InsertStatement(typeof(OrderLineRow)).Text;
 
             Assert.Contains("`OrderId`,`LineNo`,`Sku`", text, StringComparison.Ordinal);
             Assert.DoesNotContain("LAST_INSERT_ID", text, StringComparison.OrdinalIgnoreCase);

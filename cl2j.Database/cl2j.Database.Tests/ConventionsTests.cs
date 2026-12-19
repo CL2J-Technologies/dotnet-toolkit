@@ -15,6 +15,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.Tests
 {
@@ -68,9 +69,9 @@ namespace cl2j.Database.Tests
             Assert.Equal("[customer_id]", Column(table, nameof(CvOrderLine.CustomerId)).NameFormatted);
             Assert.Equal("customer_id", Column(table, nameof(CvOrderLine.CustomerId)).ParameterName);
             //A type hook that reads the attribute sees the name, as one given by [Column(Name)].
-            Assert.Equal("customer_id", Column(table, nameof(CvOrderLine.CustomerId)).ColumnAtribute.Name);
+            Assert.Equal("customer_id", Column(table, nameof(CvOrderLine.CustomerId)).ColumnAttribute.Name);
             Assert.StartsWith("INSERT INTO [cv_order_line] ([customer_id],[unit_label]) VALUES (@customer_id,@unit_label)",
-                builder.GetInsertStatement(typeof(CvOrderLine)).Text, StringComparison.Ordinal);
+                builder.InsertStatement(typeof(CvOrderLine)).Text, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -138,7 +139,7 @@ namespace cl2j.Database.Tests
                 })));
             var filter = new { CustomerId = 1 };
 
-            var statement = builder.GetQueryStatement(typeof(CvOrderLine), filter.GetType());
+            var statement = builder.QueryStatement(typeof(CvOrderLine), filter.GetType());
 
             Assert.Equal("SELECT [id],[customer_id],[unit_label] FROM [cv_order_line] WHERE [customer_id]=@customer_id", statement.Text);
             Assert.Equal([typeof(CvOrderLine)], asked);
@@ -199,7 +200,7 @@ namespace cl2j.Database.Tests
         {
             var builder = Builder(b => b.Conventions(SnakeCase));
 
-            var ddl = ((SqlServerCommandBuilder)builder).GetCreateTableStatement(typeof(CvChildRow)).Text;
+            var ddl = ((SqlServerCommandBuilder)builder).CreateTableStatement(typeof(CvChildRow)).Text;
 
             Assert.Contains("CONSTRAINT [FK_Child_Parent] FOREIGN KEY ([parent_id]) REFERENCES [CvParents]([ParentKey])", ddl, StringComparison.Ordinal);
         }
@@ -209,7 +210,7 @@ namespace cl2j.Database.Tests
         {
             var builder = Builder(b => b.MapTable<CvChildRow>("elsewhere").Conventions(SnakeCase));
 
-            var ddl = ((SqlServerCommandBuilder)builder).GetCreateTableStatement(typeof(CvChildRow)).Text;
+            var ddl = ((SqlServerCommandBuilder)builder).CreateTableStatement(typeof(CvChildRow)).Text;
 
             Assert.Contains("CONSTRAINT [FK_Child_Parent_", ddl, StringComparison.Ordinal);
         }
@@ -323,7 +324,7 @@ namespace cl2j.Database.Tests
             })));
             var filter = new { Code = "x" };
 
-            builder.GetQueryStatement(typeof(CvIgnoredRow), filter.GetType());
+            builder.QueryStatement(typeof(CvIgnoredRow), filter.GetType());
 
             Assert.Equal(["Id"], asked);
         }
@@ -379,8 +380,8 @@ namespace cl2j.Database.Tests
         {
             List<ColumnDescriptor> columns =
             [
-                new() { Name = "Code", ColumnAtribute = new ColumnAttribute() },
-                new() { Name = "Id", ColumnAtribute = new ColumnAttribute() }
+                new() { Name = "Code", ColumnAttribute = new ColumnAttribute() },
+                new() { Name = "Id", ColumnAttribute = new ColumnAttribute() }
             ];
 
             var key = Assert.Single(columns.GetKeys());
@@ -402,7 +403,7 @@ namespace cl2j.Database.Tests
                 .Conventions(c => c.DefaultStringLength(80)));
 
             Assert.Equal(80, Column(table, nameof(CvTextRow.Plain)).Length);
-            Assert.Equal(80, Column(table, nameof(CvTextRow.Plain)).ColumnAtribute.Length);
+            Assert.Equal(80, Column(table, nameof(CvTextRow.Plain)).ColumnAttribute.Length);
             Assert.Equal(80, Column(table, nameof(CvTextRow.Handled)).Length);
             Assert.Equal(12, Column(table, nameof(CvTextRow.Sized)).Length);
             Assert.Equal(0, Column(table, nameof(CvTextRow.Typed)).Length);
@@ -457,7 +458,7 @@ namespace cl2j.Database.Tests
             using var container = services.BuildServiceProvider();
 
             //A string key is refused without a length: the convention gives it one.
-            var ddl = container.GetRequiredService<ICommandBuilder>().GetCreateTableStatement(typeof(CvStringKeyRow)).Text;
+            var ddl = container.GetRequiredService<ICommandBuilder>().CreateTableStatement(typeof(CvStringKeyRow)).Text;
 
             Assert.Equal(2, ddl.Split(type, StringSplitOptions.None).Length - 1);
         }
@@ -530,7 +531,7 @@ namespace cl2j.Database.Tests
         {
             var database = new CvDatabase(Builder(b => b.Conventions(SnakeCase)));
 
-            await database.QuerySingle<CvOrderLine>(new { CustomerId = 1 });
+            await database.Table<CvOrderLine>().QuerySingle(new { CustomerId = 1 }, TestContext.Current.CancellationToken);
 
             Assert.EndsWith("WHERE [customer_id]=@customer_id", database.Connection.Commands[^1].CommandText, StringComparison.Ordinal);
             Assert.Equal(["customer_id"], BoundNames(database));
@@ -686,7 +687,7 @@ namespace cl2j.Database.Tests
     {
         public int Id { get; set; }
 
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public int Number { get; set; }
     }
 

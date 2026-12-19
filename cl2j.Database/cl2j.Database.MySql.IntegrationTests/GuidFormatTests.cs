@@ -12,7 +12,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_GuidDefault")]
     public sealed class MyGuidDefaultRow
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public Guid Id { get; set; }
 
         [Column(Name = "Value")]
@@ -26,7 +26,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_GuidBinary")]
     public sealed class MyGuidBinaryRow
     {
-        [Column(Name = "Id", TypeName = "binary(16)", Key = KeyType.Key, KeySource = KeySource.Caller)]
+        [Column(Name = "Id", IsKey = true, TypeName = "binary(16)", KeySource = KeySource.Caller)]
         public Guid Id { get; set; }
 
         [Column(Name = "Value", TypeName = "binary(16)")]
@@ -40,7 +40,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_GuidVarBinary")]
     public sealed class MyGuidVarBinaryRow
     {
-        [Column(Name = "Id", TypeName = "varbinary(16)", Key = KeyType.Key, KeySource = KeySource.Caller)]
+        [Column(Name = "Id", IsKey = true, TypeName = "varbinary(16)", KeySource = KeySource.Caller)]
         public Guid Id { get; set; }
 
         [Column(Name = "Value", TypeName = "varbinary(16)", Required = true)]
@@ -54,7 +54,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_GuidRequiredNullable")]
     public sealed class MyGuidRequiredNullableRow
     {
-        [Column(Name = "Id", TypeName = "varbinary(16)", Key = KeyType.Key, KeySource = KeySource.Caller)]
+        [Column(Name = "Id", IsKey = true, TypeName = "varbinary(16)", KeySource = KeySource.Caller)]
         public Guid Id { get; set; }
 
         [Column(Name = "Value", TypeName = "varbinary(16)", Required = true)]
@@ -73,7 +73,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_Hash")]
     public sealed class MyHashRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 20)]
+        [Column(Name = "Id", IsKey = true, Length = 20)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Hash", Length = 16)]

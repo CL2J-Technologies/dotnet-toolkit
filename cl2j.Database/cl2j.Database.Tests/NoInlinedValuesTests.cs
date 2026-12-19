@@ -55,7 +55,7 @@ namespace cl2j.Database.Tests
         [MemberData(nameof(HostileValuesThatCannotCollideWithSyntax))]
         public void A_key_value_never_reaches_the_statement_text(string value)
         {
-            var statement = Builder().GetQueryByKeysStatement(typeof(Customer), [value]);
+            var statement = Builder().QueryByKeysStatement(typeof(Customer), [value]);
 
             Assert.DoesNotContain(value, statement.Text, StringComparison.Ordinal);
         }
@@ -64,7 +64,7 @@ namespace cl2j.Database.Tests
         [MemberData(nameof(HostileValues))]
         public void A_key_value_arrives_intact_as_a_parameter(string value)
         {
-            var statement = Builder().GetQueryByKeysStatement(typeof(Customer), [value]);
+            var statement = Builder().QueryByKeysStatement(typeof(Customer), [value]);
 
             var parameter = Assert.Single(statement.Parameters);
             Assert.Equal(value, parameter.Value);
@@ -74,7 +74,7 @@ namespace cl2j.Database.Tests
         [MemberData(nameof(HostileValues))]
         public void A_key_value_leaves_no_quote_behind(string value)
         {
-            var statement = Builder().GetQueryByKeysStatement(typeof(Customer), [value]);
+            var statement = Builder().QueryByKeysStatement(typeof(Customer), [value]);
 
             //A quote in the text is the shape the defect had: the value had escaped its literal.
             //These statements have no legitimate reason to contain one.
@@ -86,7 +86,7 @@ namespace cl2j.Database.Tests
         {
             var keys = Enumerable.Range(0, 50).Select(i => (object)$"O'Brien-{i}").ToArray();
 
-            var statement = Builder().GetQueryByKeysStatement(typeof(Customer), keys);
+            var statement = Builder().QueryByKeysStatement(typeof(Customer), keys);
 
             Assert.Equal(50, statement.Parameters.Count);
             Assert.DoesNotContain("'", statement.Text, StringComparison.Ordinal);
@@ -103,12 +103,12 @@ namespace cl2j.Database.Tests
 
             foreach (var statement in new[]
             {
-                builder.GetInsertStatement(type),
-                builder.GetUpdateStatement(type),
-                builder.GetDeleteStatement(type),
-                builder.GetQueryStatement(type),
-                builder.GetQueryByKeyStatement(type),
-                builder.GetTableExistsStatement(type),
+                builder.InsertStatement(type),
+                builder.UpdateStatement(type),
+                builder.DeleteStatement(type),
+                builder.QueryStatement(type),
+                builder.QueryByKeyStatement(type),
+                builder.TableExistsStatement(type),
             })
             {
                 Assert.DoesNotContain("'", statement.Text, StringComparison.Ordinal);
@@ -127,10 +127,10 @@ namespace cl2j.Database.Tests
 
             foreach (var statement in new[]
             {
-                builder.GetInsertStatement(type),
-                builder.GetUpdateStatement(type),
-                builder.GetDeleteStatement(type),
-                builder.GetQueryByKeyStatement(type),
+                builder.InsertStatement(type),
+                builder.UpdateStatement(type),
+                builder.DeleteStatement(type),
+                builder.QueryByKeyStatement(type),
             })
             {
                 Assert.Contains("@", statement.Text, StringComparison.Ordinal);

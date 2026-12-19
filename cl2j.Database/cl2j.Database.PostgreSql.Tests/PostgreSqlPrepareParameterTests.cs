@@ -21,7 +21,7 @@ namespace cl2j.Database.PostgreSql.Tests
         [Table("Prepared")]
         private sealed class PreparedRow
         {
-            [Column(Name = "Id", Key = KeyType.Key, Length = 10)]
+            [Column(Name = "Id", IsKey = true, Length = 10)]
             public string Id { get; set; } = string.Empty;
 
             [Column(Name = "Plain", Json = true)]

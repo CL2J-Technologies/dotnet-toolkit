@@ -1,6 +1,7 @@
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
+using cl2j.Database.Keys;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -35,7 +36,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void The_create_table_of_a_guid_key_names_the_type_once()
         {
-            var text = Builder().GetCreateTableStatement(typeof(GuidKeyed)).Text;
+            var text = Builder().CreateTableStatement(typeof(GuidKeyed)).Text;
 
             Assert.Contains("[Id] uniqueidentifier DEFAULT NEWID() PRIMARY KEY", text, StringComparison.Ordinal);
             Assert.DoesNotContain("UNIQUEIDENTIFIER", text, StringComparison.Ordinal);
@@ -48,7 +49,7 @@ namespace cl2j.Database.Tests
         public void Only_keys_the_server_generates_are_supplied_by_the_server(Type type, bool expected)
         {
             //BulkInsert and INSERT both rely on this to decide which columns to send.
-            Assert.Equal(expected, CommandBuilderHelpers.IsSuppliedByTheServer(Column(type, "Id")));
+            Assert.Equal(expected, Column(type, "Id").KeySource == KeySource.Server);
         }
 
         [Fact]
@@ -56,7 +57,7 @@ namespace cl2j.Database.Tests
         {
             //A PRIMARY KEY on each column made the server refuse the table ("multiple primary
             //keys"). Every key column is plain NOT NULL and one constraint joins them.
-            var text = Builder().GetCreateTableStatement(typeof(OrderLine)).Text.Replace("\r\n", "\n", StringComparison.Ordinal);
+            var text = Builder().CreateTableStatement(typeof(OrderLine)).Text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
             var expected =
                 "CREATE TABLE [OrderLine] \n" +
@@ -73,7 +74,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_composite_key_of_strings_is_one_table_level_constraint()
         {
-            var text = Builder().GetCreateTableStatement(typeof(TenantScopedRow)).Text.Replace("\r\n", "\n", StringComparison.Ordinal);
+            var text = Builder().CreateTableStatement(typeof(TenantScopedRow)).Text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
             Assert.Contains("[TenantId] varchar(50) NOT NULL", text, StringComparison.Ordinal);
             Assert.Contains("CONSTRAINT [PK_TenantScopedRow] PRIMARY KEY ([TenantId], [Id])", text, StringComparison.Ordinal);
@@ -83,7 +84,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_composite_guid_key_has_no_default()
         {
-            var text = Builder().GetCreateTableStatement(typeof(GuidPairKeyed)).Text;
+            var text = Builder().CreateTableStatement(typeof(GuidPairKeyed)).Text;
 
             Assert.DoesNotContain("NEWID", text, StringComparison.Ordinal);
             Assert.Contains("PRIMARY KEY ([GroupId], [Code])", text, StringComparison.Ordinal);
@@ -98,14 +99,14 @@ namespace cl2j.Database.Tests
             //INSERT and BulkInsert send every column this says the server does not supply.
             var column = Column(type, name);
 
-            Assert.False(CommandBuilderHelpers.IsSuppliedByTheServer(column));
-            Assert.False(CommandBuilderHelpers.IsIdentity(column));
+            Assert.False(column.KeySource == KeySource.Server);
+            Assert.False(((RelationalCommandBuilder)Builder()).HasIdentityReadBack(column));
         }
 
         [Fact]
         public void Insert_sends_every_column_of_a_composite_key_and_asks_for_no_identity()
         {
-            var statement = Builder().GetInsertStatement(typeof(OrderLine));
+            var statement = Builder().InsertStatement(typeof(OrderLine));
 
             Assert.Equal("INSERT INTO [OrderLine] ([OrderId],[LineNo],[Sku]) VALUES (@OrderId,@LineNo,@Sku)", statement.Text);
         }
@@ -115,15 +116,15 @@ namespace cl2j.Database.Tests
         {
             var builder = Builder();
 
-            Assert.Equal("UPDATE [OrderLine] SET [Sku]=@Sku WHERE [OrderId]=@OrderId AND [LineNo]=@LineNo", builder.GetUpdateStatement(typeof(OrderLine)).Text);
-            Assert.Equal("DELETE FROM [OrderLine] WHERE [OrderId]=@OrderId AND [LineNo]=@LineNo", builder.GetDeleteStatement(typeof(OrderLine)).Text);
+            Assert.Equal("UPDATE [OrderLine] SET [Sku]=@Sku WHERE [OrderId]=@OrderId AND [LineNo]=@LineNo", builder.UpdateStatement(typeof(OrderLine)).Text);
+            Assert.Equal("DELETE FROM [OrderLine] WHERE [OrderId]=@OrderId AND [LineNo]=@LineNo", builder.DeleteStatement(typeof(OrderLine)).Text);
         }
 
         [Fact]
         public void A_single_int_key_is_still_an_identity()
         {
-            Assert.True(CommandBuilderHelpers.IsIdentity(Column(typeof(LongKeyed), "Id")));
-            Assert.True(CommandBuilderHelpers.IsSuppliedByTheServer(Column(typeof(LongKeyed), "Id")));
+            Assert.True(((RelationalCommandBuilder)Builder()).HasIdentityReadBack(Column(typeof(LongKeyed), "Id")));
+            Assert.True(Column(typeof(LongKeyed), "Id").KeySource == KeySource.Server);
         }
 
         [Theory]
@@ -133,7 +134,7 @@ namespace cl2j.Database.Tests
         {
             //varchar(max) cannot be a key, and the server's own message names neither the table
             //nor the property.
-            var ex = Assert.Throws<Exceptions.DatabaseException>(() => Builder().GetCreateTableStatement(type));
+            var ex = Assert.Throws<Exceptions.DatabaseException>(() => Builder().CreateTableStatement(type));
 
             Assert.Contains(property, ex.Message, StringComparison.Ordinal);
             Assert.Contains("A string key needs a Length: [Column(Length = 50)]", ex.Message, StringComparison.Ordinal);
@@ -142,7 +143,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_string_key_with_an_explicit_type_name_is_the_callers_choice()
         {
-            var text = Builder().GetCreateTableStatement(typeof(StringKeyWithTypeName)).Text;
+            var text = Builder().CreateTableStatement(typeof(StringKeyWithTypeName)).Text;
 
             Assert.Contains("[Slug] nvarchar(100)", text, StringComparison.Ordinal);
         }
@@ -150,7 +151,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_string_column_that_is_not_a_key_may_have_no_length()
         {
-            var text = Builder().GetCreateTableStatement(typeof(UnboundedNonKey)).Text;
+            var text = Builder().CreateTableStatement(typeof(UnboundedNonKey)).Text;
 
             Assert.Contains("[Notes] varchar(max)", text, StringComparison.Ordinal);
         }
@@ -158,31 +159,31 @@ namespace cl2j.Database.Tests
         [Table("UnboundedStringKey")]
         public sealed class UnboundedStringKey
         {
-            [Column(Name = "Code", Key = KeyType.Key)]
+            [Column(Name = "Code", IsKey = true)]
             public string Code { get; set; } = string.Empty;
         }
 
         [Table("UnboundedCompositeKey")]
         public sealed class UnboundedCompositeKey
         {
-            [Column(Name = "Tenant", Key = KeyType.Key, Length = 20)]
+            [Column(Name = "Tenant", IsKey = true, Length = 20)]
             public string Tenant { get; set; } = string.Empty;
 
-            [Column(Name = "Code", Key = KeyType.Key)]
+            [Column(Name = "Code", IsKey = true)]
             public string Code { get; set; } = string.Empty;
         }
 
         [Table("StringKeyWithTypeName")]
         public sealed class StringKeyWithTypeName
         {
-            [Column(Name = "Slug", Key = KeyType.Key, TypeName = "nvarchar(100)")]
+            [Column(Name = "Slug", IsKey = true, TypeName = "nvarchar(100)")]
             public string Slug { get; set; } = string.Empty;
         }
 
         [Table("UnboundedNonKey")]
         public sealed class UnboundedNonKey
         {
-            [Column(Name = "Id", Key = KeyType.Key)]
+            [Column(Name = "Id", IsKey = true)]
             public int Id { get; set; }
 
             [Column(Name = "Notes")]
@@ -192,10 +193,10 @@ namespace cl2j.Database.Tests
         [Table("OrderLine")]
         public sealed class OrderLine
         {
-            [Column(Name = "OrderId", Key = KeyType.Key)]
+            [Column(Name = "OrderId", IsKey = true)]
             public int OrderId { get; set; }
 
-            [Column(Name = "LineNo", Key = KeyType.Key)]
+            [Column(Name = "LineNo", IsKey = true)]
             public int LineNo { get; set; }
 
             [Column(Name = "Sku", Length = 20)]
@@ -205,31 +206,31 @@ namespace cl2j.Database.Tests
         [Table("GuidPairKeyed")]
         public sealed class GuidPairKeyed
         {
-            [Column(Name = "GroupId", Key = KeyType.Key)]
+            [Column(Name = "GroupId", IsKey = true)]
             public Guid GroupId { get; set; }
 
-            [Column(Name = "Code", Key = KeyType.Key, Length = 20)]
+            [Column(Name = "Code", IsKey = true, Length = 20)]
             public string Code { get; set; } = string.Empty;
         }
 
         [Table("LongKeyed")]
         public sealed class LongKeyed
         {
-            [Column(Name = "Id", Key = KeyType.Key)]
+            [Column(Name = "Id", IsKey = true)]
             public long Id { get; set; }
         }
 
         [Table("GuidKeyed")]
         public sealed class GuidKeyed
         {
-            [Column(Name = "Id", Key = KeyType.Key)]
+            [Column(Name = "Id", IsKey = true)]
             public Guid Id { get; set; }
         }
 
         [Table("StringKeyed")]
         public sealed class StringKeyed
         {
-            [Column(Name = "Id", Key = KeyType.Key, Length = 20)]
+            [Column(Name = "Id", IsKey = true, Length = 20)]
             public string Id { get; set; } = string.Empty;
         }
     }

@@ -30,7 +30,7 @@ namespace cl2j.Database.Tests
         private static Task<string> Select<T>(RecordingDatabase database)
             => database.Use(database.Open()).Table<T>().BuildSelectStatement(cancellationToken: TestContext.Current.CancellationToken);
 
-        private static async Task<string> Select<T>(DatabaseTable<T> view)
+        private static async Task<string> Select<T>(IDatabaseTable<T> view)
             => await view.BuildSelectStatement(cancellationToken: TestContext.Current.CancellationToken);
 
         [Fact]
@@ -156,59 +156,22 @@ namespace cl2j.Database.Tests
             Assert.Single(database.Connections.SelectMany(c => c.Commands));
         }
 
-        public static TheoryData<string> StatementOperations => ["TableExists", "DropTable", "CreateTable", "Insert", "Update", "UpdateColumn", "Delete", "Query", "QueryFiltered", "QueryStream", "QueryKey", "QueryKeys", "BuildSelectStatement"];
-
-        [Theory]
-        [MemberData(nameof(StatementOperations))]
-        public async Task A_provider_that_changes_a_statement_by_type_only_cannot_move_it(string operation)
+        [Fact]
+        public async Task A_command_builder_that_does_not_derive_from_the_base_class_is_asked_for_the_default_table_only()
         {
-            var database = new RecordingDatabase(new TypeStatementOverrides()) { Configure = c => c.ScalarResult = 1 };
-            var token = TestContext.Current.CancellationToken;
+            var database = new RecordingDatabase(ForeignCommandBuilder.Around(new TestProviderCommandBuilder(), out var foreign));
 
-            Task Run(DatabaseTable<Parcel> view) => operation switch
-            {
-                "TableExists" => view.TableExists(token),
-                "DropTable" => view.DropTable(token),
-                "CreateTable" => view.CreateTable(token),
-                "Insert" => view.Insert(new Parcel(), token),
-                "Update" => view.Update(new Parcel(), token),
-                "UpdateColumn" => view.UpdateColumn(new Parcel(), "Label", "a", token),
-                "Delete" => view.Delete(new Parcel(), token),
-                "Query" => view.Query(token),
-                "QueryFiltered" => view.Query(new { Label = "a" }, token),
-                "QueryStream" => Task.Run(async () => { await foreach (var _ in view.QueryStream(token)) { } }, token),
-                "QueryKey" => view.QueryKey(1, token),
-                "QueryKeys" => view.QueryKeys([1], token),
-                _ => view.BuildSelectStatement(cancellationToken: token),
-            };
+            await database.Table<Parcel>().Query(TestContext.Current.CancellationToken);
 
-            await Run(database.Table<Parcel>());
-            var sent = database.Connections.SelectMany(c => c.Commands).Count();
-
-            var exception = await Assert.ThrowsAsync<DatabaseException>(() => Run(database.Table<Parcel>("Archive")));
-
-            Assert.Contains(nameof(TypeStatementOverrides), exception.Message, StringComparison.Ordinal);
-            Assert.Equal(sent, database.Connections.SelectMany(c => c.Commands).Count());
+            var table = Assert.Single(foreign.Asked);
+            Assert.Equal("Parcels", table.Name);
+            Assert.Equal("sales", table.Schema);
         }
 
         [Fact]
-        public async Task Only_the_statement_a_provider_changed_by_type_is_refused()
+        public async Task A_provider_that_changes_a_statement_serves_every_table()
         {
-            var builder = new InsertByTypeOnly();
-            var database = new RecordingDatabase(builder);
-            var token = TestContext.Current.CancellationToken;
-
-            await database.Table<Parcel>("Archive").Query(token);
-            await database.Table<Parcel>().Insert(new Parcel(), token);
-            await Assert.ThrowsAsync<DatabaseException>(() => database.Table<Parcel>("Archive").Insert(new Parcel(), token));
-
-            Assert.Equal(1, builder.Calls);
-        }
-
-        [Fact]
-        public async Task A_provider_that_changes_both_statements_serves_both_tables()
-        {
-            var database = new RecordingDatabase(new InsertByBoth());
+            var database = new RecordingDatabase(new InsertByTable());
             var token = TestContext.Current.CancellationToken;
 
             await database.Table<Parcel>().Insert(new Parcel(), token);

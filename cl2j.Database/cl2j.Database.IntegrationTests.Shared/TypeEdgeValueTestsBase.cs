@@ -356,7 +356,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("EdgeValues")]
     public sealed class EdgeRow
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "Wide", Length = 38, Decimals = 0)]

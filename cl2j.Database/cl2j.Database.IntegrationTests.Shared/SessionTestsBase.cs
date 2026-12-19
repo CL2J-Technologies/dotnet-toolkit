@@ -5,6 +5,7 @@ using cl2j.Database.Databases;
 using cl2j.Database.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.IntegrationTests
 {
@@ -450,7 +451,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("SessionRows")]
     public sealed class SessionRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 50)]

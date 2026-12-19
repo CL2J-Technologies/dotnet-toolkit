@@ -378,7 +378,7 @@ namespace cl2j.Database.Tests
     [Table("ParityWideEnum")]
     public sealed class WideEnumRow
     {
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
 
         public WideKind Plain { get; set; }

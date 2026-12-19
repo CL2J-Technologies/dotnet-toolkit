@@ -50,7 +50,7 @@ namespace cl2j.Database.Tests
         private static ICommandBuilder Builder(IServiceProvider provider, string? name)
             => name is null ? provider.GetRequiredService<ICommandBuilder>() : provider.GetRequiredKeyedService<ICommandBuilder>(name);
 
-        private static string Select(ICommandBuilder builder) => builder.GetQueryStatement(typeof(Parcel)).Text;
+        private static string Select(ICommandBuilder builder) => builder.QueryStatement(typeof(Parcel)).Text;
 
         private static string Named(string? name) => name is null ? "the default database" : $"the database '{name}'";
 

@@ -8,6 +8,7 @@ using cl2j.Database.Domain;
 using cl2j.Database.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.IntegrationTests
 {
@@ -104,7 +105,7 @@ namespace cl2j.Database.IntegrationTests
                 streamed.Add(order);
             Assert.Equal(all.Select(o => o.Id).OrderBy(id => id.Value), streamed.Select(o => o.Id).OrderBy(id => id.Value));
 
-            await foreach (var order in database.QueryStream<HandledOrder>(new { Total = new Money(0m) }, Cancel))
+            await foreach (var order in database.Table<HandledOrder>().QueryStream(new { Total = new Money(0m) }, Cancel))
                 AssertSame(inserted[1], order);
         }
 
@@ -180,19 +181,21 @@ namespace cl2j.Database.IntegrationTests
             var plain = two.GetRequiredKeyedService<IDatabase>("plain");
             var tagged = two.GetRequiredKeyedService<IDatabase>("tagged");
 
-            var fromPlain = await plain.Insert(Full("plain@example.com"));
-            var fromTagged = await tagged.Insert(Full("tagged@example.com"));
+            var fromPlain = Full("plain@example.com");
+            await plain.Table<HandledOrder>().Insert(fromPlain);
+            var fromTagged = Full("tagged@example.com");
+            await tagged.Table<HandledOrder>().Insert(fromTagged);
             await using var session = await tagged.OpenSession();
             var connection = session.Connection;
             await session.Table<HandledOrder>().BulkInsert([Sparse("bulk@example.com")]);
 
             Assert.Equal("plain@example.com", await Scalar(connection, $"SELECT [Contact] FROM [HandledOrders] WHERE [Id] = {fromPlain.Id.Value}"));
             Assert.Equal("tag:tagged@example.com", await Scalar(connection, $"SELECT [Contact] FROM [HandledOrders] WHERE [Id] = {fromTagged.Id.Value}"));
-            AssertSame(fromTagged, await tagged.QuerySingle<HandledOrder>(new { Contact = new Email("tagged@example.com") }));
-            Assert.Single(await tagged.Query<HandledOrder>(new { Contact = new Email("bulk@example.com") }));
-            Assert.Equal(new Email("tag:tagged@example.com"), (await plain.QuerySingle<HandledOrder>(new { fromTagged.Id }))!.Contact);
+            AssertSame(fromTagged, await tagged.Table<HandledOrder>().QuerySingle(new { Contact = new Email("tagged@example.com") }));
+            Assert.Single(await tagged.Table<HandledOrder>().Query(new { Contact = new Email("bulk@example.com") }));
+            Assert.Equal(new Email("tag:tagged@example.com"), (await plain.Table<HandledOrder>().QuerySingle(new { fromTagged.Id }))!.Contact);
             //The first database again, after the second has read the same type.
-            AssertSame(fromPlain, await plain.QuerySingle<HandledOrder>(new { fromPlain.Id }));
+            AssertSame(fromPlain, await plain.Table<HandledOrder>().QuerySingle(new { fromPlain.Id }));
         }
 
         private void Configure(DatabaseOptions options) => options.ConnectionString = fixture.ConnectionString;
@@ -289,7 +292,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("HandledAccounts")]
     public sealed class HandledAccount
     {
-        [Column(Key = KeyType.SelfGeneratedKey)]
+        [Column(IsKey = true, KeySource = KeySource.Caller)]
         public CustomerId Id { get; set; }
 
         [Column(Length = 10)]

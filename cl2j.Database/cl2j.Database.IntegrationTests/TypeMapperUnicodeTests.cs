@@ -66,7 +66,7 @@ namespace cl2j.Database.IntegrationTests
         [Table("NationalNotes")]
         private sealed class NationalNote
         {
-            [Column(Key = KeyType.Key, Length = 40)]
+            [Column(IsKey = true, Length = 40)]
             public string Id { get; set; } = string.Empty;
 
             [Column(Length = 40)]

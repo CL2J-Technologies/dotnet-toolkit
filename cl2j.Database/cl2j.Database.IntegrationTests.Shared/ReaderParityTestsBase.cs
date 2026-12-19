@@ -124,7 +124,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("ReaderParity")]
     public sealed class ReaderParityRow
     {
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
 
         [Column(Length = 40)]

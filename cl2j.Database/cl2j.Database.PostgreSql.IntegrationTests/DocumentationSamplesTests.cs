@@ -25,9 +25,9 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
 
     public static class AcmeDatabaseExtensions
     {
-        public static IDatabaseBuilder AddAcmeDatabase(this IServiceCollection services, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+        public static IDatabaseBuilder AddAcmeDatabase(this IServiceCollection services, Action<DatabaseOptions> configure)
             => services.AddDatabaseProvider(null, configure,
-                () => new AcmeCommandBuilder(identifierGenerator),
+                () => new AcmeCommandBuilder(),
                 (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
     }
 
@@ -35,7 +35,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
     {
         public static IDatabaseBuilder AddAcmeDatabaseFromServices(this IServiceCollection services, string? name, Action<DatabaseOptions> configure)
             => services.AddDatabaseProvider(name, configure,
-                serviceProvider => new AcmeCommandBuilder(serviceProvider.GetService<IIdentifierGenerator>()),
+                _ => new AcmeCommandBuilder(),
                 (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
     }
 
@@ -50,7 +50,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
         }
     }
 
-    internal sealed class AcmeCommandBuilder(IIdentifierGenerator? identifierGenerator) : RelationalCommandBuilder(identifierGenerator)
+    internal sealed class AcmeCommandBuilder : RelationalCommandBuilder
     {
         public override bool Support(DbConnection connection) => connection is NpgsqlConnection;
 

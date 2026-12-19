@@ -14,7 +14,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("HostileTwins")]
     public class Twin
     {
-        [Column(Name = "id", Key = KeyType.Key)]
+        [Column(Name = "id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "ab", Length = 20)]

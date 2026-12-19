@@ -32,7 +32,7 @@ namespace cl2j.Database.Tests
 
             var resolved = column.ResolvedAttribute;
 
-            Assert.Equal(11, Members.Length);
+            Assert.Equal(10, Members.Length);
             Assert.All(Members, member => Assert.Equal(member.GetValue(declared), member.GetValue(resolved)));
         }
 
@@ -53,8 +53,8 @@ namespace cl2j.Database.Tests
         [Table("RaRow")]
         private sealed class RaRow
         {
-            [Column(Name = "RaCode", TypeName = "varchar(40)", Length = 40, Decimals = 2, Key = KeyType.Key, Required = true,
-                Default = "'ra'", KeyPrefix = "ra_", KeySource = KeySource.Caller, KeyGenerator = typeof(RaKeyGenerator))]
+            [Column(Name = "RaCode", TypeName = "varchar(40)", Length = 40, Decimals = 2, Required = true,
+                Default = "'ra'", KeySource = KeySource.Caller, KeyGenerator = typeof(RaKeyGenerator), IsKey = true)]
             public string Code { get; set; } = "";
 
             [Column(Json = true, Length = 200, Default = "'{}'")]

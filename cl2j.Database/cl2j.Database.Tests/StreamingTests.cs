@@ -166,11 +166,12 @@ namespace cl2j.Database.Tests
         /// </summary>
         private sealed class LegacyDatabase(params Customer[] rows) : IDatabase
         {
+            public IDatabaseTable<T> Table<T>() => throw new NotSupportedException();
+            public IDatabaseTable<T> Table<T>(string name, string? schema = null) => throw new NotSupportedException();
+
             public List<string> Calls { get; } = [];
 
-            public Task<List<T>> Query<T>() => Record<T>("Query()");
             public Task<List<T>> Query<T>(string sql, object? param = null) => Record<T>($"Query({sql})");
-            public Task<List<T>> Query<T>(object? param) => Record<T>("Query(param)");
 
             private Task<List<T>> Record<T>(string call)
             {
@@ -179,33 +180,19 @@ namespace cl2j.Database.Tests
             }
 
             public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<string> NewKey<T>() => throw new NotSupportedException();
-            public Task<T> Insert<T>(T t) where T : class => throw new NotSupportedException();
-            public Task<T> Update<T>(T t) where T : class => throw new NotSupportedException();
-            public Task Update<T, TValue>(T t, string columnName, TValue value) where T : class => throw new NotSupportedException();
-            public Task DeleteKey<T>(object key) where T : class => throw new NotSupportedException();
-            public Task<string> BuildSelectStatement<T>(string? sqlStatement = null) => throw new NotSupportedException();
             public Task<T?> QuerySingle<T>(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<T?> QuerySingle<T>(object param) => throw new NotSupportedException();
-            public Task<List<T>> QueryKeys<T>(IEnumerable<string> keys) => throw new NotSupportedException();
-            public Task<bool> Exists<T>(object param) => throw new NotSupportedException();
         }
 
         [Fact]
-        public async Task An_implementation_without_QueryStream_gets_the_default_that_returns_the_rows_of_each_matching_query()
+        public async Task The_default_of_the_stream_of_a_statement_returns_the_rows_of_its_query()
         {
             var legacy = new LegacyDatabase(new Customer { Id = "a" }, new Customer { Id = "b" });
             IDatabase database = legacy;
-            var token = TestContext.Current.CancellationToken;
 
-            var all = await Drain(database.QueryStream<Customer>(token));
-            var bySql = await Drain(database.QueryStream<Customer>("SELECT 1", new { Id = "a" }, token));
-            var byExample = await Drain(database.QueryStream<Customer>(new { Id = "a" }, token));
+            var rows = await Drain(database.QueryStream<Customer>("SELECT 1", new { Id = "a" }, TestContext.Current.CancellationToken));
 
-            Assert.Equal(["a", "b"], all.Select(c => c.Id));
-            Assert.Equal(2, bySql.Count);
-            Assert.Equal(2, byExample.Count);
-            Assert.Equal(["Query()", "Query(SELECT 1)", "Query(param)"], legacy.Calls);
+            Assert.Equal(["a", "b"], rows.Select(c => c.Id));
+            Assert.Equal(["Query(SELECT 1)"], legacy.Calls);
         }
 
         [Fact]
@@ -214,7 +201,7 @@ namespace cl2j.Database.Tests
             var legacy = new LegacyDatabase(new Customer { Id = "a" });
             IDatabase database = legacy;
 
-            var stream = database.QueryStream<Customer>(TestContext.Current.CancellationToken);
+            var stream = database.QueryStream<Customer>("SELECT 1", null, TestContext.Current.CancellationToken);
 
             Assert.Empty(legacy.Calls);
             Assert.Single(await Drain(stream));
@@ -229,14 +216,14 @@ namespace cl2j.Database.Tests
 
             using var cancelled = new CancellationTokenSource();
             await cancelled.CancelAsync();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Drain(database.QueryStream<Customer>(cancelled.Token)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Drain(database.QueryStream<Customer>("SELECT 1", null, cancelled.Token)));
             Assert.Empty(legacy.Calls);
 
             using var midway = new CancellationTokenSource();
             var seen = new List<string>();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             {
-                await foreach (var customer in database.QueryStream<Customer>(midway.Token))
+                await foreach (var customer in database.QueryStream<Customer>("SELECT 1", null, midway.Token))
                 {
                     seen.Add(customer.Id);
                     await midway.CancelAsync();
@@ -254,7 +241,7 @@ namespace cl2j.Database.Tests
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             {
-                await foreach (var _ in database.QueryStream<Customer>(TestContext.Current.CancellationToken).WithCancellation(cts.Token))
+                await foreach (var _ in database.QueryStream<Customer>("SELECT 1", null, TestContext.Current.CancellationToken).WithCancellation(cts.Token))
                 {
                     ++seen;
                     await cts.CancelAsync();
@@ -277,54 +264,101 @@ namespace cl2j.Database.Tests
             await Assert.ThrowsAnyAsync<Exception>(() => Drain(stream));
         }
 
-        public static TheoryData<string, Func<IDatabase, IAsyncEnumerable<Customer>>> Streams => new()
+        /// <summary>A way to open a stream, whose name is what the report of a theory shows.</summary>
+        public sealed record StreamCase(string Name, Func<IDatabase, IAsyncEnumerable<Customer>> Open)
         {
-            { "QueryStream()", db => db.QueryStream<Customer>() },
-            { "QueryStream(sql)", db => db.QueryStream<Customer>("SELECT 1", new { Id = "a" }) },
-            { "QueryStream(param)", db => db.QueryStream<Customer>(new { Id = "a" }) },
+            public override string ToString() => Name;
+        }
+
+        public static TheoryData<StreamCase> Streams => new()
+        {
+            new StreamCase("QueryStream(sql)", db => db.QueryStream<Customer>("SELECT 1", new { Id = "a" })),
         };
 
         [Theory]
         [MemberData(nameof(Streams))]
-        public async Task A_stream_through_the_database_yields_the_rows_and_closes_the_connection(string operation, Func<IDatabase, IAsyncEnumerable<Customer>> stream)
+        public async Task A_stream_through_the_database_yields_the_rows_and_closes_the_connection(StreamCase stream)
         {
             var logger = new RecordingLogger();
             var database = CustomersDatabase(logger);
-            var rows = await Drain(stream(database));
+            var rows = await Drain(stream.Open(database));
 
             Assert.Equal(3, rows.Count);
             Assert.True(database.Opened!.WasDisposed);
-            Assert.NotEmpty(operation);
             Assert.DoesNotContain(logger.Entries, e => e.Exception is not null);
         }
 
         [Theory]
         [MemberData(nameof(Streams))]
-        public async Task A_failure_to_create_the_connection_is_logged_at_the_exception_level_and_rethrown(string operation, Func<IDatabase, IAsyncEnumerable<Customer>> stream)
+        public async Task A_failure_to_create_the_connection_is_logged_at_the_exception_level_and_rethrown(StreamCase stream)
         {
             var logger = new RecordingLogger();
             var database = new BrokenDatabase(new DatabaseOptions { ExceptionLevel = LogLevel.Warning }, logger);
 
-            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Drain(stream(database)));
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Drain(stream.Open(database)));
 
             var entry = Assert.Single(logger.Entries);
             Assert.Equal(LogLevel.Warning, entry.Level);
             Assert.Same(thrown, entry.Exception);
             Assert.Contains("QueryStream<Customer> - Exception thrown", entry.Message, StringComparison.Ordinal);
-            Assert.NotEmpty(operation);
         }
 
         [Theory]
         [MemberData(nameof(Streams))]
-        public async Task A_connection_that_cannot_be_used_fails_the_same_way(string operation, Func<IDatabase, IAsyncEnumerable<Customer>> stream)
+        public async Task A_connection_that_cannot_be_used_fails_the_same_way(StreamCase stream)
         {
             var logger = new RecordingLogger();
             var database = new UnsupportedDatabase(new DatabaseOptions(), logger);
 
-            await Assert.ThrowsAnyAsync<Exception>(() => Drain(stream(database)));
+            await Assert.ThrowsAnyAsync<Exception>(() => Drain(stream.Open(database)));
 
             Assert.Single(logger.Entries);
-            Assert.NotEmpty(operation);
+        }
+
+        public static TheoryData<StreamCase> ViewStreams => new()
+        {
+            new StreamCase("Table.QueryStream()", db => db.Table<Customer>().QueryStream()),
+            new StreamCase("Table.QueryStream(filter)", db => db.Table<Customer>().QueryStream(new { Id = "a" })),
+        };
+
+        [Theory]
+        [MemberData(nameof(ViewStreams))]
+        public async Task A_stream_through_a_view_of_the_database_yields_the_rows_and_closes_the_connection(StreamCase stream)
+        {
+            var logger = new RecordingLogger();
+            var database = CustomersDatabase(logger);
+            var rows = await Drain(stream.Open(database));
+
+            Assert.Equal(3, rows.Count);
+            Assert.True(database.Opened!.WasDisposed);
+            Assert.DoesNotContain(logger.Entries, e => e.Exception is not null);
+        }
+
+        [Theory]
+        [MemberData(nameof(ViewStreams))]
+        public async Task A_view_that_cannot_create_its_connection_logs_and_rethrows(StreamCase stream)
+        {
+            var logger = new RecordingLogger();
+            var database = new BrokenDatabase(new DatabaseOptions { ExceptionLevel = LogLevel.Warning }, logger);
+
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Drain(stream.Open(database)));
+
+            var entry = Assert.Single(logger.Entries);
+            Assert.Equal(LogLevel.Warning, entry.Level);
+            Assert.Same(thrown, entry.Exception);
+            Assert.Contains("Table<Customer>.QueryStream - Exception thrown", entry.Message, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [MemberData(nameof(ViewStreams))]
+        public async Task A_view_whose_connection_cannot_be_used_fails_the_same_way(StreamCase stream)
+        {
+            var logger = new RecordingLogger();
+            var database = new UnsupportedDatabase(new DatabaseOptions(), logger);
+
+            await Assert.ThrowsAnyAsync<Exception>(() => Drain(stream.Open(database)));
+
+            Assert.Single(logger.Entries);
         }
 
         [Fact]
@@ -347,7 +381,7 @@ namespace cl2j.Database.Tests
             var logger = new RecordingLogger(LogLevel.Critical);
             var database = new BrokenDatabase(new DatabaseOptions { ExceptionLevel = LogLevel.Debug }, logger);
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => Drain(database.QueryStream<Customer>(TestContext.Current.CancellationToken)));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Drain(database.Table<Customer>().QueryStream(TestContext.Current.CancellationToken)));
 
             Assert.Empty(logger.Entries);
         }
@@ -360,7 +394,7 @@ namespace cl2j.Database.Tests
             using var cts = new CancellationTokenSource();
             await cts.CancelAsync();
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Drain(database.QueryStream<Customer>(cts.Token)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Drain(database.Table<Customer>().QueryStream(cts.Token)));
 
             Assert.DoesNotContain(logger.Entries, e => e.Exception is not null);
         }
@@ -370,7 +404,7 @@ namespace cl2j.Database.Tests
         {
             var database = CustomersDatabase(new RecordingLogger());
 
-            await foreach (var _ in database.QueryStream<Customer>(TestContext.Current.CancellationToken))
+            await foreach (var _ in database.Table<Customer>().QueryStream(TestContext.Current.CancellationToken))
                 break;
 
             Assert.Equal(1, Assert.Single(database.Opened!.Commands).CancelCount);

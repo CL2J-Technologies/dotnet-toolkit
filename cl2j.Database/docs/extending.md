@@ -685,7 +685,7 @@ Console.WriteLine((await database.NewKey<Invoice>()).StartsWith("inv_"));       
 public class PrefixedV7Generator : IIdentifierGenerator
 {
     public string GenerateKey(ColumnDescriptor columnDescriptor)
-        => (columnDescriptor.ColumnAtribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
+        => (columnDescriptor.ColumnAttribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
 }
 
 [Table("Invoices")]
@@ -933,9 +933,9 @@ public class Note
 
 public static class AcmeDatabaseExtensions
 {
-    public static IDatabaseBuilder AddAcmeDatabase(this IServiceCollection services, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+    public static IDatabaseBuilder AddAcmeDatabase(this IServiceCollection services, Action<DatabaseOptions> configure)
         => services.AddDatabaseProvider(null, configure,
-            () => new AcmeCommandBuilder(identifierGenerator),
+            () => new AcmeCommandBuilder(),
             (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
 }
 
@@ -950,7 +950,7 @@ public class AcmeDatabase(string connectionString, DatabaseOptions options, ILog
     }
 }
 
-internal sealed class AcmeCommandBuilder(IIdentifierGenerator? identifierGenerator) : RelationalCommandBuilder(identifierGenerator)
+internal sealed class AcmeCommandBuilder : RelationalCommandBuilder
 {
     public override bool Support(DbConnection connection) => connection is NpgsqlConnection;
 

@@ -409,13 +409,26 @@ using cl2j.Database.Descriptors;
 public class PrefixedV7Generator : IIdentifierGenerator
 {
     public string GenerateKey(ColumnDescriptor columnDescriptor)
-        => (columnDescriptor.ColumnAtribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
+        => (columnDescriptor.ColumnAttribute.KeyPrefix ?? "") + Guid.CreateVersion7().ToString("N");
 }
 
 builder.Services.AddSqlServerDatabase(o => o.ConnectionString = connectionString, new PrefixedV7Generator());
 ```
 
 Keep the generated length within the column `Length`. Each registration has its own generator. On the legacy path, calling `SqlServer.Register(generator)` again replaces the previous SQL Server registration (see [#29](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/29)).
+
+# Migrating to 7.0
+
+7.0 removes the surface that 6.x offered twice, and breaks cleanly: no `[Obsolete]` shims, a removed member fails to compile. In short:
+
+- Registration: `SqlServer.Register()`, `UseDatabase()` and the static state are gone; `AddSqlServerDatabase`, `AddMySqlDatabase` and `AddPostgreSqlDatabase` are the only wiring, with named databases for read replicas.
+- Entity calls: `db.Insert(x)` becomes `db.Table<T>().Insert(x)`; the string raw-SQL forms stay.
+- Keys: `KeyType`, `Key` and `KeyPrefix` become `IsKey`, `KeySource` and key generators.
+- Connections: `CreateConnection()` and the `DbConnection` extensions become sessions (`OpenSession`, `BeginTransaction`) and `Use(connection, transaction)`.
+- Bulk insert streams its rows, and the three drivers move to a new major.
+- Every package targets .NET 10 only.
+
+The guide has a before and after for each change: [Migrating to 7.0](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/migrating-to-7.md).
 
 # Migrating from cl2j.DataStore.Database-deprecated
 

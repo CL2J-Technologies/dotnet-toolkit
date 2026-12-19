@@ -15,13 +15,15 @@ namespace cl2j.Database.Tests
             return TestProviders.SqlServerBuilder();
         }
 
+        private static TableStatements ViewOf(Type type) => new(Builder(), type, null);
+
         private static object[] Keys(int count)
             => [.. Enumerable.Range(0, count).Select(i => (object)$"cust-{i}")];
 
         [Fact]
         public void No_statement_carries_more_parameters_than_the_server_accepts()
         {
-            var statements = QueryKeyBatches.Build(Builder(), typeof(Customer), Keys(5000)).ToList();
+            var statements = QueryKeyBatches.Build(Builder(), ViewOf(typeof(Customer)), Keys(5000)).ToList();
 
             Assert.NotEmpty(statements);
             Assert.All(statements, s => Assert.InRange(s.Parameters.Count, 1, QueryKeyBatches.MaxKeysPerStatement));
@@ -32,7 +34,7 @@ namespace cl2j.Database.Tests
         {
             var keys = Keys(5000);
 
-            var statements = QueryKeyBatches.Build(Builder(), typeof(Customer), keys).ToList();
+            var statements = QueryKeyBatches.Build(Builder(), ViewOf(typeof(Customer)), keys).ToList();
 
             var carried = statements.SelectMany(s => s.Parameters).Select(p => p.Value).ToList();
             Assert.Equal(keys, carried);
@@ -41,7 +43,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_count_that_lands_on_the_batch_size_does_not_produce_a_trailing_empty_statement()
         {
-            var statements = QueryKeyBatches.Build(Builder(), typeof(Customer), Keys(QueryKeyBatches.MaxKeysPerStatement)).ToList();
+            var statements = QueryKeyBatches.Build(Builder(), ViewOf(typeof(Customer)), Keys(QueryKeyBatches.MaxKeysPerStatement)).ToList();
 
             Assert.Single(statements);
         }
@@ -50,7 +52,7 @@ namespace cl2j.Database.Tests
         public void No_keys_produces_no_statement()
         {
             //An empty IN is not valid SQL. Producing nothing is the only correct way out.
-            var statements = QueryKeyBatches.Build(Builder(), typeof(Customer), []).ToList();
+            var statements = QueryKeyBatches.Build(Builder(), ViewOf(typeof(Customer)), []).ToList();
 
             Assert.Empty(statements);
         }

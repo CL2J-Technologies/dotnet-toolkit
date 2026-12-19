@@ -5,7 +5,7 @@ namespace cl2j.Database.IntegrationTests
 {
     /// <summary>
     ///     Four defects found while prototyping a MySQL provider, each checked against a real server:
-    ///     a bulk insert dropped string <c>KeyType.Key</c> columns, a <c>long</c> key could not be
+    ///     a bulk insert dropped string key columns declared <c>IsKey</c>, a <c>long</c> key could not be
     ///     created, a <c>Guid</c> key's DDL repeated its type, and a NULL JSON column could not be
     ///     read back.
     /// </summary>
@@ -127,7 +127,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("FixStringKeyBulk")]
     public sealed class StringKeyBulkRow
     {
-        [Column(Name = "Code", Key = KeyType.Key, Length = 20)]
+        [Column(Name = "Code", IsKey = true, Length = 20)]
         public string Code { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 50)]
@@ -137,7 +137,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("FixLongKey")]
     public sealed class LongKeyRow
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public long Id { get; set; }
 
         [Column(Name = "Label", Length = 50)]
@@ -147,7 +147,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("FixGuidKey")]
     public sealed class GuidKeyRow
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public Guid Id { get; set; }
 
         [Column(Name = "Label", Length = 50)]
@@ -157,7 +157,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("FixJsonNull")]
     public sealed class JsonNullRow
     {
-        [Column(Name = "Code", Key = KeyType.Key, Length = 20)]
+        [Column(Name = "Code", IsKey = true, Length = 20)]
         public string Code { get; set; } = string.Empty;
 
         [Column(Name = "Tags", Json = true)]

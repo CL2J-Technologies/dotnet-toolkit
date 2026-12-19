@@ -4,6 +4,7 @@ An attribute-driven micro-ORM for .NET, on SQL Server, MySQL and PostgreSQL. Sta
 
 | Page | What it covers |
 |---|---|
+| [Migrating to 7.0](migrating-to-7.md) | From 6.x: wiring, entity calls, keys, sessions in place of connection extensions, raw SQL, bulk insert, drivers, providers; with before and after. |
 | [Getting started](getting-started.md) | Install, the four registration steps, a first CRUD, running without a host. |
 | [Entities and attributes](entities-and-attributes.md) | `[Table]`, `[Column]`, `[ForeignKey]`, `[Ignore]` and the rules a class must follow. |
 | [Model configuration](model-configuration.md) | `Entity<T>`: describing a class in code, per database; precedence over the attributes; when the model is checked; conventions for every class of a database. |

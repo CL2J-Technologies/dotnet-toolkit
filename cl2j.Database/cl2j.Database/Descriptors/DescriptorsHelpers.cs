@@ -48,20 +48,20 @@ namespace cl2j.Database.Descriptors
             {
                 foreach (var column in byDefault(columns))
                 {
-                    //The 6.7 translation of the convention: the attribute is rewritten as a plain
-                    //key, which the kinds of key are still read from. The settings are unchanged.
+                    //The convention: the attribute is rewritten as a plain key. The settings are
+                    //unchanged.
                     var attr = new ColumnAttribute
                     {
-                        Name = column.ColumnAtribute.Name,
-                        TypeName = column.ColumnAtribute.TypeName,
-                        Length = column.ColumnAtribute.Length,
-                        Decimals = column.ColumnAtribute.Decimals,
-                        Default = column.ColumnAtribute.Default,
-                        Required = column.ColumnAtribute.Required,
-                        Json = column.ColumnAtribute.Json,
-                        Key = KeyType.Key
+                        Name = column.ColumnAttribute.Name,
+                        TypeName = column.ColumnAttribute.TypeName,
+                        Length = column.ColumnAttribute.Length,
+                        Decimals = column.ColumnAttribute.Decimals,
+                        Default = column.ColumnAttribute.Default,
+                        Required = column.ColumnAttribute.Required,
+                        Json = column.ColumnAttribute.Json,
+                        IsKey = true
                     };
-                    column.ColumnAtribute = attr;
+                    column.ColumnAttribute = attr;
                     column.IsKey = true;
                     list.Add(column);
                 }

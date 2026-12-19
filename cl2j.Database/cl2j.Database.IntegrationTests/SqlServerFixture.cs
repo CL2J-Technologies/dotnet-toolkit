@@ -53,10 +53,10 @@ namespace cl2j.Database.IntegrationTests
 
         public IDatabase Database { get; private set; } = null!;
 
-        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
+        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)
             => name is null
-                ? services.AddSqlServerDatabase(configure, identifierGenerator)
-                : services.AddSqlServerDatabase(name, configure, identifierGenerator);
+                ? services.AddSqlServerDatabase(configure)
+                : services.AddSqlServerDatabase(name, configure);
 
         public async ValueTask InitializeAsync()
         {

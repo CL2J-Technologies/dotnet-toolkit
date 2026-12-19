@@ -26,7 +26,7 @@ namespace cl2j.Database.Tests
             => Describe<T>(builder).Columns.Single(c => c.Name == name);
 
         private static string[] Lines(ICommandBuilder builder, Type type)
-            => [.. builder.GetCreateTableStatement(type).Text.Split('\n').Select(line => line.Trim().TrimStart(','))];
+            => [.. builder.CreateTableStatement(type).Text.Split('\n').Select(line => line.Trim().TrimStart(','))];
 
         private static SingleConnectionDatabase Connect(ICommandBuilder builder, object? scalar = null)
         {
@@ -193,7 +193,7 @@ namespace cl2j.Database.Tests
             Assert.True(data.Read());
             Assert.Equal(2.5m, reader.Read(data, ordinals)!.Value);
 
-            var exception = Assert.Throws<DatabaseException>(() => builder.GetCreateTableStatement(typeof(Reading)));
+            var exception = Assert.Throws<DatabaseException>(() => builder.CreateTableStatement(typeof(Reading)));
             Assert.Contains("[Column(Length = 18, Decimals = 2)]", exception.Message, StringComparison.Ordinal);
         }
 
@@ -209,9 +209,9 @@ namespace cl2j.Database.Tests
 
             await Connect(builder).Table<Paper>().Update(NewPaper(), Token);
             Assert.Null(Column<Paper>(builder, "Id").DeclaredType);
-            var exception = Assert.Throws<InvalidOperationException>(() => builder.GetCreateTableStatement(typeof(Paper)));
+            var exception = Assert.Throws<InvalidOperationException>(() => builder.CreateTableStatement(typeof(Paper)));
             Assert.Equal("no types today", exception.Message);
-            Assert.Throws<InvalidOperationException>(() => builder.GetCreateTableStatement(typeof(Paper)));
+            Assert.Throws<InvalidOperationException>(() => builder.CreateTableStatement(typeof(Paper)));
             //Once for each column that something asked about: the parameters, then CREATE TABLE.
             Assert.InRange(asked, 1, Describe<Paper>(builder).Columns.Count);
         }
@@ -233,11 +233,11 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_mapper_sees_the_whole_column()
         {
-            var seen = new Dictionary<string, (KeyType Key, bool Composite)>();
+            var seen = new Dictionary<string, (bool Key, bool Composite)>();
             var builder = TypeHandlerHarness.SqlServer(b => b.UseTypeMapper(ours => new FirstOfTypeMappers(
                 new FunctionTypeMapper(c =>
                 {
-                    seen[CountingTypeMapper.Name(c)] = (c.ColumnAtribute.Key, c.IsPartOfCompositeKey);
+                    seen[CountingTypeMapper.Name(c)] = (c.ColumnAttribute.IsKey, c.IsPartOfCompositeKey);
                     return null;
                 }),
                 ours)));

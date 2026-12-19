@@ -154,7 +154,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         [Table("Landmarks")]
         private sealed class Landmark
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int Id { get; set; }
 
             public Position At { get; set; }
@@ -165,7 +165,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         [Table("Articles")]
         private sealed class Article
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int Id { get; set; }
 
             public Labels Tags { get; set; }
@@ -200,7 +200,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         [Table("Profiles")]
         private sealed class Profile
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int Id { get; set; }
 
             public Document Settings { get; set; }

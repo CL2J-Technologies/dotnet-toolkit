@@ -12,6 +12,8 @@ Type mapping, bulk insert, `Guid` storage and the differences from SQL Server ar
 
 ## Upgrading to 7.0
 
+[Migrating to 7.0](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/migrating-to-7.md) covers what changes in your code: the registration, the entity calls (`db.Table<T>()`), keys, sessions in place of `DbConnection` extensions, and bulk insert.
+
 The driver moves to MySqlConnector 3.0. No connection string default changed. Check these:
 
 - Traces use the stable database conventions only; old tag names such as `db.system` and

@@ -5,6 +5,7 @@ using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.IntegrationTests
 {
@@ -93,7 +94,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.QueryStream(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryStream(Object, CancellationToken)")]
         public async Task Streaming_by_example_builds_the_statement_from_the_parameter()
         {
             await using var connection = await OpenFilled(10);
@@ -320,9 +321,9 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("IDatabase.QueryStream<T>(CancellationToken)")]
-        [Exercises("IDatabase.QueryStream<T>(Object, CancellationToken)")]
         [Exercises("IDatabase.QueryStream<T>(String, Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryStream(CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryStream(Object, CancellationToken)")]
         public async Task The_database_streams_and_releases_its_connection_when_it_is_done()
         {
             await using var connection = await OpenFilled(LargeCount);
@@ -335,12 +336,12 @@ namespace cl2j.Database.IntegrationTests
             Assert.Equal(LargeCount, expected);
 
             var all = 0;
-            await foreach (var _ in database.QueryStream<StreamRow>())
+            await foreach (var _ in database.Table<StreamRow>().QueryStream())
                 ++all;
             Assert.Equal(LargeCount, all);
 
             var byExample = new List<int>();
-            await foreach (var row in database.QueryStream<StreamRow>(new { Position = 3 }))
+            await foreach (var row in database.Table<StreamRow>().QueryStream(new { Position = 3 }))
                 byExample.Add(row.Position);
             Assert.Equal([3], byExample);
 
@@ -361,7 +362,7 @@ namespace cl2j.Database.IntegrationTests
             //they are all out. A stream that kept its connection would hang the loop before the end.
             for (var i = 0; i < AbandonedStreams; ++i)
             {
-                await foreach (var _ in database.QueryStream<StreamRow>())
+                await foreach (var _ in database.Table<StreamRow>().QueryStream())
                     break;
             }
 
@@ -371,7 +372,7 @@ namespace cl2j.Database.IntegrationTests
                 var seen = 0;
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
                 {
-                    await foreach (var _ in database.QueryStream<StreamRow>(local.Token))
+                    await foreach (var _ in database.Table<StreamRow>().QueryStream(local.Token))
                     {
                         if (++seen == 2)
                             await local.CancelAsync();
@@ -418,7 +419,7 @@ namespace cl2j.Database.IntegrationTests
         [Table("StreamRow")]
         private sealed class RuntimeStreamRow
         {
-            [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+            [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
             public string Id { get; set; } = string.Empty;
 
             [Column(Name = "Position")]

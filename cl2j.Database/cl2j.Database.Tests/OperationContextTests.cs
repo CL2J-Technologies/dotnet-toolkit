@@ -7,6 +7,7 @@ using cl2j.Database.Databases;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.Tests
 {
@@ -23,7 +24,7 @@ namespace cl2j.Database.Tests
         //Raw SQL, written as the test provider would write it.
         private const string Sql = "SELECT `Id`, `Label` FROM `sales`.`Parcels` WHERE `Id` = @Id";
 
-        private static readonly Dictionary<string, Func<DatabaseTable<Parcel>, DatabaseTable<OcKeyed>, Task<string?>>> ViewOperations = new()
+        private static readonly Dictionary<string, Func<IDatabaseTable<Parcel>, IDatabaseTable<OcKeyed>, Task<string?>>> ViewOperations = new()
         {
             ["TableExists"] = async (view, _) => { await view.TableExists(Token); return null; },
             ["CreateTable"] = async (view, _) => { await view.CreateTable(Token); return null; },
@@ -52,28 +53,17 @@ namespace cl2j.Database.Tests
 
         private static readonly Dictionary<string, Func<IDatabase, Task<string?>>> DatabaseOperations = new()
         {
-            ["BuildSelectStatement"] = async db => await db.BuildSelectStatement<Parcel>("WHERE 1=1"),
-            ["Query"] = async db => { await db.Query<Parcel>(); return null; },
             ["Query(sql)"] = async db => { await db.Query<Parcel>(Sql, new { Id = 3 }); return null; },
-            ["Query(param)"] = async db => { await db.Query<Parcel>(new { Label = "a" }); return null; },
-            ["QueryStream"] = async db => { await Drain(db.QueryStream<Parcel>(Token)); return null; },
             ["QueryStream(sql)"] = async db => { await Drain(db.QueryStream<Parcel>(Sql, new { Id = 3 }, Token)); return null; },
-            ["QueryStream(param)"] = async db => { await Drain(db.QueryStream<Parcel>(new { Label = "a" }, Token)); return null; },
             ["QuerySingle(sql)"] = async db => { await db.QuerySingle<Parcel>(Sql, new { Id = 3 }); return null; },
-            ["QuerySingle(param)"] = async db => { await db.QuerySingle<Parcel>(new { Label = "a" }); return null; },
-            ["QueryKeys"] = async db => { await db.QueryKeys<Parcel>(["1", "2"]); return null; },
-            ["Exists"] = async db => { await db.Exists<Parcel>(new { Label = "a" }); return null; },
-            ["NewKey"] = async db => { await db.NewKey<OcKeyed>(); return null; },
-            ["Insert"] = async db => { await db.Insert(NewParcel()); return null; },
-            ["Update"] = async db => { await db.Update(NewParcel()); return null; },
-            ["UpdateColumn"] = async db => { await db.Update(NewParcel(), "Label", "other"); return null; },
-            ["DeleteKey"] = async db => { await db.DeleteKey<Parcel>(3); return null; },
             ["Execute"] = async db => { await db.Execute("DELETE FROM `sales`.`Parcels` WHERE `Id` = @Id", new { Id = 3 }); return null; },
         };
 
         public static TheoryData<string> ViewOperationNames => [.. ViewOperations.Keys];
 
         public static TheoryData<string> DatabaseOperationNames => [.. DatabaseOperations.Keys];
+
+        private static ViewStatements NewView() => new(typeof(Parcel), null);
 
         private static Parcel NewParcel() => new() { Id = 3, Label = "a" };
 
@@ -140,7 +130,7 @@ namespace cl2j.Database.Tests
                 BeforeOperation = _ => Task.FromException(refused)
             };
 
-            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => ConnectionExtensions.Insert(context, null, NewParcel(), Token));
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => ConnectionExtensions.Insert(context, NewView(), NewParcel(), Token));
 
             Assert.Same(refused, thrown);
             Assert.Equal(ConnectionState.Closed, connection.State);
@@ -157,8 +147,8 @@ namespace cl2j.Database.Tests
 
             await ConnectionExtensions.Execute(context, Sql, new { Id = 3 }, Token);
             await ConnectionExtensions.ReadRow<Parcel>(context, Sql, new { Id = 3 }, Token);
-            await ConnectionExtensions.Query<Parcel>(context, null, Token);
-            await Drain(ConnectionExtensions.QueryStream<Parcel>(context, new { Label = "a" }, Token));
+            await ConnectionExtensions.ReadRows<Parcel>(context, Sql, null, false, Token);
+            await Drain(ConnectionExtensions.StreamRows<Parcel>(context, Sql, new { Id = 3 }, false, Token));
 
             Assert.Equal(4, connection.Commands.Count);
             Assert.All(connection.Commands, command => Assert.Same(transaction, command.Transaction));
@@ -173,7 +163,7 @@ namespace cl2j.Database.Tests
             var connection = new RecordingDatabase(builder, logger: ofTheConnection).Open();
             var context = new OperationContext(connection, null, builder, new DatabaseOptions { TraceLevel = LogLevel.Warning }, ofTheContext);
 
-            await ConnectionExtensions.Insert(context, null, NewParcel(), Token);
+            await ConnectionExtensions.Insert(context, NewView(), NewParcel(), Token);
 
             Assert.Empty(ofTheConnection.Entries);
             var entry = Assert.Single(ofTheContext.Entries);
@@ -233,7 +223,7 @@ namespace cl2j.Database.Tests
         [Table("OcKeyed")]
         internal sealed class OcKeyed
         {
-            [Column(Key = KeyType.SelfGeneratedKey, Length = 40)]
+            [Column(IsKey = true, KeySource = KeySource.Caller, Length = 40, KeyGenerator = typeof(StringKeys))]
             public string Id { get; set; } = string.Empty;
         }
     }

@@ -210,7 +210,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("EcFkParents")]
     public sealed class EcFkParent
     {
-        [Column(Key = KeyType.Key, Length = 20)]
+        [Column(IsKey = true, Length = 20)]
         public string Code { get; set; } = string.Empty;
     }
 
@@ -240,7 +240,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("EcOverridden")]
     public sealed class EcOverriddenRow
     {
-        [Column(Key = KeyType.Key, Length = 20)]
+        [Column(IsKey = true, Length = 20)]
         public string Code { get; set; } = string.Empty;
 
         [Column(Name = "OldCaption", Length = 10)]

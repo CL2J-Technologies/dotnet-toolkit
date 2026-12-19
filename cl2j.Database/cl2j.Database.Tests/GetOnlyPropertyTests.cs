@@ -91,7 +91,7 @@ namespace cl2j.Database.Tests
         [Table("GetOnly")]
         public sealed class GetOnlyRow
         {
-            [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+            [Column(Name = "Id", IsKey = true, Length = 50)]
             public string Id { get; set; } = string.Empty;
 
             [Column(Name = "Total", Required = true)]
@@ -101,7 +101,7 @@ namespace cl2j.Database.Tests
         [Table("GetOnlySingle")]
         public sealed class GetOnlySingleRow
         {
-            [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+            [Column(Name = "Id", IsKey = true, Length = 50)]
             public string Id { get; set; } = string.Empty;
 
             [Column(Name = "Total", Required = true)]
@@ -111,7 +111,7 @@ namespace cl2j.Database.Tests
         [Table("PrivateSetter")]
         public sealed class PrivateSetterRow
         {
-            [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+            [Column(Name = "Id", IsKey = true, Length = 50)]
             public string Id { get; set; } = string.Empty;
 
             [Column(Name = "Total", Required = true)]
@@ -121,7 +121,7 @@ namespace cl2j.Database.Tests
         [Table("IgnoredAndInit")]
         public sealed class IgnoredAndInitRow
         {
-            [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+            [Column(Name = "Id", IsKey = true, Length = 50)]
             public string Id { get; init; } = string.Empty;
 
             [Column(Name = "Total", Required = true)]
@@ -134,7 +134,7 @@ namespace cl2j.Database.Tests
         [Table("WrittenGetOnly")]
         public sealed class WrittenGetOnlyRow
         {
-            [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+            [Column(Name = "Id", IsKey = true, Length = 50)]
             public string Id { get; set; } = "k";
 
             [Column(Name = "Total", Required = true)]

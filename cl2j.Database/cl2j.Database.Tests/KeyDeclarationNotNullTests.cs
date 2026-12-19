@@ -13,7 +13,7 @@ namespace cl2j.Database.Tests
     public class KeyDeclarationNotNullTests
     {
         private static string ColumnLine(Type type, string column)
-            => new NotNullPrimaryKeyBuilder().GetCreateTableStatement(type).Text
+            => new NotNullPrimaryKeyBuilder().CreateTableStatement(type).Text
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Split('\n')
                 .Single(line => line.Contains($"`{column}`", StringComparison.Ordinal) && !line.Contains("CONSTRAINT", StringComparison.Ordinal));
@@ -57,7 +57,7 @@ namespace cl2j.Database.Tests
         [Table("KdServer")]
         private sealed class KdServerRow
         {
-            [Column(Key = KeyType.Key, Required = true)]
+            [Column(IsKey = true, Required = true)]
             public int Id { get; set; }
         }
     }

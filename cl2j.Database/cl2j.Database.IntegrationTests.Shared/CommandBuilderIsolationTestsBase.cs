@@ -66,13 +66,13 @@ namespace cl2j.Database.IntegrationTests
 
             Assert.Equal("first", (await first.Table<CbiItem>().QueryKey(id, Cancel))!.Label);
             Assert.Equal(["first"], (await first.Table<CbiItem>().Query(Cancel)).Select(i => i.Label));
-            Assert.Equal(["first"], (await first.Query<CbiItem>()).Select(i => i.Label));
+            Assert.Equal(["first"], (await first.Table<CbiItem>().Query()).Select(i => i.Label));
             Assert.Equal(["second"], (await second.Table<CbiItem>().Query(Cancel)).Select(i => i.Label));
 
             var select = await first.Table<CbiItem>().BuildSelectStatement(cancellationToken: Cancel);
             Assert.Contains("FirstLabel", select, StringComparison.Ordinal);
             Assert.DoesNotContain("SecondLabel", select, StringComparison.Ordinal);
-            Assert.Contains("FirstLabel", await first.BuildSelectStatement<CbiItem>(), StringComparison.Ordinal);
+            Assert.Contains("FirstLabel", await first.Table<CbiItem>().BuildSelectStatement(), StringComparison.Ordinal);
         }
 
         [Fact]
@@ -83,13 +83,13 @@ namespace cl2j.Database.IntegrationTests
             var detached = new DetachedDatabase(((BaseDatabase)first).CommandBuilder!, fixture);
 
             var id = await detached.Table<CbiItem>().Insert<int>(new CbiItem { Label = "detached" }, Cancel);
-            await detached.Insert(new CbiItem { Label = "detached again" });
+            await detached.Table<CbiItem>().Insert(new CbiItem { Label = "detached again" });
 
             Assert.Equal("detached", (await first.Table<CbiItem>().QueryKey(id, Cancel))!.Label);
             Assert.Equal(["detached", "detached again"], (await detached.Table<CbiItem>().Query(Cancel)).Select(i => i.Label).Order(StringComparer.Ordinal));
-            Assert.Equal(["detached", "detached again"], (await detached.Query<CbiItem>()).Select(i => i.Label).Order(StringComparer.Ordinal));
+            Assert.Equal(["detached", "detached again"], (await detached.Table<CbiItem>().Query()).Select(i => i.Label).Order(StringComparer.Ordinal));
             Assert.Contains("FirstLabel", await detached.Table<CbiItem>().BuildSelectStatement(cancellationToken: Cancel), StringComparison.Ordinal);
-            Assert.Contains("FirstLabel", await detached.BuildSelectStatement<CbiItem>(), StringComparison.Ordinal);
+            Assert.Contains("FirstLabel", await detached.Table<CbiItem>().BuildSelectStatement(), StringComparison.Ordinal);
             Assert.Empty(await second.Table<CbiItem>().Query(Cancel));
         }
 

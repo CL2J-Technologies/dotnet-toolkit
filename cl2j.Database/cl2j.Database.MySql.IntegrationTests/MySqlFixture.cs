@@ -56,13 +56,13 @@ namespace cl2j.Database.MySql.IntegrationTests
 
         public IDatabase Database { get; private set; } = null!;
 
-        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
-            => AddMySqlDatabase(services, name, configure, identifierGenerator);
+        public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)
+            => AddMySqlDatabase(services, name, configure);
 
-        internal static IDatabaseBuilder AddMySqlDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator)
+        internal static IDatabaseBuilder AddMySqlDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)
             => name is null
-                ? services.AddMySqlDatabase(configure, identifierGenerator)
-                : services.AddMySqlDatabase(name, configure, identifierGenerator);
+                ? services.AddMySqlDatabase(configure)
+                : services.AddMySqlDatabase(name, configure);
 
         public async ValueTask InitializeAsync()
         {
@@ -114,8 +114,8 @@ namespace cl2j.Database.MySql.IntegrationTests
             public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
                 => new MySqlDatabase(inner.BulkCopyConnectionString, options, logger, new MySqlCommandBuilder());
 
-            public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
-                => MySqlFixture.AddMySqlDatabase(services, name, configure, identifierGenerator);
+            public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure)
+                => MySqlFixture.AddMySqlDatabase(services, name, configure);
 
             public Type ConnectionType => inner.ConnectionType;
 

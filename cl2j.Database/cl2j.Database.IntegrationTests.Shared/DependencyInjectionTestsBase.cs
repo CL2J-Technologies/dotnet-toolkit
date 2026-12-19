@@ -1,5 +1,6 @@
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
+using cl2j.Database.Keys;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -46,9 +47,10 @@ namespace cl2j.Database.IntegrationTests
             await host.StartAsync(TestContext.Current.CancellationToken);
             var database = host.Services.GetRequiredService<IDatabase>();
 
-            var row = await database.Insert(new FacadeRow { Name = "through the container", Quantity = 5, Moment = DateTimeOffset.UtcNow });
+            var row = new FacadeRow { Name = "through the container", Quantity = 5, Moment = DateTimeOffset.UtcNow };
+            await database.Table<FacadeRow>().Insert(row);
 
-            var read = await database.QuerySingle<FacadeRow>(new { row.Id });
+            var read = await database.Table<FacadeRow>().QuerySingle(new { row.Id });
             Assert.NotNull(read);
             Assert.Equal("through the container", read.Name);
             Assert.Equal(5, read.Quantity);
@@ -69,8 +71,8 @@ namespace cl2j.Database.IntegrationTests
         [Fact]
         public async Task A_session_of_the_database_uses_its_command_builder()
         {
-            var generator = new PrefixedGenerator("own_");
-            using var host = BuildHost(services => fixture.AddDatabase(services, null, o => o.ConnectionString = fixture.ConnectionString, generator));
+            using var host = BuildHost(services => fixture.AddDatabase(services, null, o => o.ConnectionString = fixture.ConnectionString)
+                .Entity<FacadeRow>(e => e.Key(r => r.Id).Generated(new PrefixedStringKeyGenerator("own_"))));
             var database = host.Services.GetRequiredService<IDatabase>();
             await using var session = await database.OpenSession();
 
@@ -82,26 +84,30 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        public async Task Two_named_configurations_coexist_with_their_own_identifier_generators()
+        public async Task Two_named_configurations_coexist_with_their_own_key_generators()
         {
             using var host = BuildHost(services =>
             {
-                fixture.AddDatabase(services, "alpha", o => o.ConnectionString = fixture.ConnectionString, new PrefixedGenerator("aa_"));
-                fixture.AddDatabase(services, "beta", o => o.ConnectionString = fixture.ConnectionString, new PrefixedGenerator("bb_"));
+                fixture.AddDatabase(services, "alpha", o => o.ConnectionString = fixture.ConnectionString)
+                    .Entity<FacadeRow>(e => e.Key(r => r.Id).Generated(new PrefixedStringKeyGenerator("aa_")));
+                fixture.AddDatabase(services, "beta", o => o.ConnectionString = fixture.ConnectionString)
+                    .Entity<FacadeRow>(e => e.Key(r => r.Id).Generated(new PrefixedStringKeyGenerator("bb_")));
             });
             await host.StartAsync(TestContext.Current.CancellationToken);
             var alpha = host.Services.GetRequiredKeyedService<IDatabase>("alpha");
             var beta = host.Services.GetRequiredKeyedService<IDatabase>("beta");
 
-            var fromAlpha = await alpha.Insert(new FacadeRow { Name = "a", Quantity = 1, Moment = DateTimeOffset.UtcNow });
-            var fromBeta = await beta.Insert(new FacadeRow { Name = "b", Quantity = 2, Moment = DateTimeOffset.UtcNow });
+            var fromAlpha = new FacadeRow { Name = "a", Quantity = 1, Moment = DateTimeOffset.UtcNow };
+            await alpha.Table<FacadeRow>().Insert(fromAlpha);
+            var fromBeta = new FacadeRow { Name = "b", Quantity = 2, Moment = DateTimeOffset.UtcNow };
+            await beta.Table<FacadeRow>().Insert(fromBeta);
 
             Assert.NotSame(alpha, beta);
             Assert.StartsWith("aa_", fromAlpha.Id, StringComparison.Ordinal);
             Assert.StartsWith("bb_", fromBeta.Id, StringComparison.Ordinal);
             //Both reach the same server, so each sees the other's row.
-            Assert.NotNull(await alpha.QuerySingle<FacadeRow>(new { fromBeta.Id }));
-            Assert.NotNull(await beta.QuerySingle<FacadeRow>(new { fromAlpha.Id }));
+            Assert.NotNull(await alpha.Table<FacadeRow>().QuerySingle(new { fromBeta.Id }));
+            Assert.NotNull(await beta.Table<FacadeRow>().QuerySingle(new { fromAlpha.Id }));
         }
 
         [Fact]
@@ -147,11 +153,6 @@ namespace cl2j.Database.IntegrationTests
             var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
 
             Assert.Equal("reporting", exception.OptionsName);
-        }
-
-        private sealed class PrefixedGenerator(string prefix) : IIdentifierGenerator
-        {
-            public string GenerateKey(Descriptors.ColumnDescriptor columnDescriptor) => prefix + Guid.NewGuid().ToString("N");
         }
     }
 }

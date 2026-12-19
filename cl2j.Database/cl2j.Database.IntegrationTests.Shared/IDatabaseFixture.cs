@@ -78,8 +78,7 @@ namespace cl2j.Database.IntegrationTests
         /// <param name="services">The container being built.</param>
         /// <param name="name">Registers a named database when not null, the default one otherwise.</param>
         /// <param name="configure">Passed through unchanged.</param>
-        /// <param name="identifierGenerator">Passed through unchanged.</param>
-        IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null);
+        IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure);
 
         /// <summary>
         ///     The exact type of the connection <see cref="OpenAsync"/> returns and of the one the

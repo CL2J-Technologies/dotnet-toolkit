@@ -43,7 +43,7 @@ namespace cl2j.Database.IntegrationTests
             });
 
         [Fact]
-        public Task A_required_int_key_declared_SelfGeneratedKey_round_trips()
+        public Task A_required_int_key_the_caller_supplies_round_trips()
             => With<RkSelfIntRow>(async connection =>
             {
                 await fixture.Database.Use(connection).Table<RkSelfIntRow>().Insert(new RkSelfIntRow { Id = 42, Label = "forty-two" }, Cancel);
@@ -84,7 +84,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("RkSelfInt")]
     public sealed class RkSelfIntRow
     {
-        [Column(Key = KeyType.SelfGeneratedKey, Required = true)]
+        [Column(IsKey = true, KeySource = KeySource.Caller, Required = true)]
         public int Id { get; set; }
 
         [Column(Length = 50)]
@@ -94,7 +94,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("RkStringKey")]
     public sealed class RkStringKeyRow
     {
-        [Column(Key = KeyType.Key, Required = true, Length = 20)]
+        [Column(IsKey = true, Required = true, Length = 20)]
         public string Code { get; set; } = string.Empty;
 
         [Column(Length = 50)]
@@ -104,10 +104,10 @@ namespace cl2j.Database.IntegrationTests
     [Table("RkComposite")]
     public sealed class RkCompositeRow
     {
-        [Column(Key = KeyType.Key, Required = true)]
+        [Column(IsKey = true, Required = true)]
         public int Batch { get; set; }
 
-        [Column(Key = KeyType.Key, Required = true, Length = 20)]
+        [Column(IsKey = true, Required = true, Length = 20)]
         public string Code { get; set; } = string.Empty;
 
         [Column(Length = 50)]

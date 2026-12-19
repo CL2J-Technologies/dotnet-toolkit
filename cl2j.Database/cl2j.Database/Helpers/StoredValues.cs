@@ -4,8 +4,8 @@ using cl2j.Database.Descriptors;
 namespace cl2j.Database.Helpers
 {
     /// <summary>
-    ///     What a bulk insert writes for the properties of an item. One rule for the rows of
-    ///     <see cref="DataTableHelpers"/> and of the reader a provider is handed.
+    ///     What a bulk insert writes for the properties of an item: one rule, for the reader a
+    ///     provider is handed.
     /// </summary>
     internal static class StoredValues
     {

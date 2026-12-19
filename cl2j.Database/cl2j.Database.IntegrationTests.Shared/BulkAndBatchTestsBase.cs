@@ -103,7 +103,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)")]
         public async Task Query_keys_returns_only_the_keys_asked_for()
         {
             await using var connection = await fixture.OpenAsync();

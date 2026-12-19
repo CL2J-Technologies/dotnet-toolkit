@@ -1,5 +1,6 @@
 using cl2j.Database.DataAnnotations;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.IntegrationTests
 {
@@ -46,7 +47,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("DateOnlyShapes")]
     public sealed class DateOnlyRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Day")]

@@ -32,7 +32,7 @@ namespace cl2j.Database.Tests
                 break;
         }
 
-        private static DatabaseTable<Parcel> View(IDatabaseSession session) => session.Table<Parcel>();
+        private static IDatabaseTable<Parcel> View(IDatabaseSession session) => session.Table<Parcel>();
 
         //Every way to send a command over a connection the caller holds.
         private static readonly Dictionary<string, Func<IDatabaseSession, Task>> Operations = new()

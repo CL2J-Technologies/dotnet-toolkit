@@ -562,7 +562,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Only_Sql_takes_the_interpolated_handler()
         {
-            var takers = new[] { typeof(IDatabase), typeof(IDatabaseSession), typeof(BaseDatabase), typeof(ConnectionExtensions), typeof(DatabaseTable<>) }
+            var takers = new[] { typeof(IDatabase), typeof(IDatabaseSession), typeof(BaseDatabase), typeof(ConnectionExtensions), typeof(IDatabaseTable<>) }
                 .SelectMany(type => type.GetMethods())
                 .Where(method => method.GetParameters().Any(p => (p.ParameterType.IsByRef ? p.ParameterType.GetElementType() : p.ParameterType) == typeof(SqlInterpolatedStringHandler)))
                 .Select(method => $"{method.DeclaringType!.Name}.{method.Name}")
@@ -977,20 +977,11 @@ namespace cl2j.Database.Tests
         /// <summary>An implementation of <see cref="IDatabase"/> written before <c>Sql</c> existed.</summary>
         private sealed class SqllessDatabase : IDatabase
         {
+            public IDatabaseTable<T> Table<T>() => throw new NotSupportedException();
+            public IDatabaseTable<T> Table<T>(string name, string? schema = null) => throw new NotSupportedException();
             public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<string> NewKey<T>() => throw new NotSupportedException();
-            public Task<T> Insert<T>(T t) where T : class => throw new NotSupportedException();
-            public Task<T> Update<T>(T t) where T : class => throw new NotSupportedException();
-            public Task Update<T, TValue>(T t, string columnName, TValue value) where T : class => throw new NotSupportedException();
-            public Task DeleteKey<T>(object key) where T : class => throw new NotSupportedException();
-            public Task<string> BuildSelectStatement<T>(string? sqlStatement = null) => throw new NotSupportedException();
-            public Task<List<T>> Query<T>() => throw new NotSupportedException();
             public Task<List<T>> Query<T>(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<List<T>> Query<T>(object? param) => throw new NotSupportedException();
             public Task<T?> QuerySingle<T>(string sql, object? param = null) => throw new NotSupportedException();
-            public Task<T?> QuerySingle<T>(object param) => throw new NotSupportedException();
-            public Task<List<T>> QueryKeys<T>(IEnumerable<string> keys) => throw new NotSupportedException();
-            public Task<bool> Exists<T>(object param) => throw new NotSupportedException();
         }
 
         #endregion

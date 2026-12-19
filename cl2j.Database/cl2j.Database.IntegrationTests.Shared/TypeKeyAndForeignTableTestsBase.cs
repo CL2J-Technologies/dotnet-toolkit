@@ -164,7 +164,7 @@ namespace cl2j.Database.IntegrationTests
         [Table("NestedRow")]
         public sealed class NestedRow
         {
-            [Column(Name = "Id", Key = KeyType.Key)]
+            [Column(Name = "Id", IsKey = true)]
             public int Id { get; set; }
 
             [Column(Name = "Label", Length = 20)]

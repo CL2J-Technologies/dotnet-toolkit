@@ -6,19 +6,17 @@ namespace cl2j.Database.IntegrationTests
     ///     A trap in the annotations, found by these tests rather than by reading.
     ///
     ///     <para>
-    ///     <c>GetInsertStatement</c> builds its column list from
-    ///     <c>Where(c =&gt; c.ColumnAtribute.Key != KeyType.Key)</c>. That is right for an
-    ///     <c>int IDENTITY</c> column, where the server supplies the value — and wrong for a string
-    ///     natural key, where nobody does. The value is dropped from the INSERT and the NOT NULL
+    ///     An insert that leaves every plain key column out of its column list is right for an
+    ///     <c>int IDENTITY</c> column, where the server supplies the value, and wrong for a string
+    ///     natural key, where nobody does: the value is dropped from the INSERT and the NOT NULL
     ///     primary key rejects the row.
     ///     </para>
     ///
     ///     <para>
-    ///     <c>KeyType.Key</c> is the obvious annotation to reach for on a primary key, so the
-    ///     failure lands on the most natural reading of the API. The message names the column, not
-    ///     the annotation, so the trail back to the cause is not short. Characterised here rather
-    ///     than fixed: making Insert include string keys changes what every existing consumer
-    ///     writes, which is not a decision to slip into a test pull request.
+    ///     <c>IsKey = true</c> is the obvious annotation to reach for on a primary key, so the
+    ///     failure would land on the most natural reading of the API, and the message names the
+    ///     column, not the annotation. These tests pin the rule: a key the server does not supply is
+    ///     written like any other column, and an <c>int</c> identity is left to the server.
     ///     </para>
     /// </summary>
     public abstract class StringKeyInsertTestsBase(IDatabaseFixture fixture) : IAsyncLifetime
@@ -40,7 +38,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        public async Task A_string_key_declared_as_Key_is_written_like_any_other_column()
+        public async Task A_string_key_declared_with_IsKey_is_written_like_any_other_column()
         {
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
@@ -76,9 +74,9 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        public async Task The_same_shape_works_when_the_key_is_self_generated()
+        public async Task The_same_shape_works_when_the_key_is_supplied_by_the_caller()
         {
-            //The workaround, and the reason the other test classes here use SelfGeneratedKey.
+            //The same rule for a key declared as one the caller supplies, which the other test classes here use.
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
             await session.Table<AnsiKeyedRow>().DropTableIfExists(CancellationToken.None);

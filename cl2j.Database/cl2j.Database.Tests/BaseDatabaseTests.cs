@@ -42,18 +42,19 @@ namespace cl2j.Database.Tests
 
         public static TheoryData<string, Func<IDatabase, Task>> Operations => new()
         {
-            { "Query", db => db.Query<Customer>() },
+            { "Query", db => db.Table<Customer>().Query() },
             { "Query(sql)", db => db.Query<Customer>("SELECT 1", new { Id = "a" }) },
-            { "Query(param)", db => db.Query<Customer>(new { Id = "a" }) },
+            { "Query(param)", db => db.Table<Customer>().Query(new { Id = "a" }) },
             { "QuerySingle(sql)", db => db.QuerySingle<Customer>("SELECT 1", new { Id = "a" }) },
-            { "QuerySingle(param)", db => db.QuerySingle<Customer>(new { Id = "a" }) },
-            { "QueryKeys", db => db.QueryKeys<Customer>(["a"]) },
-            { "Exists", db => db.Exists<Customer>(new { Id = "a" }) },
-            { "NewKey", db => db.NewKey<Customer>() },
-            { "Insert", db => db.Insert(new Customer { Id = "a" }) },
-            { "Update", db => db.Update(new Customer { Id = "a" }) },
-            { "UpdateColumn", db => db.Update(new Customer { Id = "a" }, "Name", "b") },
-            { "DeleteKey", db => db.DeleteKey<Customer>("a") },
+            { "QuerySingle(param)", db => db.Table<Customer>().QuerySingle(new { Id = "a" }) },
+            { "QueryKeys", db => db.Table<Customer>().QueryKeys(["a"]) },
+            { "Exists", db => db.Table<Customer>().Exists(new { Id = "a" }) },
+            { "NewKey", db => db.Table<Customer>().NewKey() },
+            { "Insert", db => db.Table<Customer>().Insert(new Customer { Id = "a" }) },
+            { "Update", db => db.Table<Customer>().Update(new Customer { Id = "a" }) },
+            { "UpdateColumn", db => db.Table<Customer>().UpdateColumn(new Customer { Id = "a" }, "Name", "b") },
+            { "DeleteKey", db => db.Table<Customer>().DeleteKey("a") },
+            { "BuildSelectStatement", db => db.Table<Customer>().BuildSelectStatement() },
             { "Execute", db => db.Execute("DELETE FROM Customer", new { Id = "a" }) },
             { "OpenSession", db => db.OpenSession() },
             { "BeginTransaction", db => db.BeginTransaction() },
@@ -97,22 +98,10 @@ namespace cl2j.Database.Tests
         {
             var logger = new RecordingLogger(LogLevel.Trace);
 
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => new BrokenDatabase(new DatabaseOptions(), logger).Query<Customer>());
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => new BrokenDatabase(new DatabaseOptions(), logger).Table<Customer>().Query(TestContext.Current.CancellationToken));
 
             Assert.Equal("no server", ex.Message);
             Assert.Same(ex, Assert.Single(logger.Entries).Exception);
-        }
-
-        [Fact]
-        public async Task BuildSelectStatement_fails_without_logging_when_the_connection_cannot_be_made()
-        {
-            //Unlike the operations, building a statement does not catch: the caller sees the error
-            //and nothing is written to the log.
-            var logger = new RecordingLogger(LogLevel.Trace);
-
-            await Assert.ThrowsAnyAsync<Exception>(() => new BrokenDatabase(new DatabaseOptions(), logger).BuildSelectStatement<Customer>());
-
-            Assert.Empty(logger.Entries);
         }
     }
 }

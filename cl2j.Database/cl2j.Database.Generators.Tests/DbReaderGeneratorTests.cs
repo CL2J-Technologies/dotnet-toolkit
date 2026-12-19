@@ -24,7 +24,7 @@ namespace cl2j.Database.Generators.Tests
                     [Table("Product")]
                     public class Product
                     {
-                        [Column(Key = KeyType.Key)]
+                        [Column(IsKey = true)]
                         public int Id { get; set; }
 
                         [Column(Name = "label", Length = 50, Required = true)]
@@ -198,7 +198,7 @@ namespace cl2j.Database.Generators.Tests
 
                 public class Everything
                 {
-                    [Column(Key = KeyType.Key)]
+                    [Column(IsKey = true)]
                     public int Id { get; set; }
 
                     public bool A { get; set; }
@@ -302,7 +302,7 @@ namespace cl2j.Database.Generators.Tests
                 [Table("Item")]
                 public partial class Item
                 {
-                    [Column(Key = KeyType.Key)]
+                    [Column(IsKey = true)]
                     public int Id { get; set; }
                 }
 
@@ -384,7 +384,7 @@ namespace cl2j.Database.Generators.Tests
 
                 public struct Point
                 {
-                    [Column(Key = KeyType.Key)]
+                    [Column(IsKey = true)]
                     public int X { get; set; }
 
                     public int Y { get; init; }
@@ -392,7 +392,7 @@ namespace cl2j.Database.Generators.Tests
 
                 public record Note
                 {
-                    [Column(Key = KeyType.Key)]
+                    [Column(IsKey = true)]
                     public int Id { get; init; }
 
                     public required string Text { get; init; }
@@ -403,7 +403,7 @@ namespace cl2j.Database.Generators.Tests
                     [SetsRequiredMembers]
                     public SetsItsOwn() => Hidden = "";
 
-                    [Column(Key = KeyType.Key)]
+                    [Column(IsKey = true)]
                     public int Id { get; set; }
 
                     [Ignore]
@@ -412,7 +412,7 @@ namespace cl2j.Database.Generators.Tests
 
                 public class Keywords
                 {
-                    [Column(Key = KeyType.Key)]
+                    [Column(IsKey = true)]
                     public int @class { get; set; }
 
                     public string? @event { get; set; }
@@ -429,7 +429,7 @@ namespace cl2j.Database.Generators.Tests
 
                 public class AllTypes
                 {
-                    [Column(Key = KeyType.Key)]
+                    [Column(IsKey = true)]
                     public long Id { get; set; }
                     [Column(Required = true)] public bool B { get; set; }
                     [Column(Required = true)] public short S { get; set; }
@@ -466,7 +466,7 @@ namespace cl2j.Database.Generators.Tests
             var result = GeneratorHarness.RunClean(Usings + """
                 public class Base
                 {
-                    [Column(Key = KeyType.Key)]
+                    [Column(IsKey = true)]
                     public virtual int Id { get; set; }
 
                     [Column(Name = "label")]
@@ -482,7 +482,7 @@ namespace cl2j.Database.Generators.Tests
 
                 public static class Use
                 {
-                    public static object Load(cl2j.Database.Databases.IDatabase db) => cl2j.Database.DatabaseTableExtensions.Table<Derived>(db);
+                    public static object Load(cl2j.Database.Databases.IDatabase db) => db.Table<Derived>();
                 }
                 """);
 
@@ -508,7 +508,7 @@ namespace cl2j.Database.Generators.Tests
         [InlineData("write-only property hiding a mapped one", "public class Base { public int Id { get; set; } } [Table(\"T\")] public class Entity : Base { public new int Id { set { } } }", "Entity")]
         [InlineData("override declaring one accessor", "public class Base { public virtual int Id { get; set; } } [Table(\"T\")] public class Entity : Base { public override int Id { get => 1; } }", "Entity")]
         [InlineData("two properties on one column", "[Table(\"T\")] public class Entity { public int Id { get; set; } [Column(Name = \"Id\")] public int Other { get; set; } }", "Entity")]
-        [InlineData("class derived from Column", "public sealed class KeyColumn : ColumnAttribute { public KeyColumn() { Key = KeyType.Key; } } [Table(\"T\")] public class Entity { [KeyColumn] public int Id { get; set; } }", "Entity")]
+        [InlineData("class derived from Column", "public sealed class KeyColumn : ColumnAttribute { public KeyColumn() { IsKey = true; } } [Table(\"T\")] public class Entity { [KeyColumn] public int Id { get; set; } }", "Entity")]
         [InlineData("required member it does not set", "[Table(\"T\")] public class Entity { public int Id { get; set; } [Ignore] public required string Hidden { get; set; } }", "Entity")]
         [InlineData("obsolete as an error", "[Table(\"T\")] public class Entity { public int Id { get; set; } [Obsolete(\"gone\", true)] public int Old { get; set; } }", "Entity")]
         [InlineData("obsolete type as an error", "[Obsolete(\"gone\", true)] [Table(\"T\")] public class Entity { public int Id { get; set; } }", "Entity")]

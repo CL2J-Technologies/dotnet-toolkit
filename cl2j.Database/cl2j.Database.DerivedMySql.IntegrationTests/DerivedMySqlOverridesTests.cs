@@ -96,7 +96,7 @@ namespace cl2j.Database.MySql.IntegrationTests
         [Fact]
         public void The_engine_is_a_word_of_its_own_in_the_statement()
             => Assert.EndsWith(" ENGINE=InnoDB",
-                new DerivedMySqlCommandBuilder().GetCreateTableStatement(typeof(DerivedCategory)).Text, StringComparison.Ordinal);
+                new DerivedMySqlCommandBuilder().CreateTableStatement(typeof(DerivedCategory)).Text, StringComparison.Ordinal);
 
         [Fact]
         public async Task A_json_column_is_longtext_and_one_with_a_length_stays_a_varchar()

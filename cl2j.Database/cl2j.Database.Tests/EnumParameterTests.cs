@@ -140,7 +140,7 @@ namespace cl2j.Database.Tests
     [Table("EnumParam")]
     public sealed class EnumParamRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Kind")]
@@ -163,7 +163,7 @@ namespace cl2j.Database.Tests
     [Table("EnumKey")]
     public sealed class EnumKeyRow
     {
-        [Column(Name = "Kind", Key = KeyType.Key)]
+        [Column(Name = "Kind", IsKey = true)]
         public SampleKind Kind { get; set; }
 
         [Column(Name = "Other")]

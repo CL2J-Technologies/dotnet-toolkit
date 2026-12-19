@@ -38,7 +38,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.Insert(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Insert(T, CancellationToken)")]
         public async Task An_inserted_row_comes_back_by_its_key()
         {
             await using var connection = await fixture.OpenAsync();
@@ -56,7 +56,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.QueryKey(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryKey(Object, CancellationToken)")]
         public async Task QueryKey_returns_the_row_asked_for_and_not_the_first_one()
         {
             //The regression test for the defect where GetQueryByKeyStatement emitted no WHERE
@@ -80,7 +80,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.Update(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Update(T, CancellationToken)")]
         public async Task An_updated_row_keeps_its_key_and_changes_its_columns()
         {
             await using var connection = await fixture.OpenAsync();
@@ -96,7 +96,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.UpdateColumn<TValue>(T, String, TValue, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.UpdateColumn<TValue>(T, String, TValue, CancellationToken)")]
         public async Task Update_column_changes_only_the_named_column()
         {
             await using var connection = await fixture.OpenAsync();
@@ -125,7 +125,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.DeleteKey(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.DeleteKey(Object, CancellationToken)")]
         public async Task Delete_key_removes_only_that_row()
         {
             await using var connection = await fixture.OpenAsync();

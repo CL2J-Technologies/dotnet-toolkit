@@ -25,7 +25,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.Insert(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Insert(T, CancellationToken)")]
         public async Task A_committed_insert_is_visible_afterwards()
         {
             await using var connection = await fixture.OpenAsync();

@@ -10,7 +10,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_Keyed")]
     public sealed class MyKeyedRow
     {
-        [Column(Name = "Code", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Code", IsKey = true, Length = 50)]
         public string Code { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 50)]
@@ -21,7 +21,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_TooWide")]
     public sealed class MyTooWideRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 20)]
+        [Column(Name = "Id", IsKey = true, Length = 20)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "First", Length = 10000)]
@@ -35,7 +35,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_TooLong")]
     public sealed class MyTooLongColumnRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 20)]
+        [Column(Name = "Id", IsKey = true, Length = 20)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Body", Length = 20000)]
@@ -46,7 +46,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_Unbounded")]
     public sealed class MyUnboundedRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 20)]
+        [Column(Name = "Id", IsKey = true, Length = 20)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "First")]
@@ -66,7 +66,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_Short")]
     public sealed class MyShortRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 10)]
+        [Column(Name = "Id", IsKey = true, Length = 10)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 5)]
@@ -77,7 +77,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_Batch")]
     public sealed class MyBatchRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 40)]
+        [Column(Name = "Id", IsKey = true, Length = 40)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Position")]
@@ -88,7 +88,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_Unmapped")]
     public sealed class MyUnmappedRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 40)]
+        [Column(Name = "Id", IsKey = true, Length = 40)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Tags")]
@@ -99,7 +99,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Table("My_Temporal")]
     public sealed class MyTemporalRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 40)]
+        [Column(Name = "Id", IsKey = true, Length = 40)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Moment")]

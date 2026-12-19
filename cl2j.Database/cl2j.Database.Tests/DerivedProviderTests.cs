@@ -64,38 +64,43 @@ namespace cl2j.Database.Tests
             private static TextStatement Mark(TableDescriptor table, string text) => new() { TableDescriptor = table, Text = text };
         }
 
-        private static readonly Dictionary<string, Func<ICommandBuilder, TextStatement>> TypeOverloads = new()
+        private static readonly Dictionary<string, Func<ICommandBuilder, TableDescriptor, TextStatement>> InterfaceMembers = new()
         {
-            ["TableExists"] = b => b.GetTableExistsStatement(typeof(Customer)),
-            ["DropTable"] = b => b.GetDropTableStatement(typeof(Customer)),
-            ["CreateTable"] = b => b.GetCreateTableStatement(typeof(Customer)),
-            ["Insert"] = b => b.GetInsertStatement(typeof(Customer)),
-            ["Update"] = b => b.GetUpdateStatement(typeof(Customer)),
-            ["UpdateColumn Name"] = b => b.GetUpdateColumnStatement(typeof(Customer), "Name"),
-            ["Delete"] = b => b.GetDeleteStatement(typeof(Customer)),
-            ["Query"] = b => b.GetQueryStatement(typeof(Customer)),
-            ["QueryBy Customer"] = b => b.GetQueryStatement(typeof(Customer), typeof(Customer)),
-            ["QueryByKey"] = b => b.GetQueryByKeyStatement(typeof(Customer)),
-            ["QueryByKeys 2"] = b => b.GetQueryByKeysStatement(typeof(Customer), ["a", "b"]),
+            ["TableExists"] = (b, t) => b.GetTableExistsStatement(t),
+            ["DropTable"] = (b, t) => b.GetDropTableStatement(t),
+            ["CreateTable"] = (b, t) => b.GetCreateTableStatement(t),
+            ["Insert"] = (b, t) => b.GetInsertStatement(t),
+            ["Update"] = (b, t) => b.GetUpdateStatement(t),
+            ["UpdateColumn Name"] = (b, t) => b.GetUpdateColumnStatement(t, "Name"),
+            ["Delete"] = (b, t) => b.GetDeleteStatement(t),
+            ["Query"] = (b, t) => b.GetQueryStatement(t),
+            ["QueryBy Customer"] = (b, t) => b.GetQueryStatement(t, typeof(Customer)),
+            ["QueryByKey"] = (b, t) => b.GetQueryByKeyStatement(t),
+            ["QueryByKeys 2"] = (b, t) => b.GetQueryByKeysStatement(t, ["a", "b"]),
         };
 
-        public static TheoryData<string> Statements => [.. TypeOverloads.Keys];
+        public static TheoryData<string> Statements => [.. InterfaceMembers.Keys];
 
         [Theory]
         [MemberData(nameof(Statements))]
-        public void A_type_overload_follows_the_table_overload_a_derived_builder_overrides(string statement)
-            => Assert.Equal(statement, TypeOverloads[statement](new Marked()).Text);
+        public void The_interface_member_is_the_table_overload_a_derived_builder_overrides(string statement)
+        {
+            var builder = new Marked();
 
-        //What makes the test above, on one provider, hold for all three.
+            Assert.Equal(statement, InterfaceMembers[statement](builder, TableDescriptorFactory.Create(typeof(Customer), builder)).Text);
+        }
+
         [Theory]
         [InlineData(typeof(SqlServerCommandBuilder))]
         [InlineData(typeof(MySqlCommandBuilder))]
         [InlineData(typeof(PostgreSqlCommandBuilder))]
-        public void No_provider_overrides_a_statement_method(Type builder)
+        public void No_provider_overrides_a_statement_method_that_takes_a_table(Type builder)
         {
-            var statements = typeof(ICommandBuilder).GetMethods().Where(m => m.ReturnType == typeof(TextStatement)).ToList();
+            var statements = typeof(RelationalCommandBuilder).GetMethods()
+                .Where(m => m.ReturnType == typeof(TextStatement) && m.GetParameters()[0].ParameterType == typeof(TableDescriptor))
+                .ToList();
 
-            Assert.Equal(TypeOverloads.Count, statements.Count);
+            Assert.Equal(InterfaceMembers.Count, statements.Count);
             Assert.All(statements, statement => Assert.Equal(
                 typeof(RelationalCommandBuilder),
                 builder.GetMethod(statement.Name, [.. statement.GetParameters().Select(p => p.ParameterType)])!.DeclaringType));
@@ -189,8 +194,8 @@ namespace cl2j.Database.Tests
 
             Assert.IsType<DerivedSqlServer>(primary);
             Assert.IsType<ReplicaSqlServer>(replica);
-            Assert.Contains("[Customer]", primary.GetQueryStatement(typeof(Customer)).Text, StringComparison.Ordinal);
-            Assert.Contains("\"Customer\"", replica.GetQueryStatement(typeof(Customer)).Text, StringComparison.Ordinal);
+            Assert.Contains("[Customer]", primary.QueryStatement(typeof(Customer)).Text, StringComparison.Ordinal);
+            Assert.Contains("\"Customer\"", replica.QueryStatement(typeof(Customer)).Text, StringComparison.Ordinal);
         }
 
         private sealed class Shipment
@@ -224,7 +229,7 @@ namespace cl2j.Database.Tests
 
             using var root = services.BuildServiceProvider();
             var builder = Assert.IsAssignableFrom<RelationalCommandBuilder>(root.GetRequiredService<ICommandBuilder>());
-            var statement = builder.GetCreateTableStatement(typeof(Shipment));
+            var statement = builder.CreateTableStatement(typeof(Shipment));
 
             Assert.Equal("Shipments_eu", statement.TableDescriptor.Name);
             Assert.NotNull(builder.TypeHandlers);
@@ -301,24 +306,6 @@ namespace cl2j.Database.Tests
                 () => services.AddDatabaseProvider("x", Configure, (Func<IServiceProvider, ICommandBuilder>)null!, (_, _, _) => null!)).ParamName);
         }
 
-        [Fact]
-        public void A_provider_builder_is_made_with_or_without_an_identifier_generator()
-        {
-            var generator = new FixedIdentifierGenerator();
-
-            Assert.Same(GuidIdentifierGenerator.Default, new SqlServerCommandBuilder().IdentifierGenerator);
-            Assert.Same(GuidIdentifierGenerator.Default, new MySqlCommandBuilder().IdentifierGenerator);
-            Assert.Same(GuidIdentifierGenerator.Default, new PostgreSqlCommandBuilder().IdentifierGenerator);
-            Assert.Same(generator, new SqlServerCommandBuilder(generator).IdentifierGenerator);
-            Assert.Same(generator, new MySqlCommandBuilder(generator).IdentifierGenerator);
-            Assert.Same(generator, new PostgreSqlCommandBuilder(generator).IdentifierGenerator);
-        }
-
-        private sealed class FixedIdentifierGenerator : IIdentifierGenerator
-        {
-            public string GenerateKey(ColumnDescriptor columnDescriptor) => "fixed";
-        }
-
         /// <summary>A related engine whose server numbers a nullable key.</summary>
         private sealed class NullableKeys : SqlServerCommandBuilder
         {
@@ -328,7 +315,7 @@ namespace cl2j.Database.Tests
 
         private sealed class NullableBig
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public long? Id { get; set; }
 
             public int Position { get; set; }
@@ -336,7 +323,7 @@ namespace cl2j.Database.Tests
 
         private sealed class NullableSmall
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int? Id { get; set; }
 
             public int Position { get; set; }
@@ -347,7 +334,7 @@ namespace cl2j.Database.Tests
         [InlineData(typeof(NullableSmall), "int")]
         public void A_nullable_identity_is_read_back_as_the_type_it_wraps(Type entity, string cast)
         {
-            var statement = new NullableKeys().GetInsertStatement(entity);
+            var statement = new NullableKeys().InsertStatement(entity);
 
             Assert.EndsWith($";SELECT CAST(SCOPE_IDENTITY() AS {cast})", statement.Text, StringComparison.Ordinal);
         }

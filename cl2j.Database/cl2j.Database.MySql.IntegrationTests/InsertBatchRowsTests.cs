@@ -20,7 +20,7 @@ namespace cl2j.Database.MySql.IntegrationTests
         [Table("BatchedRow")]
         private sealed class BatchedRow
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int Id { get; set; }
 
             public int Position { get; set; }

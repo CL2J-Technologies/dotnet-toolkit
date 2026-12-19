@@ -19,7 +19,7 @@ namespace cl2j.Database.MySql.IntegrationTests
                 _ => new DerivedMySqlCommandBuilder());
 
             services.AddMySqlDatabase("reporting", o => o.ConnectionString = reportingConnectionString,
-                serviceProvider => new DerivedMySqlCommandBuilder(serviceProvider.GetService<IIdentifierGenerator>()));
+                _ => new DerivedMySqlCommandBuilder());
         }
 
         [Fact]

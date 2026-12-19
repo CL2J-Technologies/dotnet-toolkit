@@ -300,7 +300,7 @@ namespace cl2j.Database.Tests
     [Table("TwoColumn")]
     public sealed class TwoColumnRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]
@@ -310,7 +310,7 @@ namespace cl2j.Database.Tests
     [Table("RequiredScalars")]
     public sealed class RequiredScalarsRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Flag", Required = true)]
@@ -356,7 +356,7 @@ namespace cl2j.Database.Tests
     [Table("ClosedAfterRead")]
     public sealed class ClosedAfterReadRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]
@@ -366,7 +366,7 @@ namespace cl2j.Database.Tests
     [Table("EmptyRead")]
     public sealed class EmptyReadRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]
@@ -376,7 +376,7 @@ namespace cl2j.Database.Tests
     [Table("Reordered")]
     public sealed class ReorderedRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "First", Required = true)]
@@ -389,7 +389,7 @@ namespace cl2j.Database.Tests
     [Table("ExtraColumn")]
     public sealed class ExtraColumnRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]
@@ -399,7 +399,7 @@ namespace cl2j.Database.Tests
     [Table("MissingColumn")]
     public sealed class MissingColumnRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]
@@ -409,7 +409,7 @@ namespace cl2j.Database.Tests
     [Table("MissingColumnCloses")]
     public sealed class MissingColumnClosesRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]
@@ -419,14 +419,14 @@ namespace cl2j.Database.Tests
     [Table("Internal")]
     internal sealed class InternalRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
     }
 
     [Table("Optional")]
     public sealed class OptionalRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Name", Length = 50)]
@@ -460,7 +460,7 @@ namespace cl2j.Database.Tests
     [Table("NullableEnum")]
     public sealed class NullableEnumRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "MaybeKind")]
@@ -477,7 +477,7 @@ namespace cl2j.Database.Tests
     [Table("JsonDoc")]
     public sealed class JsonRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Details", Json = true)]
@@ -490,7 +490,7 @@ namespace cl2j.Database.Tests
     [Table("SingleEmpty")]
     public sealed class SingleEmptyRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]
@@ -500,7 +500,7 @@ namespace cl2j.Database.Tests
     [Table("Single")]
     public sealed class SingleRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]
@@ -510,7 +510,7 @@ namespace cl2j.Database.Tests
     [Table("SingleOfMany")]
     public sealed class SingleOfManyRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]
@@ -520,7 +520,7 @@ namespace cl2j.Database.Tests
     [Table("SingleNamed")]
     public sealed class SingleNamedRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]
@@ -530,7 +530,7 @@ namespace cl2j.Database.Tests
     [Table("SingleMissing")]
     public sealed class SingleMissingRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Count", Required = true)]

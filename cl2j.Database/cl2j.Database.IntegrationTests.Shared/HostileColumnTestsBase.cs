@@ -10,7 +10,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("HostileRows")]
     public class HostileRow
     {
-        [Column(Name = "row id]", Key = KeyType.Key)]
+        [Column(Name = "row id]", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "a]b", Length = 50)]
@@ -154,16 +154,16 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.BulkInsert(IEnumerable`1, CancellationToken)")]
-        [Exercises("DatabaseTable`1.Delete(T, CancellationToken)")]
-        [Exercises("DatabaseTable`1.DeleteKey(Object, CancellationToken)")]
-        [Exercises("DatabaseTable`1.Query(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.BulkInsert(IEnumerable`1, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Delete(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.DeleteKey(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Query(Object, CancellationToken)")]
         [Exercises("IDatabaseSession.Query<T>(String, Object, CancellationToken)")]
-        [Exercises("DatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)")]
-        [Exercises("DatabaseTable`1.QuerySingle(Object, CancellationToken)")]
-        [Exercises("DatabaseTable`1.QueryStream(Object, CancellationToken)")]
-        [Exercises("DatabaseTable`1.Update(T, CancellationToken)")]
-        [Exercises("DatabaseTable`1.UpdateColumn<TValue>(T, String, TValue, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QuerySingle(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.QueryStream(Object, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Update(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.UpdateColumn<TValue>(T, String, TValue, CancellationToken)")]
         public async Task Every_operation_works_on_hostile_column_names()
         {
             await using var connection = await fixture.OpenAsync();

@@ -27,7 +27,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("DatabaseTable`1.Insert<TOut>(T, CancellationToken)")]
+        [Exercises("IDatabaseTable`1.Insert<TOut>(T, CancellationToken)")]
         public async Task Insert_hands_back_the_identity_the_server_picked()
         {
             await using var connection = await fixture.OpenAsync();
