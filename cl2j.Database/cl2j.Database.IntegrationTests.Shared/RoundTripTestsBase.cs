@@ -145,7 +145,7 @@ namespace cl2j.Database.IntegrationTests
         [Exercises("IDatabaseSession.Query<T>(String, Object, CancellationToken)")]
         public async Task Query_with_raw_sql_and_parameters_returns_matching_rows()
         {
-            //The path TourDuChapeau uses: hand-written SQL with an anonymous parameter object.
+            //The path an application takes: hand-written SQL with an anonymous parameter object.
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
             var id = await session.Table<RoundTripRow>().NewKey();

@@ -163,14 +163,14 @@ namespace cl2j.Database.Databases
                 using var connection = await CreateConnection();
                 var list = await ConnectionExtensions.ReadRows<T>(ContextOf(connection), sql, param, false, cancellationToken);
                 if (logger.IsEnabled(options.TraceLevel))
-                    logger.Log(options.TraceLevel, $"GetAll<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
+                    logger.Log(options.TraceLevel, $"Query<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
 
                 return list;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.GetAll<{typeof(T).Name}> - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");
+                    logger.Log(options.ExceptionLevel, ex, $"Database.Query<{typeof(T).Name}> - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");
                 throw;
             }
         }
@@ -200,7 +200,7 @@ namespace cl2j.Database.Databases
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.Get<{typeof(T).Name}> - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");
+                    logger.Log(options.ExceptionLevel, ex, $"Database.QuerySingle<{typeof(T).Name}> - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");
                 throw;
             }
         }

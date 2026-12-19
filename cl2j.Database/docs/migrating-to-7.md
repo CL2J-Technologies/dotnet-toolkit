@@ -742,6 +742,7 @@ This section is for an application that derives a command builder, implements `I
 | `DatabaseConnectionContext` (`GetDatabaseOptions(connection)`, for provider packages) | Gone: a connection carries no context. A provider reads the timeout from `BulkWrite.TimeoutSeconds`, and an application hands a connection of its own to `db.Use(connection, transaction)`. |
 | `WriteBulkAsync(DbConnection, TableDescriptor, IReadOnlyList<ColumnDescriptor>, DataTable, CancellationToken, DbTransaction?)` | `WriteBulkAsync(BulkWrite, CancellationToken)`. `BulkWrite.Rows` is a forward-only `DbDataReader` of stored values. |
 | The ten public `CommandBuilderHelpers.Get...Statement(Type, ...)` statics (`GetInsertStatement(typeof(T), formatter)` and so on), and `CommandBuilderHelpers` itself | Gone: the class is internal. A statement is written by the builder: override `GetInsertStatement(TableDescriptor)` and the others to change one, or call the builder's own member with `TableDescriptorFactory.Create(type, formatter)` for the descriptor. |
+| `DescriptorsHelpers`: `type.GetTableMetaData()`, `type.GetTableProperties()`, `propertyInfo.GetColumnName()` and `columns.GetKeys()` | Gone: the class is internal, and nothing generated or provider-side calls it. Describe the type once with `TableDescriptorFactory.Create(type, formatter)` and read `Name` and `Schema` (instead of `GetTableMetaData`), `Columns` (the readable, non-ignored properties, with their resolved names, instead of `GetTableProperties` and `GetColumnName`) and `Keys` (instead of `GetKeys`). |
 | `CommandBuilderHelpers.IsSuppliedByTheServer(column)` | `column.KeySource == KeySource.Server` |
 | `CommandBuilderHelpers.IsIdentity(column)` | `builder.HasIdentityReadBack(column)` |
 | `DataTableHelpers.CreateDataTable` | Gone: read `BulkWrite.Rows`. |
@@ -814,7 +815,11 @@ implement `Table<T>()` ([Testing and fakes](#8-testing-and-fakes)).
 
 ## 11. Smaller changes
 
-- **A container without an `ILoggerFactory`** now makes the creation of the database throw. In 6.x the database
+- **The log text of a raw query names the member.** The trace of `Query<T>` of a database read `GetAll<T>(param) -> n [ms]`,
+  and its exceptions `Database.GetAll<T>` and, for `QuerySingle<T>`, `Database.Get<T>`. They now read `Query<T>(param) -> n [ms]`,
+  `Database.Query<T>` and `Database.QuerySingle<T>`, as the entries of `Database.QueryStream<T>`, `Database.Execute` and
+  `Database.Table<T>.Operation` already did, and the trace of a session reads the same. A log search or an alert that matches
+  the old text moves to the new.- **A container without an `ILoggerFactory`** now makes the creation of the database throw. In 6.x the database
   logged to nothing, or to a bare `ILogger`. Every `Add...Database` call registers the logging services, so this
   only happens when the application removes the factory.
 - **An invalid model fails at host start.** A class configured with `Entity<T>` that cannot be described stops the

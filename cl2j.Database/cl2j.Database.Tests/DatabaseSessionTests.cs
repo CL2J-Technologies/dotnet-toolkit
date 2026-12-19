@@ -738,7 +738,7 @@ namespace cl2j.Database.Tests
             Assert.Empty(rows);
             var entry = Assert.Single(logger.Entries);
             Assert.Equal(LogLevel.Information, entry.Level);
-            Assert.StartsWith("GetAll<Parcel>(", entry.Message, StringComparison.Ordinal);
+            Assert.StartsWith("Query<Parcel>(", entry.Message, StringComparison.Ordinal);
             Assert.Contains("-> 0 [", entry.Message, StringComparison.Ordinal);
         }
 

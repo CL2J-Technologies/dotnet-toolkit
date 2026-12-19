@@ -1524,6 +1524,11 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
         [InlineData(@"JsonSerializeOptions")]
         [InlineData(@"\bToJsonString\b")]
         [InlineData(@"\bTypes\.Type[A-Z]\w+")]
+        [InlineData(@"\bDescriptorsHelpers\b")]
+        [InlineData(@"\bGetTableMetaData\b")]
+        [InlineData(@"\bGetTableProperties\b")]
+        [InlineData(@"\bGetColumnName\b")]
+        [InlineData(@"\bGetAll<")]
         public void No_page_but_the_guide_uses_a_removed_name(string removed)
         {
             var offenders = new List<string>();

@@ -75,7 +75,7 @@ namespace cl2j.Database.Databases
             {
                 var sw = Stopwatch.StartNew();
                 var list = await ConnectionExtensions.ReadRows<T>(Context, sql, param, false, cancellationToken);
-                Context.Trace($"GetAll<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
+                Context.Trace($"Query<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
                 return list;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)

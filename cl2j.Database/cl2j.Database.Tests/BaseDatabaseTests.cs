@@ -93,6 +93,40 @@ namespace cl2j.Database.Tests
             Assert.NotEmpty(operation);
         }
 
+        public static TheoryData<string, Func<IDatabase, Task>, string> RawSqlOperations => new()
+        {
+            { "Query", db => db.Query<Customer>("SELECT 1", null, TestContext.Current.CancellationToken), "Database.Query<Customer> - Exception thrown" },
+            { "QuerySingle", db => db.QuerySingle<Customer>("SELECT 1", null, TestContext.Current.CancellationToken), "Database.QuerySingle<Customer> - Exception thrown" },
+            { "Execute", db => db.Execute("DELETE FROM Customer", null, TestContext.Current.CancellationToken), "Database.Execute - Exception thrown" },
+        };
+
+        [Theory]
+        [MemberData(nameof(RawSqlOperations))]
+        public async Task A_raw_sql_failure_is_logged_under_the_name_of_the_member_that_failed(string operation, Func<IDatabase, Task> call, string expected)
+        {
+            var logger = new RecordingLogger(LogLevel.Trace);
+
+            await Assert.ThrowsAnyAsync<Exception>(() => call(new UnsupportedDatabase(new DatabaseOptions(), logger)));
+
+            Assert.StartsWith(expected, Assert.Single(logger.Entries).Message, StringComparison.Ordinal);
+            Assert.NotEmpty(operation);
+        }
+
+        [Fact]
+        public async Task A_raw_query_is_traced_with_its_row_count_under_the_name_of_the_member()
+        {
+            var logger = new RecordingLogger(LogLevel.Trace);
+            var database = new RecordingDatabase(new TestProviderCommandBuilder(), new DatabaseOptions { TraceLevel = LogLevel.Information }, logger);
+
+            var rows = await database.Query<Parcel>("SELECT 1", new { Id = 3 }, TestContext.Current.CancellationToken);
+
+            Assert.Empty(rows);
+            var entry = Assert.Single(logger.Entries);
+            Assert.Equal(LogLevel.Information, entry.Level);
+            Assert.StartsWith("Query<Parcel>(", entry.Message, StringComparison.Ordinal);
+            Assert.Contains("-> 0 [", entry.Message, StringComparison.Ordinal);
+        }
+
         [Fact]
         public async Task A_failure_to_create_the_connection_reaches_the_caller_as_it_is()
         {

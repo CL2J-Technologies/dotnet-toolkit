@@ -4,9 +4,9 @@ using cl2j.Database.Helpers;
 
 namespace cl2j.Database.Descriptors
 {
-    public static class DescriptorsHelpers
+    internal static class DescriptorsHelpers
     {
-        public static TableMetaData GetTableMetaData(this Type type)
+        internal static TableMetaData GetTableMetaData(this Type type)
         {
             var attr = type.GetAttribute<TableAttribute>();
             if (attr is not null && !string.IsNullOrEmpty(attr.Name))
@@ -15,13 +15,13 @@ namespace cl2j.Database.Descriptors
             return new TableMetaData { Table = type.Name };
         }
 
-        public static IEnumerable<PropertyInfo> GetTableProperties(this Type type)
+        internal static IEnumerable<PropertyInfo> GetTableProperties(this Type type)
         {
             var properties = type.GetProperties().Where(x => x.CanRead && !x.HasAttribute<IgnoreAttribute>());
             return properties;
         }
 
-        public static string GetColumnName(this PropertyInfo propertyInfo)
+        internal static string GetColumnName(this PropertyInfo propertyInfo)
         {
             var attr = propertyInfo.GetAttribute<ColumnAttribute>();
             if (attr is not null && !string.IsNullOrEmpty(attr.Name))
@@ -30,7 +30,7 @@ namespace cl2j.Database.Descriptors
             return propertyInfo.Name;
         }
 
-        public static List<ColumnDescriptor> GetKeys(this List<ColumnDescriptor> columns)
+        internal static List<ColumnDescriptor> GetKeys(this List<ColumnDescriptor> columns)
             => columns.GetKeys(c => c.Where(column => column.Name == "Id").Take(1));
 
         //byDefault is the key rule of a type that declares no key.

@@ -1,6 +1,7 @@
 using System.Reflection;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
+using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
 using Xunit;
 
@@ -31,6 +32,22 @@ namespace cl2j.Database.Tests
         {
             Assert.False(typeof(ConnectionExtensions).IsVisible);
             Assert.False(typeof(Types).IsVisible);
+        }
+
+        [Fact]
+        public void The_reflection_helpers_of_the_descriptors_are_not_public()
+        {
+            Assert.False(typeof(DescriptorsHelpers).IsVisible);
+        }
+
+        [Fact]
+        public void The_value_conversions_the_generated_readers_call_stay_public()
+        {
+            //Generated readers are compiled into the consumer's assembly: every conversion the generator
+            //emits must be reachable from there.
+            var emitted = new[] { "ToDateOnly", "ToDateTime", "ToTimeOnly", "ToChar", "ToByte", "ToSingle", "ToGuid", "ToDateTimeOffset", "Json", "Handled", "HandledNullable" };
+
+            Assert.Equal(emitted.Order(), typeof(DbReaderValues).GetMethods(BindingFlags.Public | BindingFlags.Static).Select(m => m.Name).Distinct().Order());
         }
 
         public static TheoryData<string> TableCounts => new("Update", "Delete", "DeleteKey");

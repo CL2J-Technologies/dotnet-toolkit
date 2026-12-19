@@ -147,8 +147,6 @@ method public override string cl2j.Database.Descriptors.ColumnDescriptor.ToStrin
 method public override string cl2j.Database.Descriptors.TableDescriptor.ToString()
 method public override string cl2j.Database.Keys.PrefixedStringKeyGenerator.NewKey(cl2j.Database.Descriptors.ColumnDescriptor column)
 method public override string? cl2j.Database.TypeHandlers.DelegatingTypeMapper.GetColumnType(cl2j.Database.Descriptors.ColumnDescriptor column)
-method public static System.Collections.Generic.IEnumerable<System.Reflection.PropertyInfo> cl2j.Database.Descriptors.DescriptorsHelpers.GetTableProperties(this System.Type type)
-method public static System.Collections.Generic.List<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.Descriptors.DescriptorsHelpers.GetKeys(this System.Collections.Generic.List<cl2j.Database.Descriptors.ColumnDescriptor> columns)
 method public static System.DateOnly cl2j.Database.Helpers.DbReaderValues.ToDateOnly(object value)
 method public static System.DateTime cl2j.Database.Helpers.DbReaderValues.ToDateTime(object value)
 method public static System.DateTimeOffset cl2j.Database.Helpers.DbReaderValues.ToDateTimeOffset(object value)
@@ -173,11 +171,9 @@ method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.Data
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.MapTable<T>(this cl2j.Database.Databases.IDatabaseBuilder builder, string name, string? schema = null)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.UseTypeMapper(this cl2j.Database.Databases.IDatabaseBuilder builder, System.Func<cl2j.Database.TypeHandlers.TypeMapper, cl2j.Database.TypeHandlers.TypeMapper> mapper)
 method public static cl2j.Database.Descriptors.TableDescriptor cl2j.Database.Descriptors.TableDescriptorFactory.Create(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
-method public static cl2j.Database.Descriptors.TableMetaData cl2j.Database.Descriptors.DescriptorsHelpers.GetTableMetaData(this System.Type type)
 method public static cl2j.Database.Helpers.DbRowReader<T> cl2j.Database.Helpers.DbReaderExtensions.GetRowReader<T>(cl2j.Database.Descriptors.TableDescriptor tableDescriptor)
 method public static float cl2j.Database.Helpers.DbReaderValues.ToSingle(object value)
 method public static string cl2j.Database.Configuration.NamingConventions.SnakeCase(string name)
-method public static string cl2j.Database.Descriptors.DescriptorsHelpers.GetColumnName(this System.Reflection.PropertyInfo propertyInfo)
 method public static void cl2j.Database.Helpers.GeneratedDbReaders.Register<T>(string shape, string[] columnNames, System.Func<System.Data.Common.DbDataReader, int[], object?[]?, T> read)
 method public string cl2j.Database.Descriptors.IDatabaseFormatter.FormatColumnName(string name)
 method public string cl2j.Database.Descriptors.IDatabaseFormatter.FormatParameterName(string name)
@@ -341,7 +337,6 @@ type public sealed class cl2j.Database.TypeHandlers.TypeHandlerCollection
 type public sealed record cl2j.Database.Descriptors.ColumnForeignKey : System.IEquatable<cl2j.Database.Descriptors.ColumnForeignKey>
 type public static class cl2j.Database.Configuration.NamingConventions
 type public static class cl2j.Database.DatabaseExtensions
-type public static class cl2j.Database.Descriptors.DescriptorsHelpers
 type public static class cl2j.Database.Descriptors.TableDescriptorFactory
 type public static class cl2j.Database.Helpers.AttributeHelpers
 type public static class cl2j.Database.Helpers.DbReaderExtensions
