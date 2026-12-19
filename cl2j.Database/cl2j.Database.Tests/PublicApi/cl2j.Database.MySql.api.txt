@@ -15,6 +15,7 @@ method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.MySq
 property protected override string cl2j.Database.MySql.MySqlCommandBuilder.CurrentSchemaExpression { get; }
 property protected override string cl2j.Database.MySql.MySqlCommandBuilder.GuidKeyDeclaration { get; }
 property protected override string cl2j.Database.MySql.MySqlCommandBuilder.IdentityKeyDeclaration { get; }
+property protected override string cl2j.Database.MySql.MySqlCommandBuilder.InsertDefaultsClause { get; }
 property protected virtual int cl2j.Database.MySql.MySqlCommandBuilder.InsertBatchRows { get; }
 type public class cl2j.Database.MySql.MySqlCommandBuilder : cl2j.Database.CommandBuilders.RelationalCommandBuilder, cl2j.Database.CommandBuilders.ICommandBuilder, cl2j.Database.Descriptors.IDatabaseFormatter
 type public class cl2j.Database.MySql.MySqlDatabase : cl2j.Database.Databases.BaseDatabase, cl2j.Database.Databases.IDatabase

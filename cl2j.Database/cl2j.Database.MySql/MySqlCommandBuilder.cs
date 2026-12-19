@@ -73,6 +73,10 @@ namespace cl2j.Database.MySql
             return ";SELECT LAST_INSERT_ID()";
         }
 
+        //MySQL has no DEFAULT VALUES: an empty column list and an empty row say the same.
+        /// <inheritdoc />
+        protected override string InsertDefaultsClause => "() VALUES ()";
+
         /// <inheritdoc />
         protected override string IdentityKeyDeclaration => " AUTO_INCREMENT PRIMARY KEY";
 

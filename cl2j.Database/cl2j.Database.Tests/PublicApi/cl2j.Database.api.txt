@@ -212,6 +212,7 @@ property protected abstract string cl2j.Database.CommandBuilders.RelationalComma
 property protected abstract string cl2j.Database.CommandBuilders.RelationalCommandBuilder.IdentityKeyDeclaration { get; }
 property protected virtual System.StringComparer cl2j.Database.CommandBuilders.RelationalCommandBuilder.ParameterNameComparer { get; }
 property protected virtual string cl2j.Database.CommandBuilders.RelationalCommandBuilder.CurrentSchemaExpression { get; }
+property protected virtual string cl2j.Database.CommandBuilders.RelationalCommandBuilder.InsertDefaultsClause { get; }
 property protected virtual string? cl2j.Database.CommandBuilders.RelationalCommandBuilder.DefaultSchemaName { get; }
 property public Microsoft.Extensions.DependencyInjection.IServiceCollection cl2j.Database.Databases.IDatabaseBuilder.Services { get; }
 property public Microsoft.Extensions.Logging.LogLevel cl2j.Database.Databases.DatabaseOptions.ExceptionLevel { get; set; }

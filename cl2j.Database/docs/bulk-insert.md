@@ -75,6 +75,16 @@ The same key rules as [`Insert`](insert-update-delete.md#insert):
   **overwrite** any value you set), then written to the entities you passed, each one as its row is read. A caller
   key with a generator is sent as set.
 
+### An entity with nothing to write
+
+An entity whose only column is a key the server supplies has no value to send. `BulkInsert` then stores one row
+for each item, made of the defaults of the table, on every provider: `INSERT INTO t DEFAULT VALUES` on SQL Server
+and PostgreSQL, `INSERT INTO t () VALUES ()` on MySQL (see `InsertDefaultsClause`). Each row gets its own
+identity, which is not returned. This is not the provider's bulk path (`SqlBulkCopy`, `COPY`,
+`MySqlBulkCopy`): the library sends up to 1,000 such statements at a time. Like any bulk insert it is all or
+nothing: the items are counted before anything is written, so a source that fails stores nothing, and without a
+transaction of yours the rows are written in one of their own.
+
 ## Lazy sequences
 
 The rows are streamed. A lazy `IEnumerable<T>` is read **once, during the write**, one item at a time, as the
