@@ -751,12 +751,14 @@ namespace cl2j.Database
         ///     here, so the provider's <see cref="ICommandBuilder.PrepareParameter"/> sees all of them
         ///     and none can slip past it.
         /// </summary>
-        private static void Bind(DbCommand command, ICommandBuilder commandBuilder, string name, ColumnDescriptor? column, object? value, DbType? dbType = null, Type? valueType = null)
+        private static void Bind(DbCommand command, ICommandBuilder commandBuilder, string name, ColumnDescriptor? column, object? value, DbType? dbType = null, Type? valueType = null, bool converted = false)
         {
             //The one place a handled value is converted, before anything declares the parameter from
             //it. Whatever is not an instance of the handler's type passes through: a null, which never
-            //reaches a handler, and a value already of the stored type.
-            if (column?.TypeHandler is { } handler && handler.ClrType.IsInstanceOfType(value))
+            //reaches a handler, and a value already of the stored type. A value that was converted
+            //already (a hole of Sql(...), whose handler is called when the statement is rendered, before
+            //a connection is opened) is not converted again, which a handler of a type to itself would do.
+            if (!converted && column?.TypeHandler is { } handler && handler.ClrType.IsInstanceOfType(value))
                 value = handler.ToStoredValue(value!);
 
             var parameter = ParameterDeclaration.Bind(command, name, column, value, dbType, valueType);
@@ -782,14 +784,15 @@ namespace cl2j.Database
 
         //A filter fills a statement written with the parameter names of its columns. Raw SQL was
         //written by the caller, with the names of the properties. A Sql(...) statement was rendered
-        //with the names of its parameters, whose values are bound as they are, and a null declared
-        //from the type of its hole.
+        //with the names of its parameters, each bound with the column its hole has (the one a
+        //property of the same type has in a parameter object), so that a handler converts and
+        //prepares it, and a null is declared from the type of its hole.
         private static void CreateObjectParameters(this DbCommand command, object param, bool isFilter, ICommandBuilder commandBuilder)
         {
             if (param is RenderedSql rendered)
             {
-                foreach (var (name, value, type) in rendered.Parameters)
-                    Bind(command, commandBuilder, name, null, value, valueType: type);
+                foreach (var (name, value, column) in rendered.Parameters)
+                    Bind(command, commandBuilder, name, column, value, converted: true);
                 return;
             }
 

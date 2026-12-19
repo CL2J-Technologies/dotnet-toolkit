@@ -280,7 +280,7 @@ Proven on the three servers by `An_optional_filter_on_a_nullable_int_reads_every
 `An_optional_filter_on_a_nullable_string_reads_every_row_when_null_and_filters_when_set`, and without a server by
 `A_null_hole_of_a_value_type_is_declared_as_a_value_of_its_type`, `A_null_hole_of_a_reference_type_is_declared_as_a_value_of_its_type`,
 `A_null_hole_of_a_type_with_a_handler_is_declared_as_what_the_handler_stores`,
-`A_null_hole_of_a_type_the_provider_cannot_declare_keeps_the_default_of_the_provider` and
+`A_null_hole_of_a_type_the_provider_cannot_declare_is_refused_as_a_null_property_of_that_type_is` (a hole of a type no provider and no handler knows is refused, as a property of it is) and
 `An_untyped_null_hole_keeps_the_default_of_the_provider`.
 
 ### Collections, enums, handlers
@@ -290,10 +290,25 @@ Proven on the three servers by `An_optional_filter_on_a_nullable_int_reads_every
 - An enum is sent as its `Int32` value, a `DateTime` as `datetime2`, as for the other parameters
   (see [Parameters](parameters-and-plan-cache.md)). 17 types are proven one by one
   (`A_hole_of_each_supported_type_is_bound_as_a_parameter_holding_the_value_of_that_type`, `An_enum_hole_is_bound_as_its_Int32_value`).
-- **A value of a type that has a [type handler](type-handlers.md) is sent as the value the handler stores**
-  (`A_hole_of_a_type_with_a_handler_is_sent_as_its_stored_value`). Only that: unlike a property of an entity, a hole
-  does not go through the provider's parameter preparation of the handler. A handler that needs its parameter
-  declared in a particular way is not served by a hole; use the entity's own operations for it.
+- **A hole binds as a property of an anonymous parameter object of the same type does.** A value of a type that has a
+  [type handler](type-handlers.md) is sent as the value the handler stores, and the handler's `PrepareParameter` runs
+  on its parameter, so a handler that types its parameter (`jsonb` on PostgreSQL) works as a hole, with no cast in the
+  text. The handler is the one the database registered or the one its type mapper gives, so a type that only the
+  mapper serves works as a hole too. The parameter is declared as the property's would be: same type, same size, and
+  a null declared as the stored type. A hole known only as an `object` is served by the type of its value.
+- **What a handler or a type mapper sees of a hole.** A hole has no column of its own, so they are shown the column a
+  property of the hole's type has in an anonymous parameter object: named `Value`, with the type of the hole, and no
+  key. A type mapper that chooses by the name of the column cannot choose for a hole; one that chooses by the type of
+  the property can.
+
+Proven without a server by `A_hole_of_a_built_in_type_is_declared_as_a_property_of_that_type_is`,
+`A_null_hole_is_declared_as_a_null_property_of_that_type_is`, `A_hole_of_a_type_with_a_handler_is_bound_as_a_property_of_that_type_is`,
+`A_hole_is_prepared_by_its_handler_once_with_a_column_of_its_type`, `A_hole_whose_handler_converts_a_built_in_type_is_converted_once`,
+`A_hole_is_served_by_the_type_mapper_of_the_database_as_a_property_is` and `A_hole_is_never_taken_for_a_key_whatever_the_key_convention_says`;
+and on the three servers by `InterpolatedSqlTypeHandlingTestsBase`
+(`A_hole_is_prepared_by_the_handler_of_its_type_as_a_property_of_a_parameter_object_is`,
+`A_hole_of_a_type_only_the_type_mapper_serves_is_stored_as_a_property_of_a_parameter_object_is`) and, on PostgreSQL, by
+`A_hole_of_a_type_whose_handler_sets_jsonb_is_written_as_the_property_of_a_parameter_object_is`.
 
 ### Logging
 
