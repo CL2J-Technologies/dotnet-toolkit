@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Descriptors;
@@ -17,8 +18,11 @@ namespace cl2j.Database
     ///     database: <c>@p0</c>, <c>@p1</c>, ... on SQL Server, MySQL and PostgreSQL. A name the text
     ///     already uses is never generated (the names take an underscore more, <c>@p_0</c>, until none
     ///     appears in the text). <c>null</c> is sent as <see cref="DBNull"/>, declared as a value of
-    ///     the static type of its hole would be. A value of a type the database has a type handler for
-    ///     is sent as what the handler stores.
+    ///     the static type of its hole would be. A hole is bound as a property of the same type is in
+    ///     an anonymous parameter object: a value of a type the database has a type handler for, or
+    ///     its type mapper gives one, is sent as what the handler stores, the handler prepares the
+    ///     parameter, and the parameter is declared as the property's would be. The handler and the
+    ///     type mapper are shown a column named <c>Value</c>, of the type of the hole.
     ///     </para>
     ///     <para>
     ///     Never quote a hole: <c>'{x}'</c> is refused, the value being already a parameter. For
@@ -107,13 +111,15 @@ namespace cl2j.Database
             var prefix = NamePrefix(formatter);
 
             var text = new StringBuilder(segments[0]);
-            var parameters = new (string Name, object? Value, Type? Type)[values.Length];
+            var parameters = new (string Name, object? Value, ColumnDescriptor? Column)[values.Length];
             for (var i = 0; i < values.Length; ++i)
             {
                 var name = prefix + i.ToString(CultureInfo.InvariantCulture);
                 text.Append(formatter.FormatParameterName(name)).Append(segments[i + 1]);
-                var (value, type) = Stored(formatter, values[i], types[i]);
-                parameters[i] = (name, value, type);
+                var column = ColumnOf(formatter, values[i], types[i]);
+                //Converted here, before a connection is opened, so that a handler that fails costs none.
+                var value = column?.TypeHandler is { } handler && values[i] is { } given ? handler.ToStoredValue(given) : values[i];
+                parameters[i] = (name, value, column);
             }
 
             return new RenderedSql(text.ToString(), parameters);
@@ -134,24 +140,51 @@ namespace cl2j.Database
         private bool Collides(string marker, string prefix)
             => marker.Contains(prefix, StringComparison.Ordinal) && segments.Any(segment => segment.Contains(marker, StringComparison.OrdinalIgnoreCase));
 
-        //As a property of the type would be: a value whose type has a handler is sent as what it
-        //stores, and a null of that type is declared as the stored type.
-        private static (object? Value, Type? Type) Stored(IDatabaseFormatter formatter, object? value, Type? type)
-        {
-            if ((value?.GetType() ?? type) is not { } served || formatter.TypeHandlers?.Find(served) is not { } handler)
-                return (value, type);
+        //A hole has no column of its own, so it is bound with the one a property of its type has in
+        //an anonymous parameter object: the handler of the database, or of its type mapper, converts
+        //the value and prepares the parameter, and the parameter is declared as that property's is.
+        //Null for a hole of no known type, such as {null}.
+        private static ColumnDescriptor? ColumnOf(IDatabaseFormatter formatter, object? value, Type? type)
+            => Served(value, type) is { } served
+                ? TableDescriptorFactory.Create(typeof(SqlHole<>).MakeGenericType(served), formatter).Columns[0]
+                : null;
 
-            var stored = Nullable.GetUnderlyingType(handler.StoredType) ?? handler.StoredType;
-            return (value is null ? null : handler.ToStoredValue(value), stored);
+        //The type of the hole as the compiler saw it, a Nullable<T> included; the type of the value
+        //where that says less (object, an interface, a base class), so that it is served by its own.
+        private static Type? Served(object? value, Type? type)
+        {
+            if (value?.GetType() is not { } runtime)
+                return type;
+
+            return type is not null && (type == runtime || Nullable.GetUnderlyingType(type) == runtime) ? type : runtime;
         }
+    }
+
+    /// <summary>
+    ///     Stands for the property of an anonymous parameter object that a hole of type
+    ///     <typeparamref name="T"/> is: described by <see cref="TableDescriptorFactory"/> as such a
+    ///     property is, so the column it gives a hole is the one the same type would have as a
+    ///     parameter. Never instantiated.
+    /// </summary>
+    /// <remarks>
+    ///     Marked as the compiler marks an anonymous type, which is how the conventions of the
+    ///     database learn that this is a parameter object, not a table: no key convention is asked.
+    /// </remarks>
+    /// <typeparam name="T">The type of the hole.</typeparam>
+    [CompilerGenerated]
+    internal sealed class SqlHole<T>
+    {
+        public T Value { get; set; } = default!;
     }
 
     /// <summary>
     ///     A <see cref="SqlStatement"/> rendered for a command builder: its text, with placeholders,
     ///     and its parameters, named. It travels to the raw SQL operations in place of a parameter
-    ///     object, and its parameters are bound as they are, a null declared from its type.
+    ///     object. Each parameter holds the value of its hole, converted by its handler if it has one,
+    ///     and the column the type of the hole has as a parameter (none for a hole of no type, a null):
+    ///     it is bound as the property of a parameter object of that type would be.
     /// </summary>
-    internal sealed record RenderedSql(string Text, IReadOnlyList<(string Name, object? Value, Type? Type)> Parameters)
+    internal sealed record RenderedSql(string Text, IReadOnlyList<(string Name, object? Value, ColumnDescriptor? Column)> Parameters)
     {
         /// <summary>What a failure log says of the statement: its text, never its values.</summary>
         public static string Details(RenderedSql? rendered) => rendered is null ? string.Empty : $"\n\tsql={rendered.Text}";
