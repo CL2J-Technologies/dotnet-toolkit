@@ -1,9 +1,7 @@
 using System.Data;
-using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
-using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -40,8 +38,7 @@ namespace cl2j.Database.Tests
 
         private static List<ColumnDescriptor> Columns()
         {
-            TestProviders.RegisterSqlServer();
-            var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
+            var formatter = TestProviders.SqlServerBuilder().DatabaseFormatter;
             return TableDescriptorFactory.Create(typeof(BulkRow), formatter).Columns.ToList();
         }
 

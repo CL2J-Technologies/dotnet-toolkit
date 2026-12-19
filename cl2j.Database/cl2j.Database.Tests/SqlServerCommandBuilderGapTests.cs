@@ -1,4 +1,5 @@
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -63,8 +64,7 @@ namespace cl2j.Database.Tests
 
         private static ICommandBuilder Builder()
         {
-            TestProviders.RegisterSqlServer();
-            return CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
+            return TestProviders.SqlServerBuilder();
         }
 
         private static string Normalise(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
@@ -136,7 +136,7 @@ namespace cl2j.Database.Tests
             using var connection = new UnsupportedConnection();
 
             var ex = await Assert.ThrowsAsync<DatabaseException>(
-                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, CancellationToken.None));
+                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, new DatabaseOptions(), CancellationToken.None));
 
             Assert.Equal("SqlConnection required. 'UnsupportedConnection' received.", ex.Message);
         }
@@ -149,7 +149,7 @@ namespace cl2j.Database.Tests
             using var connection = new SqlConnection();
 
             await Assert.ThrowsAsync<InvalidOperationException>(
-                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, CancellationToken.None));
+                () => Builder().BulkInsert(connection, new[] { new Customer { Id = "a", Name = "A" } }, new DatabaseOptions(), CancellationToken.None));
         }
     }
 }

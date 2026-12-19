@@ -12,7 +12,7 @@ namespace cl2j.Database.IntegrationTests
     ///
     ///     <para>
     ///     The text of an interpolated string is fixed at compile time, so it cannot go through
-    ///     <see cref="TestSql.Quote(System.Data.Common.DbConnection, string)"/>. The table and its
+    ///     <see cref="TestSql.Quote"/>. The table and its
     ///     columns have lower-case names written unquoted instead, which the three providers read as
     ///     the same identifiers: PostgreSQL folds an unquoted name to lower case.
     ///     </para>

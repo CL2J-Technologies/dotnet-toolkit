@@ -2,13 +2,11 @@ using System.Data;
 using System.Data.Common;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Domain;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Helpers;
 using Microsoft.Data.SqlClient;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -30,11 +28,10 @@ namespace cl2j.Database.Tests
         private static string[] Lines(ICommandBuilder builder, Type type)
             => [.. builder.GetCreateTableStatement(type).Text.Split('\n').Select(line => line.Trim().TrimStart(','))];
 
-        private static RecordingDbConnection Connect(ICommandBuilder builder, object? scalar = null)
+        private static SingleConnectionDatabase Connect(ICommandBuilder builder, object? scalar = null)
         {
             var connection = new RecordingDbConnection { ParameterFactory = () => new SqlParameter(), ScalarResult = scalar };
-            DatabaseConnectionContext.Attach(connection, new DatabaseContext(builder, new DatabaseOptions(), NullLogger.Instance));
-            return connection;
+            return new SingleConnectionDatabase(builder, connection);
         }
 
         private static Dictionary<string, DbType> Types(DbCommand command)
@@ -53,8 +50,8 @@ namespace cl2j.Database.Tests
             var plain = Connect(TypeHandlerHarness.SqlServer(_ => { }));
             var mapped = Connect(Papers());
 
-            await plain.Update(NewPaper());
-            await mapped.Update(NewPaper());
+            await plain.Table<Paper>().Update(NewPaper(), Token);
+            await mapped.Table<Paper>().Update(NewPaper(), Token);
 
             var before = Types(plain.Commands.Single());
             var after = Types(mapped.Commands.Single());
@@ -132,12 +129,12 @@ namespace cl2j.Database.Tests
         {
             var counting = default(CountingTypeMapper)!;
             var builder = TypeHandlerHarness.SqlServer(b => b.UseTypeMapper(ours => counting = new CountingTypeMapper(ours)));
-            var connection = Connect(builder);
+            var database = Connect(builder);
 
-            await connection.Insert(NewPaper(), Token);
-            await connection.Insert(NewPaper(), Token);
-            await connection.Update(NewPaper());
-            await connection.Update(NewPaper());
+            await database.Table<Paper>().Insert(NewPaper(), Token);
+            await database.Table<Paper>().Insert(NewPaper(), Token);
+            await database.Table<Paper>().Update(NewPaper(), Token);
+            await database.Table<Paper>().Update(NewPaper(), Token);
             _ = Lines(builder, typeof(Paper));
             _ = Lines(builder, typeof(Paper));
             _ = Describe<Paper>(builder).Columns.Select(c => c.DeclaredType).ToList();
@@ -210,7 +207,7 @@ namespace cl2j.Database.Tests
                 throw new InvalidOperationException("no types today");
             })));
 
-            await Connect(builder).Update(NewPaper());
+            await Connect(builder).Table<Paper>().Update(NewPaper(), Token);
             Assert.Null(Column<Paper>(builder, "Id").DeclaredType);
             var exception = Assert.Throws<InvalidOperationException>(() => builder.GetCreateTableStatement(typeof(Paper)));
             Assert.Equal("no types today", exception.Message);
@@ -280,15 +277,15 @@ namespace cl2j.Database.Tests
             var shape = RuntimeRowReader.Shape(Describe<Toggle>(builder));
             Assert.Contains("Active=Active:H", shape, StringComparison.Ordinal);
             Assert.DoesNotContain("Archived=Archived:H", shape, StringComparison.Ordinal);
-            var connection = Connect(builder);
-            connection.ReaderShape = table;
-            var row = Assert.Single(await connection.Query<Toggle>());
+            var database = Connect(builder);
+            database.ReaderShape = table;
+            var row = Assert.Single(await database.Table<Toggle>().Query(Token));
             Assert.True(row.Active);
             Assert.True(row.Archived);
             Assert.Contains("[Active] varchar(max)", Lines(builder, typeof(Toggle)));
 
             var writing = Connect(builder);
-            await writing.Update(new Toggle { Id = 1, Active = true, Archived = true });
+            await writing.Table<Toggle>().Update(new Toggle { Id = 1, Active = true, Archived = true }, Token);
             Assert.Equal("Y", writing.Commands.Single().Parameters["Active"].Value);
             Assert.Equal(true, writing.Commands.Single().Parameters["Archived"].Value);
         }
@@ -329,7 +326,7 @@ namespace cl2j.Database.Tests
             var builder = TypeHandlerHarness.SqlServer(b => b.UseTypeMapper(ours => new FirstOfTypeMappers(DomainTypeMapper.Handlers, ours)));
             var contact = new Contact { Email = new Email("a@b.c") };
 
-            var identity = await Connect(builder, 7m).Insert<Contact, OrderId>(contact);
+            var identity = await Connect(builder, 7m).Table<Contact>().Insert<OrderId>(contact, Token);
 
             Assert.Equal(new OrderId(7), identity);
             Assert.Equal(new OrderId(7), contact.Id);

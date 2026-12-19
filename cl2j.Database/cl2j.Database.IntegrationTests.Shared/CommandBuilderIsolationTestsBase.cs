@@ -11,9 +11,7 @@ namespace cl2j.Database.IntegrationTests
     ///     Two databases of one provider in one container, each describing <see cref="CbiItem"/> in code
     ///     with a table and a column name of its own; the second is registered last. Each operation
     ///     writes and reads with the configuration of the database it was called on: the database
-    ///     hands its own command builder to the operation, which never looks one up from the
-    ///     connection, so a connection that carries no configuration (as a session's will not) still
-    ///     gets the right one.
+    ///     hands its own command builder to the operation, whatever connection the operation runs on.
     /// </summary>
     public abstract class CommandBuilderIsolationTestsBase(IDatabaseFixture fixture) : IAsyncLifetime
     {
@@ -80,9 +78,8 @@ namespace cl2j.Database.IntegrationTests
         [Fact]
         public async Task A_database_whose_connections_carry_no_configuration_still_uses_its_own_command_builder()
         {
-            //The first database's command builder, on connections no database attached itself to:
-            //an operation that looked its builder up from the connection would get the process-wide
-            //one of the provider, which knows neither the table nor the column.
+            //The first database's command builder, on connections that another part of the
+            //application opened: the table and the column come from the builder alone.
             var detached = new DetachedDatabase(((BaseDatabase)first).CommandBuilder!, fixture);
 
             var id = await detached.Table<CbiItem>().Insert<int>(new CbiItem { Label = "detached" }, Cancel);
@@ -96,12 +93,11 @@ namespace cl2j.Database.IntegrationTests
             Assert.Empty(await second.Table<CbiItem>().Query(Cancel));
         }
 
-        //A database with a command builder whose connections are the fixture's own: open, and with
-        //no database configuration attached to them.
+        //A database with a command builder whose connections are the fixture's own, opened by it.
         private sealed class DetachedDatabase(ICommandBuilder commandBuilder, IDatabaseFixture fixture)
             : BaseDatabase(commandBuilder, new DatabaseOptions(), NullLogger.Instance)
         {
-            public override Task<DbConnection> CreateConnection() => fixture.OpenAsync();
+            protected override Task<DbConnection> CreateConnection() => fixture.OpenAsync();
         }
     }
 

@@ -104,8 +104,9 @@ namespace cl2j.Database.IntegrationTests
         private async Task Drop()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists<HostileRow>();
-            await connection.Table<HostileRow>(Copy).DropTableIfExists(Cancel);
+            var session = fixture.Database.Use(connection);
+            await session.Table<HostileRow>().DropTableIfExists();
+            await session.Table<HostileRow>(Copy).DropTableIfExists(Cancel);
         }
 
         private static HostileRow Row(int seed) => new()
@@ -153,55 +154,56 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.BulkInsert<TIn>(DbConnection, IEnumerable`1, CancellationToken, DbTransaction)")]
-        [Exercises("ConnectionExtensions.Delete<TIn>(DbConnection, TIn, CancellationToken, DbTransaction)")]
-        [Exercises("ConnectionExtensions.DeleteKey<TIn>(DbConnection, Object, CancellationToken, DbTransaction)")]
-        [Exercises("ConnectionExtensions.Query<T>(DbConnection, Object, CancellationToken, DbTransaction)")]
-        [Exercises("ConnectionExtensions.Query<T>(DbConnection, String, Object, CancellationToken, DbTransaction)")]
-        [Exercises("ConnectionExtensions.QueryKeys<T>(DbConnection, IEnumerable`1, CancellationToken, DbTransaction)")]
-        [Exercises("ConnectionExtensions.QuerySingle<T>(DbConnection, Object, CancellationToken, DbTransaction)")]
-        [Exercises("ConnectionExtensions.QueryStream<T>(DbConnection, Object, CancellationToken, DbTransaction)")]
-        [Exercises("ConnectionExtensions.Update<TIn>(DbConnection, TIn, CancellationToken, DbTransaction)")]
-        [Exercises("ConnectionExtensions.UpdateColumn<TIn, TValue>(DbConnection, TIn, String, TValue, CancellationToken, DbTransaction)")]
+        [Exercises("DatabaseTable`1.BulkInsert(IEnumerable`1, CancellationToken)")]
+        [Exercises("DatabaseTable`1.Delete(T, CancellationToken)")]
+        [Exercises("DatabaseTable`1.DeleteKey(Object, CancellationToken)")]
+        [Exercises("DatabaseTable`1.Query(Object, CancellationToken)")]
+        [Exercises("IDatabaseSession.Query<T>(String, Object, CancellationToken)")]
+        [Exercises("DatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)")]
+        [Exercises("DatabaseTable`1.QuerySingle(Object, CancellationToken)")]
+        [Exercises("DatabaseTable`1.QueryStream(Object, CancellationToken)")]
+        [Exercises("DatabaseTable`1.Update(T, CancellationToken)")]
+        [Exercises("DatabaseTable`1.UpdateColumn<TValue>(T, String, TValue, CancellationToken)")]
         public async Task Every_operation_works_on_hostile_column_names()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<HostileRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<HostileRow>().CreateTable();
 
             var first = Row(100);
-            await connection.Insert(first, Cancel);
+            await session.Table<HostileRow>().Insert(first, Cancel);
             Assert.True(first.Id > 0);
-            await connection.BulkInsert([Row(200), Row(300)], Cancel);
-            var bulk = (await connection.Query<HostileRow>()).Single(r => r.Space == 200);
+            await session.Table<HostileRow>().BulkInsert([Row(200), Row(300)], Cancel);
+            var bulk = (await session.Table<HostileRow>().Query()).Single(r => r.Space == 200);
             var expected = Row(200);
             expected.Id = bulk.Id;
             Same(expected, bulk);
 
             first.Bracket = "changed";
             first.Dot = 1000;
-            Assert.Equal(1, Convert.ToInt32(await connection.Update(first, Cancel), CultureInfo.InvariantCulture));
-            await connection.UpdateColumn(first, "a]b", "column", Cancel);
+            Assert.Equal(1, Convert.ToInt32(await session.Table<HostileRow>().Update(first, Cancel), CultureInfo.InvariantCulture));
+            await session.Table<HostileRow>().UpdateColumn(first, "a]b", "column", Cancel);
             first.Bracket = "column";
-            await connection.UpdateColumn(first, "x]; DROP TABLE y;--", "statement", Cancel);
+            await session.Table<HostileRow>().UpdateColumn(first, "x]; DROP TABLE y;--", "statement", Cancel);
             first.Statement = "statement";
 
-            Same(first, await connection.QueryKey<HostileRow>(first.Id));
-            Same(first, await connection.QuerySingle<HostileRow>((object)Filter(first), Cancel));
-            Same(first, Assert.Single(await connection.Query<HostileRow>((object)Filter(first), Cancel)));
-            Same(first, Assert.Single(await Read(connection.QueryStream<HostileRow>((object)Filter(first), Cancel))));
-            Assert.Equal(2, (await connection.QueryKeys<HostileRow>([first.Id, bulk.Id], Cancel)).Count);
+            Same(first, await session.Table<HostileRow>().QueryKey(first.Id));
+            Same(first, await session.Table<HostileRow>().QuerySingle((object)Filter(first), Cancel));
+            Same(first, Assert.Single(await session.Table<HostileRow>().Query((object)Filter(first), Cancel)));
+            Same(first, Assert.Single(await Read(session.Table<HostileRow>().QueryStream((object)Filter(first), Cancel))));
+            Assert.Equal(2, (await session.Table<HostileRow>().QueryKeys([first.Id, bulk.Id], Cancel)).Count);
 
             //A parameter object of raw SQL is bound whole, whatever its other columns are named.
-            var accented = CommandBuilderFactory.GetCommandBuilder(connection).DatabaseFormatter.FormatColumnName("Café");
-            var sql = connection.BuildSelectStatement<HostileRow>($"WHERE {accented} = @Café");
-            Same(first, Assert.Single(await connection.Query<HostileRow>(sql, first, Cancel)));
+            var accented = fixture.CommandBuilder.DatabaseFormatter.FormatColumnName("Café");
+            var sql = await session.Table<HostileRow>().BuildSelectStatement($"WHERE {accented} = @Café");
+            Same(first, Assert.Single(await session.Query<HostileRow>(sql, first, Cancel)));
 
-            Assert.Equal(1, Convert.ToInt32(await connection.Delete(bulk, Cancel), CultureInfo.InvariantCulture));
-            Assert.Equal(1, Convert.ToInt32(await connection.DeleteKey<HostileRow>(first.Id, Cancel), CultureInfo.InvariantCulture));
-            Assert.Equal(300, Assert.Single(await connection.Query<HostileRow>()).Space);
+            Assert.Equal(1, Convert.ToInt32(await session.Table<HostileRow>().Delete(bulk, Cancel), CultureInfo.InvariantCulture));
+            Assert.Equal(1, Convert.ToInt32(await session.Table<HostileRow>().DeleteKey(first.Id, Cancel), CultureInfo.InvariantCulture));
+            Assert.Equal(300, Assert.Single(await session.Table<HostileRow>().Query()).Space);
 
-            await connection.DropTable<HostileRow>();
-            Assert.False(await connection.TableExists<HostileRow>());
+            await session.Table<HostileRow>().DropTable();
+            Assert.False(await session.Table<HostileRow>().TableExists());
         }
 
         //The rule of a provider says which names its driver reads. Here the server is asked, with
@@ -210,7 +212,7 @@ namespace cl2j.Database.IntegrationTests
         public async Task Every_column_name_kept_for_a_parameter_is_read_by_the_server()
         {
             await using var connection = await fixture.OpenAsync();
-            var formatter = CommandBuilderFactory.GetCommandBuilder(connection).DatabaseFormatter;
+            var formatter = fixture.CommandBuilder.DatabaseFormatter;
             var characters = Enumerable.Range(1, char.MaxValue).Select(i => (char)i).Where(c => !char.IsSurrogate(c));
             var kept = 0;
 
@@ -250,7 +252,8 @@ namespace cl2j.Database.IntegrationTests
         public async Task Every_operation_works_on_hostile_column_names_through_a_view()
         {
             await using var connection = await fixture.OpenAsync();
-            var view = connection.Table<HostileRow>(Copy);
+            var session = fixture.Database.Use(connection);
+            var view = session.Table<HostileRow>(Copy);
             await view.CreateTable(Cancel);
 
             var first = Row(100);

@@ -99,7 +99,8 @@ Whoever opened the connection closes it.
   and how it chooses.
 
 ```cs
-await using var connection = await database.CreateConnection();      // or the connection another library opened
+await using var owner = await database.OpenSession();
+var connection = owner.Connection;                                   // or the connection another library opened
 await using var transaction = await connection.BeginTransactionAsync();
 
 await using (var session = database.Use(connection, transaction))

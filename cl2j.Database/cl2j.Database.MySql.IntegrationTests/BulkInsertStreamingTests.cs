@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.Exceptions;
 using cl2j.Database.IntegrationTests;
 using MySqlConnector;
@@ -66,10 +67,10 @@ namespace cl2j.Database.MySql.IntegrationTests
             //The provider's builder, as an application reaches it: registered with the database, which the
             //set up of this class has done.
             await using var mySqlConnection = new MySqlConnection();
-            var builder = CommandBuilderFactory.GetCommandBuilder(mySqlConnection);
+            var builder = fixture.CommandBuilder;
 
             var failure = await Assert.ThrowsAsync<DatabaseException>(
-                () => builder.BulkInsert(connection, [new Line()], TestContext.Current.CancellationToken));
+                () => builder.BulkInsert(connection, [new Line()], new DatabaseOptions(), TestContext.Current.CancellationToken));
 
             Assert.Equal("MySqlConnection required. 'OtherConnection' received.", failure.Message);
         }

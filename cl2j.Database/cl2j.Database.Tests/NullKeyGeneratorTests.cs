@@ -1,10 +1,8 @@
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Keys;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -18,11 +16,10 @@ namespace cl2j.Database.Tests
     {
         private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-        private static RecordingDbConnection Connect(ICommandBuilder builder)
+        private static SingleConnectionDatabase Connect(ICommandBuilder builder)
         {
             var connection = new RecordingDbConnection();
-            DatabaseConnectionContext.Attach(connection, new DatabaseContext(builder, new DatabaseOptions(), NullLogger.Instance));
-            return connection;
+            return new SingleConnectionDatabase(builder, connection);
         }
 
         private static void AssertNamesTheGeneratorAndTheKey(DatabaseException exception)
@@ -34,21 +31,21 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task Insert_refuses_a_null_key_and_sends_nothing()
         {
-            var connection = Connect(new TestProviderCommandBuilder());
+            var database = Connect(new TestProviderCommandBuilder());
 
-            var exception = await Assert.ThrowsAsync<DatabaseException>(() => connection.Insert(new NkRow(), Token));
+            var exception = await Assert.ThrowsAsync<DatabaseException>(() => database.Table<NkRow>().Insert(new NkRow(), Token));
 
             AssertNamesTheGeneratorAndTheKey(exception);
-            Assert.Empty(connection.Commands);
+            Assert.Empty(database.Commands);
         }
 
         [Fact]
         public async Task BulkInsert_refuses_a_null_key_and_writes_nothing()
         {
             var builder = new TestProviderCommandBuilder();
-            var connection = Connect(builder);
+            var database = Connect(builder);
 
-            var exception = await Assert.ThrowsAsync<DatabaseException>(() => connection.BulkInsert([new NkRow()], Token));
+            var exception = await Assert.ThrowsAsync<DatabaseException>(() => database.Table<NkRow>().BulkInsert([new NkRow()], Token));
 
             AssertNamesTheGeneratorAndTheKey(exception);
             Assert.Null(builder.LastBulk);
@@ -57,9 +54,9 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task NewKey_of_TKey_refuses_a_null_key()
         {
-            var connection = Connect(new TestProviderCommandBuilder());
+            var database = Connect(new TestProviderCommandBuilder());
 
-            var exception = await Assert.ThrowsAsync<DatabaseException>(() => connection.Table<NkRow>().NewKey<string>(Token));
+            var exception = await Assert.ThrowsAsync<DatabaseException>(() => database.Table<NkRow>().NewKey<string>(Token));
 
             AssertNamesTheGeneratorAndTheKey(exception);
         }
@@ -77,9 +74,9 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task NewKey_of_a_string_refuses_a_null_key()
         {
-            var connection = Connect(new TestProviderCommandBuilder());
+            var database = Connect(new TestProviderCommandBuilder());
 
-            var exception = await Assert.ThrowsAsync<DatabaseException>(() => connection.NewKey<NkRow>());
+            var exception = await Assert.ThrowsAsync<DatabaseException>(() => database.Table<NkRow>().NewKey(Token));
 
             AssertNamesTheGeneratorAndTheKey(exception);
         }

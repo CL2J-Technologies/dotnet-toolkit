@@ -106,8 +106,8 @@ namespace cl2j.Database.CommandBuilders
 
         /// <summary>
         ///     True when this builder serves the connection, which is how
-        ///     <see cref="CommandBuilderFactory.GetCommandBuilder"/> picks one. Test the connection's
-        ///     type: SQL Server <c>connection is SqlConnection</c>, MySQL <c>MySqlConnection</c>,
+        ///     <see cref="Databases.IDatabase.Use"/> refuses a connection of another provider. Test the
+        ///     connection's type: SQL Server <c>connection is SqlConnection</c>, MySQL <c>MySqlConnection</c>,
         ///     PostgreSQL <c>NpgsqlConnection</c>.
         /// </summary>
         public abstract bool Support(DbConnection connection);
@@ -443,16 +443,18 @@ namespace cl2j.Database.CommandBuilders
         ///     <c>INSERT</c> would write (everything except what the server supplies, see
         ///     <see cref="IsServerSuppliedType"/>) and hands
         ///     <see cref="WriteBulkAsync"/> a reader over the items, which are read as they are
-        ///     written. The timeout is that of the configuration of the connection; an operation of a
-        ///     database, a session or a table view gives its own. Not virtual: a provider's work goes
-        ///     in <see cref="WriteBulkAsync"/>.
+        ///     written. The timeout is that of <paramref name="options"/>; an operation of a
+        ///     database, a session or a table view passes the options of its database. Not virtual: a
+        ///     provider's work goes in <see cref="WriteBulkAsync"/>.
         /// </summary>
-        public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, CancellationToken cancellationToken, DbTransaction? transaction = null)
-            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, connection.GetDatabaseOptions(), transaction, cancellationToken);
+        /// <exception cref="ArgumentNullException"><paramref name="items"/> or <paramref name="options"/> is null.</exception>
+        public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, DatabaseOptions options, CancellationToken cancellationToken, DbTransaction? transaction = null)
+            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, options, transaction, cancellationToken);
 
         internal async Task BulkInsertInto<TIn>(DbConnection connection, TableDescriptor tableDescriptor, IEnumerable<TIn> items, DatabaseOptions options, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(items);
+            ArgumentNullException.ThrowIfNull(options);
 
             //The same columns as INSERT: only the keys the server fills in are left out.
             var columns = tableDescriptor.Columns.Where(c => c.KeySource != KeySource.Server).ToList();
@@ -466,15 +468,14 @@ namespace cl2j.Database.CommandBuilders
         }
 
         //This builder, when the BulkInsert the interface calls is the one of this class: the library
-        //then calls BulkInsertInto, with what the interface cannot carry (a table, the options of the
-        //operation, items it has not read). A class that implements the interface again is called
-        //through it.
+        //then calls BulkInsertInto, with what the interface cannot carry (a table, items it has not
+        //read). A class that implements the interface again is called through it.
         internal static RelationalCommandBuilder? BulkInsertingAsHere<TIn>(ICommandBuilder commandBuilder)
         {
             if (commandBuilder is not RelationalCommandBuilder relational)
                 return null;
 
-            Func<DbConnection, IEnumerable<TIn>, CancellationToken, DbTransaction?, Task> bulkInsert = commandBuilder.BulkInsert;
+            Func<DbConnection, IEnumerable<TIn>, DatabaseOptions, CancellationToken, DbTransaction?, Task> bulkInsert = commandBuilder.BulkInsert;
             return bulkInsert.Method.DeclaringType == typeof(RelationalCommandBuilder) ? relational : null;
         }
 

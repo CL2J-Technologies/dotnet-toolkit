@@ -1,5 +1,4 @@
 ﻿using cl2j.Database.CommandBuilders;
-using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -14,8 +13,7 @@ namespace cl2j.Database.Tests
     {
         private static ICommandBuilder Builder()
         {
-            TestProviders.RegisterSqlServer();
-            return CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
+            return TestProviders.SqlServerBuilder();
         }
 
         //CREATE TABLE is built with AppendLine, so its line endings follow the machine. Normalise,

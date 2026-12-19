@@ -43,11 +43,21 @@ namespace cl2j.Database.IntegrationTests
         /// <summary>
         ///     A new open connection to the test server. Each test gets its own rather than
         ///     sharing one, so a test that leaves a transaction open cannot poison the next. The
-        ///     caller disposes it. The connection must be one the provider's command builder
-        ///     supports (<see cref="CommandBuilders.CommandBuilderFactory"/>), which means the
-        ///     provider has registered it before the first test runs.
+        ///     caller disposes it, and uses the library on it through <see cref="Database"/>.
         /// </summary>
         Task<DbConnection> OpenAsync();
+
+        /// <summary>
+        ///     The database the tests use their own connections through:
+        ///     <c>Database.Use(connection)</c>. Default options, no logger.
+        /// </summary>
+        IDatabase Database { get; }
+
+        /// <summary>
+        ///     The command builder of <see cref="Database"/>, for a test that describes a type or
+        ///     quotes a name as the provider does.
+        /// </summary>
+        CommandBuilders.ICommandBuilder CommandBuilder { get; }
 
         /// <summary>
         ///     The provider's <see cref="IDatabase"/> implementation, built the way the README
@@ -73,7 +83,7 @@ namespace cl2j.Database.IntegrationTests
 
         /// <summary>
         ///     The exact type of the connection <see cref="OpenAsync"/> returns and of the one the
-        ///     provider's <see cref="IDatabase.CreateConnection"/> returns, for instance
+        ///     provider's database gives its sessions, for instance
         ///     <c>typeof(SqlConnection)</c>. Compared by exact type, not assignability.
         /// </summary>
         Type ConnectionType { get; }

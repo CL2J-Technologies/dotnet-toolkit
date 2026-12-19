@@ -1,7 +1,6 @@
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Keys;
-using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -15,8 +14,7 @@ namespace cl2j.Database.Tests
     {
         private static ICommandBuilder SqlServerBuilder()
         {
-            TestProviders.RegisterSqlServer();
-            return CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
+            return TestProviders.SqlServerBuilder();
         }
 
         private static string CreateTable(Type type)

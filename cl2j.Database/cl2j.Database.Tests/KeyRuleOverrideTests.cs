@@ -95,8 +95,8 @@ namespace cl2j.Database.Tests
         }
 
         //A connection that carries the builder, as those of a registered database do.
-        private static RecordingDbConnection Connection(ICommandBuilder builder, object? scalar = null)
-            => new RecordingDatabase(builder) { Configure = connection => connection.ScalarResult = scalar }.Open();
+        private static SingleConnectionDatabase Connection(ICommandBuilder builder, object? scalar = null)
+            => new(builder, new RecordingDbConnection { ScalarResult = scalar });
 
         private static TableDescriptor Describe<T>(ICommandBuilder builder)
             => TableDescriptorFactory.Create(typeof(T), builder.DatabaseFormatter);
@@ -106,14 +106,14 @@ namespace cl2j.Database.Tests
         //The insert statement the library ran and the item as it was left.
         private static async Task<string> Insert<T>(ICommandBuilder builder, T item, object? scalar, string? table = null)
         {
-            var connection = Connection(builder, scalar);
+            var database = Connection(builder, scalar);
 
             if (table is null)
-                await connection.Insert(item, Token);
+                await database.Table<T>().Insert(item, Token);
             else
-                await connection.Table<T>(table).Insert(item, Token);
+                await database.Table<T>(table).Insert(item, Token);
 
-            return Assert.Single(connection.Commands).CommandText;
+            return Assert.Single(database.Commands).CommandText;
         }
 
         /// <summary>A provider that only adds the string to the keys its server supplies.</summary>
@@ -153,14 +153,14 @@ namespace cl2j.Database.Tests
         public async Task An_insert_asked_for_a_value_leaves_a_string_key_the_server_supplies_as_it_was(string? table)
         {
             var item = new Ticket { Id = "mine" };
-            var connection = Connection(new SuppliesStrings(), 0UL);
+            var database = Connection(new SuppliesStrings(), 0UL);
 
             if (table is null)
-                await connection.Insert<Ticket, string>(item);
+                await database.Table<Ticket>().Insert<string>(item, Token);
             else
-                await connection.Table<Ticket>(table).Insert<string>(item, Token);
+                await database.Table<Ticket>(table).Insert<string>(item, Token);
 
-            Assert.DoesNotContain("SELECT ID()", Assert.Single(connection.Commands).CommandText);
+            Assert.DoesNotContain("SELECT ID()", Assert.Single(database.Commands).CommandText);
             Assert.Equal("mine", item.Id);
         }
 
@@ -170,13 +170,13 @@ namespace cl2j.Database.Tests
         public async Task A_bulk_insert_leaves_out_a_string_key_the_server_supplies_and_keeps_it_on_the_item(string? table)
         {
             var builder = new SuppliesStrings();
-            var connection = Connection(builder);
+            var database = Connection(builder);
             var item = new Ticket { Id = "mine" };
 
             if (table is null)
-                await connection.BulkInsert([item], Token);
+                await database.Table<Ticket>().BulkInsert([item], Token);
             else
-                await connection.Table<Ticket>(table).BulkInsert([item], Token);
+                await database.Table<Ticket>(table).BulkInsert([item], Token);
 
             Assert.Equal(["Position"], builder.LastBulk!.Columns.Select(c => c.Name));
             Assert.Equal("mine", item.Id);
@@ -287,7 +287,7 @@ namespace cl2j.Database.Tests
         public async Task A_bulk_insert_writes_the_columns_the_rules_leave_in(string? table)
         {
             var builder = OwnRules();
-            var connection = Connection(builder);
+            var database = Connection(builder);
 
             await Bulk(new Reading { Id = 5 });
             Assert.Equal(["Id", "Position"], builder.LastBulk!.Columns.Select(c => c.Name));
@@ -298,8 +298,8 @@ namespace cl2j.Database.Tests
 
             Task Bulk<T>(T item)
                 => table is null
-                    ? connection.BulkInsert([item], Token)
-                    : connection.Table<T>(table).BulkInsert([item], Token);
+                    ? database.Table<T>().BulkInsert([item], Token)
+                    : database.Table<T>(table).BulkInsert([item], Token);
         }
 
         [Theory]
@@ -361,9 +361,9 @@ namespace cl2j.Database.Tests
                 readsBack: _ => true,
                 mapper: builtIn => new FirstOfTypeMappers(new FunctionTypeMapper(c => c.Name == "Id" ? new CustomerIdHandler() : null), builtIn));
             var given = Guid.NewGuid();
-            var connection = Connection(builder, given);
+            var database = Connection(builder, given);
 
-            var returned = await connection.Insert<Account, CustomerId>(new Account());
+            var returned = await database.Table<Account>().Insert<CustomerId>(new Account(), Token);
 
             Assert.Equal(new CustomerId(given), returned);
         }

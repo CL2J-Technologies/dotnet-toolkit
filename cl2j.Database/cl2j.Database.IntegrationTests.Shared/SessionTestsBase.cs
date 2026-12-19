@@ -91,7 +91,7 @@ namespace cl2j.Database.IntegrationTests
         {
             await using var connection = await fixture.OpenAsync();
             await using var command = connection.CreateCommand();
-            command.CommandText = TestSql.Quote(connection, CommittedCountSql);
+            command.CommandText = TestSql.Quote(fixture, CommittedCountSql);
             var parameter = command.CreateParameter();
             parameter.ParameterName = "@Id";
             parameter.Value = id;
@@ -207,8 +207,8 @@ namespace cl2j.Database.IntegrationTests
 
             await using (var session = await database.BeginTransaction(cancellationToken: Cancel))
             {
-                var insert = TestSql.Quote(session.Connection, "INSERT INTO [SessionRows] ([Id],[Label]) VALUES (@Id, @Label)");
-                var select = TestSql.Quote(session.Connection, "SELECT [Id],[Label] FROM [SessionRows] WHERE [Label] = @Label");
+                var insert = TestSql.Quote(fixture, "INSERT INTO [SessionRows] ([Id],[Label]) VALUES (@Id, @Label)");
+                var select = TestSql.Quote(fixture, "SELECT [Id],[Label] FROM [SessionRows] WHERE [Label] = @Label");
 
                 Assert.Equal(1, await session.Execute(insert, new { row.Id, row.Label }, Cancel));
 
@@ -232,7 +232,7 @@ namespace cl2j.Database.IntegrationTests
             await using var session = await database.BeginTransaction(cancellationToken: Cancel);
             await session.Table<SessionRow>().BulkInsert(rows, Cancel);
 
-            var select = TestSql.Quote(session.Connection, "SELECT [Id],[Label] FROM [SessionRows] WHERE [Label] = @Label");
+            var select = TestSql.Quote(fixture, "SELECT [Id],[Label] FROM [SessionRows] WHERE [Label] = @Label");
             var read = new List<string>();
             await foreach (var row in session.QueryStream<SessionRow>(select, new { Label = "stream" }, Cancel))
                 read.Add(row.Id);
@@ -253,7 +253,7 @@ namespace cl2j.Database.IntegrationTests
                 Assert.Same(connection, session.Connection);
                 Assert.Same(transaction, session.Transaction);
                 await session.Table<SessionRow>().Insert(row, Cancel);
-                Assert.Equal(1, await session.Execute(TestSql.Quote(connection, "UPDATE [SessionRows] SET [Label] = @Label WHERE [Id] = @Id"), new { row.Id, Label = "used again" }, Cancel));
+                Assert.Equal(1, await session.Execute(TestSql.Quote(fixture, "UPDATE [SessionRows] SET [Label] = @Label WHERE [Id] = @Id"), new { row.Id, Label = "used again" }, Cancel));
             }
 
             //Disposing the session committed nothing, rolled nothing back, and left the connection open.
@@ -271,16 +271,15 @@ namespace cl2j.Database.IntegrationTests
         {
             var row = NewRow("kept open");
             await using var connection = await fixture.OpenAsync();
+            var on = fixture.Database.Use(connection);
 
             await using (var session = database.Use(connection))
             {
-                Assert.False(connection.TryGetDatabaseContext(out _));
                 await session.Table<SessionRow>().Insert(row, Cancel);
-                Assert.False(connection.TryGetDatabaseContext(out _));
             }
 
             Assert.Equal(ConnectionState.Open, connection.State);
-            Assert.Equal("kept open", (await connection.Table<SessionRow>().QueryKey(row.Id, Cancel))!.Label);
+            Assert.Equal("kept open", (await on.Table<SessionRow>().QueryKey(row.Id, Cancel))!.Label);
         }
 
         [Fact]
@@ -294,6 +293,33 @@ namespace cl2j.Database.IntegrationTests
 
             Assert.Contains("connection", thrown.Message, StringComparison.Ordinal);
             Assert.Equal(ConnectionState.Closed, connection.State);
+        }
+
+        //A session never opens a connection, whether it was closed before Use or behind the session.
+        [Fact]
+        public async Task A_use_session_over_a_closed_connection_gives_a_DatabaseException_and_never_opens_it()
+        {
+            await using var connection = await fixture.OpenAsync();
+            await connection.CloseAsync();
+            await using var session = database.Use(connection);
+
+            var thrown = await Assert.ThrowsAsync<DatabaseException>(() => session.Table<SessionRow>().Insert(NewRow("closed"), Cancel));
+            await Assert.ThrowsAsync<DatabaseException>(() => session.Execute("SELECT 1", cancellationToken: Cancel));
+
+            Assert.Contains("connection", thrown.Message, StringComparison.Ordinal);
+            Assert.Equal(ConnectionState.Closed, connection.State);
+        }
+
+        [Fact]
+        public async Task Use_refuses_a_transaction_of_another_connection()
+        {
+            await using var connection = await fixture.OpenAsync();
+            await using var other = await fixture.OpenAsync();
+            await using var foreign = await other.BeginTransactionAsync(Cancel);
+
+            var thrown = Assert.Throws<ArgumentException>(() => database.Use(connection, foreign));
+
+            Assert.Equal("transaction", thrown.ParamName);
         }
 
         [Fact]
@@ -343,7 +369,7 @@ namespace cl2j.Database.IntegrationTests
             await transaction.DisposeAsync();
 
             Assert.Equal(AfterDispose, StateOf(transaction));
-            var thrown = await Assert.ThrowsAsync<DatabaseException>(() => session.Execute(TestSql.Quote(connection, "DELETE FROM [SessionRows]"), cancellationToken: Cancel));
+            var thrown = await Assert.ThrowsAsync<DatabaseException>(() => session.Execute(TestSql.Quote(fixture, "DELETE FROM [SessionRows]"), cancellationToken: Cancel));
 
             Assert.Contains("transaction", thrown.Message, StringComparison.Ordinal);
         }
@@ -364,8 +390,8 @@ namespace cl2j.Database.IntegrationTests
         public async Task Two_databases_of_one_provider_used_over_unattached_connections_each_use_their_own_configuration()
         {
             //Each database describes the class in code with a table and a column of its own. Through
-            //Use, over connections no database attached itself to, each writes and reads its own: the
-            //session takes the command builder of its database, never one looked up from the connection.
+            //Use, over connections the caller opened, each writes and reads its own: the session takes
+            //the command builder of its database.
             var services = new ServiceCollection();
             fixture.AddDatabase(services, "session_first", o => o.ConnectionString = fixture.ConnectionString)
                 .Entity<SessionIsoItem>(e =>
@@ -407,7 +433,6 @@ namespace cl2j.Database.IntegrationTests
                     await session.Table<SessionIsoItem>().Insert(new SessionIsoItem { Label = "second" }, Cancel);
                     Assert.Contains("SecondLabel", await session.Table<SessionIsoItem>().BuildSelectStatement(cancellationToken: Cancel), StringComparison.Ordinal);
                     Assert.Equal(["second"], (await session.Table<SessionIsoItem>().Query(Cancel)).Select(i => i.Label));
-                    Assert.False(connection.TryGetDatabaseContext(out _));
                 }
 
                 Assert.Equal(["first"], (await first.Table<SessionIsoItem>().Query(Cancel)).Select(i => i.Label));

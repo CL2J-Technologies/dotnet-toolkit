@@ -1,4 +1,5 @@
 ﻿using System.Data.Common;
+using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 
 namespace cl2j.Database.CommandBuilders
@@ -24,7 +25,16 @@ namespace cl2j.Database.CommandBuilders
         TextStatement GetQueryByKeyStatement(Type type);
         TextStatement GetQueryByKeysStatement(Type type, IEnumerable<object> values);
 
-        Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, CancellationToken cancellationToken, DbTransaction? transaction = null);
+        /// <summary>
+        ///     Inserts the items on a connection the caller holds, in <paramref name="transaction"/>
+        ///     when one is given.
+        /// </summary>
+        /// <param name="connection">The connection to write on.</param>
+        /// <param name="items">The rows.</param>
+        /// <param name="options">The options of the database the operation runs for, which give the bulk insert timeout.</param>
+        /// <param name="cancellationToken">Cancellation of the write.</param>
+        /// <param name="transaction">The transaction of <paramref name="connection"/> to write in.</param>
+        Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, DatabaseOptions options, CancellationToken cancellationToken, DbTransaction? transaction = null);
 
         /// <summary>
         ///     The most keys a single query-by-keys statement may carry. A longer list is split

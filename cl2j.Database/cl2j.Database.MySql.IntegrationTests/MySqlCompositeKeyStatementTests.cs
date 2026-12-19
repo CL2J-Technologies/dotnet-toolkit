@@ -42,12 +42,9 @@ namespace cl2j.Database.MySql.IntegrationTests
             Assert.Contains("A string key needs a Length: [Column(Length = 50)]", ex.Message, StringComparison.Ordinal);
         }
 
-        private static ICommandBuilder Builder()
+        private static MySqlCommandBuilder Builder()
         {
-#pragma warning disable CS0618 // The static registry is what resolves a bare connection here.
-            cl2j.Database.MySql.MySql.Register();
-#pragma warning restore CS0618
-            return CommandBuilderFactory.GetCommandBuilder(new MySqlConnection());
+            return new MySqlCommandBuilder();
         }
 
         private static string Normalise(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);

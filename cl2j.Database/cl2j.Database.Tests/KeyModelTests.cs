@@ -1,6 +1,5 @@
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
-using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Domain;
 using cl2j.Database.Exceptions;
@@ -9,7 +8,6 @@ using cl2j.Database.Keys;
 using cl2j.Database.SqlServer;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -26,8 +24,7 @@ namespace cl2j.Database.Tests
 
         private static ICommandBuilder SqlServerBuilder()
         {
-            TestProviders.RegisterSqlServer();
-            return CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
+            return TestProviders.SqlServerBuilder();
         }
 
         private static TableDescriptor Describe(Type type) => TableDescriptorFactory.Create(type, SqlServerBuilder().DatabaseFormatter);
@@ -47,11 +44,10 @@ namespace cl2j.Database.Tests
             return (provider, provider.GetRequiredService<ICommandBuilder>());
         }
 
-        private static RecordingDbConnection Connect(ICommandBuilder builder)
+        private static SingleConnectionDatabase Connect(ICommandBuilder builder)
         {
             var connection = new RecordingDbConnection { ParameterFactory = () => new SqlParameter() };
-            DatabaseConnectionContext.Attach(connection, new DatabaseContext(builder, new DatabaseOptions(), NullLogger.Instance));
-            return connection;
+            return new SingleConnectionDatabase(builder, connection);
         }
 
         private static object? Bound(RecordingDbCommand command, string name)
@@ -326,28 +322,28 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task Insert_replaces_a_generator_key_with_a_new_one()
         {
-            var connection = Connect(SqlServerBuilder());
+            var database = Connect(SqlServerBuilder());
             var preset = Guid.NewGuid();
             var row = new GeneratedGuidRow { Id = preset, Label = "a" };
 
-            await connection.Insert(row, Token);
+            await database.Table<GeneratedGuidRow>().Insert(row, Token);
 
             Assert.NotEqual(preset, row.Id);
             Assert.Equal(7, row.Id.Version);
-            Assert.Equal(row.Id, Bound(connection.Commands.Single(), "Id"));
+            Assert.Equal(row.Id, Bound(database.Commands.Single(), "Id"));
         }
 
         [Fact]
         public async Task Insert_sends_a_caller_key_as_set_even_when_it_has_a_generator()
         {
-            var connection = Connect(SqlServerBuilder());
+            var database = Connect(SqlServerBuilder());
             var preset = Guid.NewGuid();
             var row = new CallerWithGeneratorRow { Id = preset };
 
-            await connection.Insert(row, Token);
+            await database.Table<CallerWithGeneratorRow>().Insert(row, Token);
 
             Assert.Equal(preset, row.Id);
-            Assert.Equal(preset, Bound(connection.Commands.Single(), "Id"));
+            Assert.Equal(preset, Bound(database.Commands.Single(), "Id"));
         }
 
         [Fact]
@@ -356,23 +352,23 @@ namespace cl2j.Database.Tests
             var (provider, builder) = Container();
             using (provider)
             {
-                var connection = Connect(builder);
+                var database = Connect(builder);
                 var row = new TypedIdGeneratedRow();
 
-                await connection.Insert(row, Token);
+                await database.Table<TypedIdGeneratedRow>().Insert(row, Token);
 
                 Assert.Equal(7, row.Id.Value.Version);
-                Assert.Equal(row.Id.Value, Bound(connection.Commands.Single(), "Id"));
+                Assert.Equal(row.Id.Value, Bound(database.Commands.Single(), "Id"));
             }
         }
 
         [Fact]
         public async Task Insert_sets_a_value_of_the_property_type_as_it_is()
         {
-            var connection = Connect(SqlServerBuilder());
+            var database = Connect(SqlServerBuilder());
             var row = new TypedIdOwnGeneratorRow();
 
-            await connection.Insert(row, Token);
+            await database.Table<TypedIdOwnGeneratorRow>().Insert(row, Token);
 
             Assert.Equal(CustomerIdGenerator.Value, row.Id);
         }
@@ -381,16 +377,16 @@ namespace cl2j.Database.Tests
         public async Task BulkInsert_generates_one_key_per_row_and_leaves_out_server_keys()
         {
             var builder = new TestProviderCommandBuilder();
-            var connection = Connect(builder);
+            var database = Connect(builder);
             GeneratedGuidRow[] rows = [new() { Label = "a" }, new() { Label = "b" }, new() { Label = "c" }];
 
-            await connection.BulkInsert(rows, Token);
+            await database.Table<GeneratedGuidRow>().BulkInsert(rows, Token);
 
             Assert.Equal(3, rows.Select(r => r.Id).Distinct().Count());
             Assert.All(rows, r => Assert.Equal(7, r.Id.Version));
             Assert.Equal(rows.Select(r => (object)r.Id), builder.LastBulk!.Rows.Rows.Cast<System.Data.DataRow>().Select(r => r["Id"]));
 
-            await connection.BulkInsert([new ServerIntRow { Label = "x" }], Token);
+            await database.Table<ServerIntRow>().BulkInsert([new ServerIntRow { Label = "x" }], Token);
             Assert.Equal(["Label"], builder.LastBulk!.Columns.Select(c => c.Name));
         }
 
@@ -398,10 +394,10 @@ namespace cl2j.Database.Tests
         public async Task BulkInsert_sends_a_caller_key_as_set()
         {
             var builder = new TestProviderCommandBuilder();
-            var connection = Connect(builder);
+            var database = Connect(builder);
             var preset = Guid.NewGuid();
 
-            await connection.BulkInsert([new CallerWithGeneratorRow { Id = preset }], Token);
+            await database.Table<CallerWithGeneratorRow>().BulkInsert([new CallerWithGeneratorRow { Id = preset }], Token);
 
             Assert.Equal(preset, builder.LastBulk!.Rows.Rows[0]["Id"]);
         }
@@ -413,10 +409,10 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task NewKey_of_TKey_returns_a_value_from_the_only_key_generator()
         {
-            var connection = Connect(SqlServerBuilder());
+            var database = Connect(SqlServerBuilder());
 
-            var generated = await connection.Table<GeneratedGuidRow>().NewKey<Guid>(Token);
-            var caller = await connection.Table<CallerWithGeneratorRow>().NewKey<Guid>(Token);
+            var generated = await database.Table<GeneratedGuidRow>().NewKey<Guid>(Token);
+            var caller = await database.Table<CallerWithGeneratorRow>().NewKey<Guid>(Token);
 
             Assert.Equal(7, generated.Version);
             Assert.Equal(7, caller.Version);
@@ -425,9 +421,9 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task NewKey_of_TKey_refuses_a_type_with_no_key_generator()
         {
-            var connection = Connect(SqlServerBuilder());
+            var database = Connect(SqlServerBuilder());
 
-            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => connection.Table<PlainStringKeyRow>().NewKey<string>(Token));
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => database.Table<PlainStringKeyRow>().NewKey<string>(Token));
 
             Assert.Contains("PlainStringKeyRow", exception.Message, StringComparison.Ordinal);
             Assert.Contains("no key generator", exception.Message, StringComparison.Ordinal);
@@ -436,9 +432,9 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task NewKey_of_TKey_refuses_a_type_with_two_key_generators()
         {
-            var connection = Connect(SqlServerBuilder());
+            var database = Connect(SqlServerBuilder());
 
-            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => connection.Table<TwoGeneratorsRow>().NewKey<Guid>(Token));
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => database.Table<TwoGeneratorsRow>().NewKey<Guid>(Token));
 
             Assert.Contains("2 keys with a key generator (Id, Batch)", exception.Message, StringComparison.Ordinal);
         }
@@ -446,9 +442,9 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task NewKey_of_TKey_refuses_a_type_the_key_is_not()
         {
-            var connection = Connect(SqlServerBuilder());
+            var database = Connect(SqlServerBuilder());
 
-            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => connection.Table<GeneratedGuidRow>().NewKey<long>(Token));
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => database.Table<GeneratedGuidRow>().NewKey<long>(Token));
 
             Assert.Contains("Guid", exception.Message, StringComparison.Ordinal);
             Assert.Contains("Int64", exception.Message, StringComparison.Ordinal);
@@ -460,10 +456,10 @@ namespace cl2j.Database.Tests
             var (provider, builder) = Container();
             using (provider)
             {
-                var connection = Connect(builder);
+                var database = Connect(builder);
 
-                var typed = await connection.Table<TypedIdGeneratedRow>().NewKey<CustomerId>(Token);
-                var stored = await connection.Table<TypedIdGeneratedRow>().NewKey<Guid>(Token);
+                var typed = await database.Table<TypedIdGeneratedRow>().NewKey<CustomerId>(Token);
+                var stored = await database.Table<TypedIdGeneratedRow>().NewKey<Guid>(Token);
 
                 Assert.Equal(7, typed.Value.Version);
                 Assert.Equal(7, stored.Version);
@@ -473,18 +469,18 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task NewKey_of_a_string_still_serves_a_67_generated_key()
         {
-            var connection = Connect(SqlServerBuilder());
+            var database = Connect(SqlServerBuilder());
 
-            Assert.StartsWith("au_", await connection.Table<AutoRow>().NewKey(Token), StringComparison.Ordinal);
-            Assert.StartsWith("se_", await connection.NewKey<SelfRow>(), StringComparison.Ordinal);
+            Assert.StartsWith("au_", await database.Table<AutoRow>().NewKey(Token), StringComparison.Ordinal);
+            Assert.StartsWith("se_", await database.Table<SelfRow>().NewKey(Token), StringComparison.Ordinal);
         }
 
         [Fact]
         public async Task NewKey_of_a_string_names_NewKey_of_TKey_for_a_key_of_another_type()
         {
-            var connection = Connect(SqlServerBuilder());
+            var database = Connect(SqlServerBuilder());
 
-            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => connection.Table<GeneratedGuidRow>().NewKey(Token));
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => database.Table<GeneratedGuidRow>().NewKey(Token));
 
             Assert.Contains("NewKey<TKey>", exception.Message, StringComparison.Ordinal);
         }
@@ -492,9 +488,9 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task NewKey_of_a_string_still_refuses_a_type_with_nothing_to_generate()
         {
-            var connection = Connect(SqlServerBuilder());
+            var database = Connect(SqlServerBuilder());
 
-            await Assert.ThrowsAsync<DatabaseException>(() => connection.NewKey<PlainIntKeyRow>());
+            await Assert.ThrowsAsync<DatabaseException>(() => database.Table<PlainIntKeyRow>().NewKey(Token));
         }
 
         #endregion

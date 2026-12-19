@@ -20,30 +20,32 @@ namespace cl2j.Database.IntegrationTests
     /// </summary>
     public abstract class KeySemanticsTestsBase(IDatabaseFixture fixture) : IAsyncLifetime
     {
-        private static readonly Type[] Tables =
+        private static readonly TestTable[] Tables =
         [
-            typeof(KsAutoRow), typeof(KsSelfRow), typeof(KsIntRow), typeof(KsLongRow), typeof(KsGuidRow), typeof(KsStringRow)
+            TestTable.Of<KsAutoRow>(), TestTable.Of<KsSelfRow>(), TestTable.Of<KsIntRow>(), TestTable.Of<KsLongRow>(), TestTable.Of<KsGuidRow>(), TestTable.Of<KsStringRow>()
         ];
 
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             foreach (var table in Tables)
-                await connection.DropTableIfExists(table, CancellationToken.None);
+                await table.DropIfExists(session, CancellationToken.None);
 
-            await connection.CreateTable<KsAutoRow>();
-            await connection.CreateTable<KsSelfRow>();
-            await connection.CreateTable<KsIntRow>();
-            await connection.CreateTable<KsLongRow>();
-            await connection.CreateTable<KsGuidRow>();
-            await connection.CreateTable<KsStringRow>();
+            await session.Table<KsAutoRow>().CreateTable();
+            await session.Table<KsSelfRow>().CreateTable();
+            await session.Table<KsIntRow>().CreateTable();
+            await session.Table<KsLongRow>().CreateTable();
+            await session.Table<KsGuidRow>().CreateTable();
+            await session.Table<KsStringRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             foreach (var table in Tables)
-                await connection.DropTableIfExists(table, CancellationToken.None);
+                await table.DropIfExists(session, CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
@@ -53,8 +55,9 @@ namespace cl2j.Database.IntegrationTests
         public async Task NewKey_gives_a_prefixed_key_for_an_auto_generated_key_entity()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var key = await connection.NewKey<KsAutoRow>();
+            var key = await session.Table<KsAutoRow>().NewKey();
 
             Assert.StartsWith("ksa_", key, StringComparison.Ordinal);
         }
@@ -73,40 +76,43 @@ namespace cl2j.Database.IntegrationTests
         public async Task Insert_fills_in_an_auto_generated_key()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var row = new KsAutoRow { Label = "x" };
 
-            await connection.Insert(row);
+            await session.Table<KsAutoRow>().Insert(row);
 
             Assert.StartsWith("ksa_", row.Id, StringComparison.Ordinal);
-            Assert.Equal("x", (await connection.QueryKey<KsAutoRow>(row.Id))!.Label);
+            Assert.Equal("x", (await session.Table<KsAutoRow>().QueryKey(row.Id))!.Label);
         }
 
         [Fact]
         public async Task Insert_replaces_an_auto_generated_key_set_beforehand()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var row = new KsAutoRow { Id = "mine", Label = "x" };
 
-            await connection.Insert(row);
+            await session.Table<KsAutoRow>().Insert(row);
 
             Assert.NotEqual("mine", row.Id);
             Assert.StartsWith("ksa_", row.Id, StringComparison.Ordinal);
-            Assert.Null(await connection.QueryKey<KsAutoRow>("mine"));
-            Assert.NotNull(await connection.QueryKey<KsAutoRow>(row.Id));
+            Assert.Null(await session.Table<KsAutoRow>().QueryKey("mine"));
+            Assert.NotNull(await session.Table<KsAutoRow>().QueryKey(row.Id));
         }
 
         [Fact]
         public async Task BulkInsert_fills_in_every_auto_generated_key()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var rows = Enumerable.Range(0, 5).Select(i => new KsAutoRow { Label = $"row{i}" }).ToList();
 
-            await connection.BulkInsert(rows);
+            await session.Table<KsAutoRow>().BulkInsert(rows);
 
             Assert.All(rows, r => Assert.StartsWith("ksa_", r.Id, StringComparison.Ordinal));
             Assert.Equal(5, rows.Select(r => r.Id).Distinct().Count());
             foreach (var row in rows)
-                Assert.Equal(row.Label, (await connection.QueryKey<KsAutoRow>(row.Id))!.Label);
+                Assert.Equal(row.Label, (await session.Table<KsAutoRow>().QueryKey(row.Id))!.Label);
         }
 
         #endregion
@@ -114,13 +120,14 @@ namespace cl2j.Database.IntegrationTests
         #region SelfGeneratedKey
 
         [Fact]
-        [Exercises("ConnectionExtensions.NewKey<T>(DbConnection)")]
+        [Exercises("DatabaseTable`1.NewKey(CancellationToken)")]
         public async Task NewKey_gives_a_prefixed_key_for_a_self_generated_key_entity_and_two_calls_differ()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var first = await connection.NewKey<KsSelfRow>();
-            var second = await connection.NewKey<KsSelfRow>();
+            var first = await session.Table<KsSelfRow>().NewKey();
+            var second = await session.Table<KsSelfRow>().NewKey();
 
             Assert.StartsWith("kss_", first, StringComparison.Ordinal);
             Assert.StartsWith("kss_", second, StringComparison.Ordinal);
@@ -131,29 +138,31 @@ namespace cl2j.Database.IntegrationTests
         public async Task Insert_sends_a_self_generated_key_as_set()
         {
             await using var connection = await fixture.OpenAsync();
-            var key = await connection.NewKey<KsSelfRow>();
+            var session = fixture.Database.Use(connection);
+            var key = await session.Table<KsSelfRow>().NewKey();
             var row = new KsSelfRow { Id = key, Label = "x" };
 
-            await connection.Insert(row);
+            await session.Table<KsSelfRow>().Insert(row);
 
             Assert.Equal(key, row.Id);
-            Assert.Equal("x", (await connection.QueryKey<KsSelfRow>(key))!.Label);
+            Assert.Equal("x", (await session.Table<KsSelfRow>().QueryKey(key))!.Label);
         }
 
         [Fact]
         public async Task BulkInsert_sends_self_generated_keys_as_set()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var rows = new List<KsSelfRow>();
             for (var i = 0; i < 5; i++)
-                rows.Add(new KsSelfRow { Id = await connection.NewKey<KsSelfRow>(), Label = $"row{i}" });
+                rows.Add(new KsSelfRow { Id = await session.Table<KsSelfRow>().NewKey(), Label = $"row{i}" });
             var keys = rows.Select(r => r.Id).ToList();
 
-            await connection.BulkInsert(rows);
+            await session.Table<KsSelfRow>().BulkInsert(rows);
 
             Assert.Equal(keys, rows.Select(r => r.Id).ToList());
             foreach (var row in rows)
-                Assert.Equal(row.Label, (await connection.QueryKey<KsSelfRow>(row.Id))!.Label);
+                Assert.Equal(row.Label, (await session.Table<KsSelfRow>().QueryKey(row.Id))!.Label);
         }
 
         #endregion
@@ -164,30 +173,32 @@ namespace cl2j.Database.IntegrationTests
         public async Task Insert_writes_the_int_identity_back_onto_the_entity()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var row = new KsIntRow { Label = "first" };
 
-            await connection.Insert(row);
-            var other = await connection.Insert<KsIntRow, int>(new KsIntRow { Label = "second" });
+            await session.Table<KsIntRow>().Insert(row);
+            var other = await session.Table<KsIntRow>().Insert<int>(new KsIntRow { Label = "second" });
 
             Assert.True(row.Id > 0);
             Assert.NotEqual(row.Id, other);
-            Assert.Equal("first", (await connection.QueryKey<KsIntRow>(row.Id))!.Label);
-            Assert.Equal("second", (await connection.QueryKey<KsIntRow>(other))!.Label);
+            Assert.Equal("first", (await session.Table<KsIntRow>().QueryKey(row.Id))!.Label);
+            Assert.Equal("second", (await session.Table<KsIntRow>().QueryKey(other))!.Label);
         }
 
         [Fact]
         public async Task Insert_writes_the_long_identity_back_onto_the_entity()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var row = new KsLongRow { Label = "first" };
 
-            await connection.Insert(row);
-            var other = await connection.Insert<KsLongRow, long>(new KsLongRow { Label = "second" });
+            await session.Table<KsLongRow>().Insert(row);
+            var other = await session.Table<KsLongRow>().Insert<long>(new KsLongRow { Label = "second" });
 
             Assert.True(row.Id > 0);
             Assert.NotEqual(row.Id, other);
-            Assert.Equal("first", (await connection.QueryKey<KsLongRow>(row.Id))!.Label);
-            Assert.Equal("second", (await connection.QueryKey<KsLongRow>(other))!.Label);
+            Assert.Equal("first", (await session.Table<KsLongRow>().QueryKey(row.Id))!.Label);
+            Assert.Equal("second", (await session.Table<KsLongRow>().QueryKey(other))!.Label);
         }
 
         [Fact]
@@ -207,9 +218,10 @@ namespace cl2j.Database.IntegrationTests
         public async Task NewKey_throws_for_an_identity_key_entity()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await Assert.ThrowsAsync<DatabaseException>(() => connection.NewKey<KsIntRow>());
-            await Assert.ThrowsAsync<DatabaseException>(() => connection.NewKey<KsLongRow>());
+            await Assert.ThrowsAsync<DatabaseException>(() => session.Table<KsIntRow>().NewKey());
+            await Assert.ThrowsAsync<DatabaseException>(() => session.Table<KsLongRow>().NewKey());
         }
 
         #endregion
@@ -220,10 +232,11 @@ namespace cl2j.Database.IntegrationTests
         public async Task Insert_leaves_a_Guid_key_to_the_server()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.Insert(new KsGuidRow { Label = "guid" });
+            await session.Table<KsGuidRow>().Insert(new KsGuidRow { Label = "guid" });
 
-            var read = Assert.Single(await connection.Query<KsGuidRow>(new { Label = "guid" }));
+            var read = Assert.Single(await session.Table<KsGuidRow>().Query(new { Label = "guid" }));
             Assert.NotEqual(Guid.Empty, read.Id);
         }
 
@@ -231,26 +244,29 @@ namespace cl2j.Database.IntegrationTests
         public async Task NewKey_throws_for_a_Guid_key_entity()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await Assert.ThrowsAsync<DatabaseException>(() => connection.NewKey<KsGuidRow>());
+            await Assert.ThrowsAsync<DatabaseException>(() => session.Table<KsGuidRow>().NewKey());
         }
 
         [Fact]
         public async Task Insert_sends_a_string_key_as_set()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.Insert(new KsStringRow { Code = "chosen", Label = "x" });
+            await session.Table<KsStringRow>().Insert(new KsStringRow { Code = "chosen", Label = "x" });
 
-            Assert.Equal("x", (await connection.QueryKey<KsStringRow>("chosen"))!.Label);
+            Assert.Equal("x", (await session.Table<KsStringRow>().QueryKey("chosen"))!.Label);
         }
 
         [Fact]
         public async Task NewKey_throws_for_a_string_key_entity()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await Assert.ThrowsAsync<DatabaseException>(() => connection.NewKey<KsStringRow>());
+            await Assert.ThrowsAsync<DatabaseException>(() => session.Table<KsStringRow>().NewKey());
         }
 
         #endregion

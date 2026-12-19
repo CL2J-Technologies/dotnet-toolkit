@@ -24,9 +24,9 @@ namespace cl2j.Database.IntegrationTests
 
         private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-        private (IDatabase Database, Type Table)[] Tables =>
+        private (IDatabase Database, TestTable Table)[] Tables =>
         [
-            (database, typeof(EcPlainItem)), (database, typeof(EcOverriddenRow)), (first, typeof(EcSharedItem)), (second, typeof(EcSharedItem))
+            (database, TestTable.Of<EcPlainItem>()), (database, TestTable.Of<EcOverriddenRow>()), (first, TestTable.Of<EcSharedItem>()), (second, TestTable.Of<EcSharedItem>())
         ];
 
         public async ValueTask InitializeAsync()
@@ -59,9 +59,9 @@ namespace cl2j.Database.IntegrationTests
 
             foreach (var (owner, table) in Tables)
             {
-                await using var connection = await owner.CreateConnection();
-                await connection.DropTableIfExists(table, Cancel);
-                await connection.CreateTable(table, Cancel);
+                await using var session = await owner.OpenSession();
+                await table.DropIfExists(session, Cancel);
+                await table.Create(session, Cancel);
             }
         }
 
@@ -69,8 +69,8 @@ namespace cl2j.Database.IntegrationTests
         {
             foreach (var (owner, table) in Tables)
             {
-                await using var connection = await owner.CreateConnection();
-                await connection.DropTableIfExists(table, CancellationToken.None);
+                await using var session = await owner.OpenSession();
+                await table.DropIfExists(session, CancellationToken.None);
             }
             await provider.DisposeAsync();
             GC.SuppressFinalize(this);
@@ -99,13 +99,13 @@ namespace cl2j.Database.IntegrationTests
         [Fact]
         public async Task A_class_without_attributes_is_created_inserted_and_read_through_code_configuration()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             var item = new EcPlainItem { Label = "configured", Tags = ["a", "b"] };
 
-            await connection.Insert(item, Cancel);
+            await session.Table<EcPlainItem>().Insert(item, Cancel);
 
             Assert.Equal(7, item.Id.Version);
-            var read = await connection.QueryKey<EcPlainItem>(item.Id, Cancel);
+            var read = await session.Table<EcPlainItem>().QueryKey(item.Id, Cancel);
             Assert.Equal("configured", read!.Label);
             Assert.Equal(["a", "b"], read.Tags);
 
@@ -118,13 +118,13 @@ namespace cl2j.Database.IntegrationTests
         [Fact]
         public async Task Code_configuration_overrides_an_attribute_on_the_same_column()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             //Longer than the 10 characters of the attribute: the 60 of the code are what the table has.
             var caption = new string('c', 40);
 
-            await connection.Insert(new EcOverriddenRow { Code = "one", Caption = caption }, Cancel);
+            await session.Table<EcOverriddenRow>().Insert(new EcOverriddenRow { Code = "one", Caption = caption }, Cancel);
 
-            Assert.Equal(caption, (await connection.QueryKey<EcOverriddenRow>("one", Cancel))!.Caption);
+            Assert.Equal(caption, (await session.Table<EcOverriddenRow>().QueryKey("one", Cancel))!.Caption);
             var columns = await CatalogColumns("EcOverridden");
             Assert.Equal(60, columns["Caption"].Length);
             Assert.DoesNotContain("OldCaption", columns.Keys);
@@ -149,12 +149,12 @@ namespace cl2j.Database.IntegrationTests
         //The children first: a referenced table cannot be dropped before them.
         private async Task DropForeignKeyTables(CancellationToken cancellationToken)
         {
-            await using (var connection = await first.CreateConnection())
-                await connection.DropTableIfExists(typeof(EcFkChild), cancellationToken);
-            await using (var connection = await second.CreateConnection())
-                await connection.DropTableIfExists(typeof(EcFkChild), cancellationToken);
-            await using (var connection = await database.CreateConnection())
-                await connection.DropTableIfExists(typeof(EcFkParent), cancellationToken);
+            await using (var session = await first.OpenSession(cancellationToken))
+                await session.Table<EcFkChild>().DropTableIfExists(cancellationToken);
+            await using (var session = await second.OpenSession(cancellationToken))
+                await session.Table<EcFkChild>().DropTableIfExists(cancellationToken);
+            await using (var session = await database.OpenSession(cancellationToken))
+                await session.Table<EcFkParent>().DropTableIfExists(cancellationToken);
         }
 
         private async Task<List<string>> ForeignKeyNames(params string[] tables)
@@ -179,10 +179,10 @@ namespace cl2j.Database.IntegrationTests
             await DropForeignKeyTables(Cancel);
             try
             {
-                await using (var connection = await database.CreateConnection())
+                await using (var session = await database.OpenSession())
                 {
-                    await connection.CreateTable(typeof(EcFkParent), Cancel);
-                    await connection.Insert(new EcFkParent { Code = "p1" }, Cancel);
+                    await session.Table<EcFkParent>().CreateTable(Cancel);
+                    await session.Table<EcFkParent>().Insert(new EcFkParent { Code = "p1" }, Cancel);
                 }
 
                 //A constraint name is unique within a schema on SQL Server and MySQL: the second table

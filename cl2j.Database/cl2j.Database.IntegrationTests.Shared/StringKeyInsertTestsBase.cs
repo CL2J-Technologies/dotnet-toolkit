@@ -26,14 +26,16 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(PlainKeyedRow), CancellationToken.None);
-            await connection.CreateTable<PlainKeyedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<PlainKeyedRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<PlainKeyedRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(PlainKeyedRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<PlainKeyedRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
@@ -41,10 +43,11 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_string_key_declared_as_Key_is_written_like_any_other_column()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.Insert(new PlainKeyedRow { Code = "abc", Label = "anything" });
+            await session.Table<PlainKeyedRow>().Insert(new PlainKeyedRow { Code = "abc", Label = "anything" });
 
-            var read = await connection.QueryKey<PlainKeyedRow>("abc");
+            var read = await session.Table<PlainKeyedRow>().QueryKey("abc");
             Assert.Equal("anything", read!.Label);
         }
 
@@ -54,20 +57,21 @@ namespace cl2j.Database.IntegrationTests
             //The other half of the rule, and the reason the exclusion existed. An int key is
             //declared IDENTITY(1,1), so sending a value for it is an error rather than a courtesy.
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(IdentityKeyedRow), CancellationToken.None);
-            await connection.CreateTable<IdentityKeyedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<IdentityKeyedRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<IdentityKeyedRow>().CreateTable();
             try
             {
-                await connection.Insert(new IdentityKeyedRow { Label = "server picks the id" });
+                await session.Table<IdentityKeyedRow>().Insert(new IdentityKeyedRow { Label = "server picks the id" });
 
-                var rows = await connection.Query<IdentityKeyedRow>(TestSql.Quote(connection, "SELECT [Id],[Label] FROM [IdentityKeyed]"));
+                var rows = await session.Query<IdentityKeyedRow>(TestSql.Quote(fixture, "SELECT [Id],[Label] FROM [IdentityKeyed]"));
 
                 var row = Assert.Single(rows);
                 Assert.True(row.Id > 0);
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(IdentityKeyedRow), CancellationToken.None);
+                await session.Table<IdentityKeyedRow>().DropTableIfExists(CancellationToken.None);
             }
         }
 
@@ -76,18 +80,19 @@ namespace cl2j.Database.IntegrationTests
         {
             //The workaround, and the reason the other test classes here use SelfGeneratedKey.
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(AnsiKeyedRow), CancellationToken.None);
-            await connection.CreateTable<AnsiKeyedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<AnsiKeyedRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<AnsiKeyedRow>().CreateTable();
             try
             {
-                await connection.Insert(new AnsiKeyedRow { Code = "abc", Label = "anything" });
+                await session.Table<AnsiKeyedRow>().Insert(new AnsiKeyedRow { Code = "abc", Label = "anything" });
 
-                var read = await connection.QueryKey<AnsiKeyedRow>("abc");
+                var read = await session.Table<AnsiKeyedRow>().QueryKey("abc");
                 Assert.Equal("anything", read!.Label);
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(AnsiKeyedRow), CancellationToken.None);
+                await session.Table<AnsiKeyedRow>().DropTableIfExists(CancellationToken.None);
             }
         }
     }

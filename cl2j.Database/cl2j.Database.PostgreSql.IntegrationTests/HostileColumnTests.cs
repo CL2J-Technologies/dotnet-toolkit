@@ -45,20 +45,22 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists<Twin>();
-            await connection.CreateTable<Twin>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<Twin>().DropTableIfExists();
+            await session.Table<Twin>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists<Twin>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<Twin>().DropTableIfExists();
             GC.SuppressFinalize(this);
         }
 
-        private static async Task Holds(DbConnection connection, string lower, string upper)
+        private async Task Holds(DbConnection connection, string lower, string upper)
         {
-            var row = Assert.Single(await connection.Query<Twin>());
+            var row = Assert.Single(await fixture.Database.Use(connection).Table<Twin>().Query());
             Assert.Equal((lower, upper), (row.Lower, row.Upper));
         }
 
@@ -66,25 +68,26 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task Each_column_is_given_its_own_value()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.Insert(new Twin { Lower = "lower", Upper = "upper" }, Cancel);
+            await session.Table<Twin>().Insert(new Twin { Lower = "lower", Upper = "upper" }, Cancel);
             await Holds(connection, "lower", "upper");
 
-            var twin = Assert.Single(await connection.Query<Twin>());
+            var twin = Assert.Single(await session.Table<Twin>().Query(Cancel));
             twin.Lower = "l";
             twin.Upper = "U";
-            await connection.Update(twin, Cancel);
+            await session.Table<Twin>().Update(twin, Cancel);
             await Holds(connection, "l", "U");
 
             twin.Upper = "changed";
-            await connection.UpdateColumn(twin, "AB", twin.Upper, Cancel);
+            await session.Table<Twin>().UpdateColumn(twin, "AB", twin.Upper, Cancel);
             await Holds(connection, "l", "changed");
 
-            var found = await connection.QuerySingle<Twin>((object)new TwinFilter { Lower = "l", Upper = "changed" }, Cancel);
+            var found = await session.Table<Twin>().QuerySingle((object)new TwinFilter { Lower = "l", Upper = "changed" }, Cancel);
             Assert.NotNull(found);
 
-            await connection.BulkInsert([new Twin { Lower = "b", Upper = "B" }], Cancel);
-            Assert.Single(await connection.Query<Twin>((object)new TwinFilter { Lower = "b", Upper = "B" }, Cancel));
+            await session.Table<Twin>().BulkInsert([new Twin { Lower = "b", Upper = "B" }], Cancel);
+            Assert.Single(await session.Table<Twin>().Query((object)new TwinFilter { Lower = "b", Upper = "B" }, Cancel));
         }
     }
 }

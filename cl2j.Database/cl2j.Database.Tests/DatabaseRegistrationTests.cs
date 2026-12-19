@@ -2,6 +2,7 @@ using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
 using cl2j.Database.SqlServer;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -55,21 +56,6 @@ namespace cl2j.Database.Tests
 
             using var provider = services.BuildServiceProvider();
             Assert.Same(generator, provider.GetRequiredService<ICommandBuilder>().IdentifierGenerator);
-        }
-
-        [Fact]
-        public void Registering_does_not_touch_the_static_registry_or_the_static_state()
-        {
-            var services = new ServiceCollection();
-            services.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString, new FixedIdentifierGenerator("di"));
-            TestProviders.RegisterSqlServer();
-            var staticBuilder = CommandBuilderFactory.GetCommandBuilder(new Microsoft.Data.SqlClient.SqlConnection());
-
-            using var provider = services.BuildServiceProvider();
-            provider.GetRequiredService<IDatabase>();
-
-            Assert.Same(staticBuilder, CommandBuilderFactory.GetCommandBuilder(new Microsoft.Data.SqlClient.SqlConnection()));
-            Assert.NotSame(staticBuilder, provider.GetRequiredService<ICommandBuilder>());
         }
 
         [Fact]
@@ -247,6 +233,23 @@ namespace cl2j.Database.Tests
             using var provider = services.BuildServiceProvider();
             var database = provider.GetRequiredService<IDatabase>();
 
+            Assert.Same(logger, LoggerOf(database));
+        }
+
+        [Fact]
+        public void The_database_logs_through_a_bare_logger_when_the_container_has_no_logger_factory()
+        {
+            var logger = new CapturingLogger();
+            var services = new ServiceCollection();
+            services.AddSingleton<ILogger>(logger);
+            services.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString);
+            //The registration adds the standard logging services, whose factory comes first.
+            services.RemoveAll<ILoggerFactory>();
+
+            using var provider = services.BuildServiceProvider();
+            var database = provider.GetRequiredService<IDatabase>();
+
+            Assert.Null(provider.GetService<ILoggerFactory>());
             Assert.Same(logger, LoggerOf(database));
         }
 

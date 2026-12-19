@@ -22,8 +22,7 @@ namespace cl2j.Database.Tests
     {
         private static TableDescriptor Describe(Type type)
         {
-            TestProviders.RegisterSqlServer();
-            var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
+            var formatter = new cl2j.Database.SqlServer.SqlServerCommandBuilder().DatabaseFormatter;
             return TableDescriptorFactory.Create(type, formatter);
         }
 
@@ -80,10 +79,10 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task Insert_still_writes_a_get_only_property()
         {
-            CommandBuilderFactory.Register(new TestProviderCommandBuilder());
             var connection = new RecordingDbConnection();
+            var session = new RecordingDatabase(new TestProviderCommandBuilder()).Use(connection);
 
-            await connection.Insert(new WrittenGetOnlyRow(), CancellationToken.None);
+            await session.Table<WrittenGetOnlyRow>().Insert(new WrittenGetOnlyRow(), CancellationToken.None);
 
             var parameters = connection.Commands.SelectMany(c => c.Parameters.Cast<DbParameter>()).ToList();
             Assert.Contains(parameters, p => p.Value is int total && total == 7);

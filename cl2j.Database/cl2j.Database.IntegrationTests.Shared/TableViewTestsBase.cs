@@ -63,9 +63,10 @@ namespace cl2j.Database.IntegrationTests
 
             //The default table, whose two rows no operation on another table may change.
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<ViewItem>();
-            await connection.Insert(new ViewItem { Label = "keep", Quantity = 7 }, Cancel);
-            await connection.Insert(new ViewItem { Label = "also", Quantity = 8 }, Cancel);
+            var session = fixture.Database.Use(connection);
+            await session.Table<ViewItem>().CreateTable();
+            await session.Table<ViewItem>().Insert(new ViewItem { Label = "keep", Quantity = 7 }, Cancel);
+            await session.Table<ViewItem>().Insert(new ViewItem { Label = "also", Quantity = 8 }, Cancel);
         }
 
         public async ValueTask DisposeAsync()
@@ -106,7 +107,8 @@ namespace cl2j.Database.IntegrationTests
         {
             var schema = otherSchema ? OtherSchema : null;
             await using var connection = await Open(database);
-            var view = throughDatabase ? database.Table<ViewItem>(ItemCopy, schema) : connection.Table<ViewItem>(ItemCopy, schema);
+            var session = database.Use(connection);
+            var view = throughDatabase ? database.Table<ViewItem>(ItemCopy, schema) : session.Table<ViewItem>(ItemCopy, schema);
 
             Assert.False(await view.TableExists(Cancel));
             await view.CreateTable(Cancel);
@@ -146,7 +148,7 @@ namespace cl2j.Database.IntegrationTests
             Assert.Equal(["a2", "b", "c", "d"], (await Read(view.QueryStream(Cancel))).Select(i => i.Label).Order());
             Assert.Equal("b", Assert.Single(await Read(view.QueryStream(new { Quantity = 20 }, Cancel))).Label);
             var select = await view.BuildSelectStatement(cancellationToken: Cancel);
-            Assert.Equal(4, (await connection.Query<ViewItem>(select, null, Cancel)).Count);
+            Assert.Equal(4, (await session.Query<ViewItem>(select, null, Cancel)).Count);
 
             Assert.Equal(1, Convert.ToInt32(await view.Delete(bulk[0], Cancel), CultureInfo.InvariantCulture));
             await Untouched();
@@ -170,7 +172,8 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_view_that_names_no_table_works_on_the_default_one(bool throughDatabase)
         {
             await using var connection = await Open(database);
-            var view = throughDatabase ? database.Table<ViewItem>() : connection.Table<ViewItem>();
+            var session = database.Use(connection);
+            var view = throughDatabase ? database.Table<ViewItem>() : session.Table<ViewItem>();
 
             var added = new ViewItem { Label = "new", Quantity = 9 };
             await view.Insert(added, Cancel);
@@ -189,7 +192,8 @@ namespace cl2j.Database.IntegrationTests
         {
             var schema = otherSchema ? OtherSchema : null;
             await using var connection = await Open(database);
-            var outside = connection.Table<ViewItem>(ItemCopy, schema);
+            var session = database.Use(connection);
+            var outside = session.Table<ViewItem>(ItemCopy, schema);
             await outside.CreateTable(Cancel);
             await outside.Insert(new ViewItem { Label = "seed", Quantity = 1 }, Cancel);
 
@@ -197,7 +201,7 @@ namespace cl2j.Database.IntegrationTests
             {
                 //SQL Server and MySQL refuse a command that leaves out the pending transaction of its
                 //connection, so each of these proves the transaction reached it.
-                var view = connection.Table<ViewItem>(ItemCopy, schema, transaction);
+                var view = database.Use(connection, transaction).Table<ViewItem>(ItemCopy, schema);
                 Assert.True(await view.TableExists(Cancel));
                 await view.CreateTableIfRequired(Cancel);
                 var first = new ViewItem { Label = "a", Quantity = 2 };
@@ -219,7 +223,7 @@ namespace cl2j.Database.IntegrationTests
                 await view.Delete((await view.QuerySingle(new { Label = "c" }, Cancel))!, Cancel);
                 await view.DeleteKey((await view.QuerySingle(new { Label = "d" }, Cancel))!.Id, Cancel);
 
-                await connection.Table<ViewItem>(transaction).Insert(new ViewItem { Label = "default", Quantity = 6 }, Cancel);
+                await database.Use(connection, transaction).Table<ViewItem>().Insert(new ViewItem { Label = "default", Quantity = 6 }, Cancel);
 
                 if (commit)
                     await transaction.CommitAsync(Cancel);
@@ -229,7 +233,7 @@ namespace cl2j.Database.IntegrationTests
 
             string[] expected = commit ? ["a2", "b", "seed"] : ["seed"];
             Assert.Equal(expected, (await outside.Query(Cancel)).Select(i => i.Label).Order(StringComparer.Ordinal));
-            Assert.Equal(commit ? 3 : 2, (await connection.Query<ViewItem>()).Count);
+            Assert.Equal(commit ? 3 : 2, (await session.Table<ViewItem>().Query()).Count);
         }
 
         [Fact]
@@ -237,10 +241,11 @@ namespace cl2j.Database.IntegrationTests
         {
             Assert.SkipUnless(TransactionalDdl, "A DDL statement commits the transaction on this server.");
             await using var connection = await Open(database);
+            var session = database.Use(connection);
 
             await using (var transaction = await connection.BeginTransactionAsync(Cancel))
             {
-                var view = connection.Table<ViewItem>(ItemCopy, OtherSchema, transaction);
+                var view = database.Use(connection, transaction).Table<ViewItem>(ItemCopy, OtherSchema);
                 await view.CreateTable(Cancel);
                 await view.Insert(new ViewItem { Label = "a" }, Cancel);
                 await view.DropTable(Cancel);
@@ -251,7 +256,7 @@ namespace cl2j.Database.IntegrationTests
                 await transaction.RollbackAsync(Cancel);
             }
 
-            Assert.False(await connection.Table<ViewItem>(ItemCopy, OtherSchema).TableExists(Cancel));
+            Assert.False(await session.Table<ViewItem>(ItemCopy, OtherSchema).TableExists(Cancel));
         }
 
         [Theory]
@@ -261,6 +266,7 @@ namespace cl2j.Database.IntegrationTests
         public async Task Each_kind_of_key_works_through_a_view(bool throughDatabase)
         {
             await using var connection = await Open(database);
+            var session = database.Use(connection);
 
             await Cycle<ViewTagged>(connection, throughDatabase, label => new() { Label = label }, r => r.Id);
             await Cycle<ViewSelf>(connection, throughDatabase, label => new() { Id = "id-" + label, Label = label }, r => r.Id);
@@ -268,7 +274,7 @@ namespace cl2j.Database.IntegrationTests
             await Cycle<ViewCode>(connection, throughDatabase, label => new() { Code = "code-" + label, Label = label }, r => r.Code);
             await Cycle<ViewPair>(connection, throughDatabase, label => new() { First = "f-" + label, Second = "s-" + label, Label = label }, null);
 
-            var key = await connection.Table<ViewTagged>("ViewTaggedCopy", OtherSchema).NewKey(Cancel);
+            var key = await session.Table<ViewTagged>("ViewTaggedCopy", OtherSchema).NewKey(Cancel);
             Assert.StartsWith("tg_", key, StringComparison.Ordinal);
         }
 
@@ -288,8 +294,9 @@ namespace cl2j.Database.IntegrationTests
                 .AddTypeHandler(new PriorityAsTextHandler()));
             var db = handled.GetRequiredService<IDatabase>();
             await using var connection = await Open(db);
-            await connection.CreateTable<HandledOrder>();
-            var orders = throughDatabase ? db.Table<HandledOrder>("HandledOrderCopy", schema) : connection.Table<HandledOrder>("HandledOrderCopy", schema);
+            var session = db.Use(connection);
+            await session.Table<HandledOrder>().CreateTable();
+            var orders = throughDatabase ? db.Table<HandledOrder>("HandledOrderCopy", schema) : session.Table<HandledOrder>("HandledOrderCopy", schema);
             await orders.CreateTable(Cancel);
 
             var first = Order("first@example.com", 12.5m);
@@ -316,11 +323,11 @@ namespace cl2j.Database.IntegrationTests
             await orders.DeleteKey(first.Id, Cancel);
             await orders.Delete(bulk, Cancel);
             Assert.Empty(await orders.Query(Cancel));
-            Assert.Empty(await connection.Query<HandledOrder>());
+            Assert.Empty(await session.Table<HandledOrder>().Query());
 
             //A key stored through a handler, and an enum stored as text.
-            await connection.CreateTable<HandledAccount>();
-            var accounts = throughDatabase ? db.Table<HandledAccount>("HandledAccountCopy", schema) : connection.Table<HandledAccount>("HandledAccountCopy", schema);
+            await session.Table<HandledAccount>().CreateTable();
+            var accounts = throughDatabase ? db.Table<HandledAccount>("HandledAccountCopy", schema) : session.Table<HandledAccount>("HandledAccountCopy", schema);
             await accounts.CreateTable(Cancel);
             var account = new HandledAccount { Id = new CustomerId(Guid.NewGuid()), Priority = Priority.High };
             await accounts.Insert(account, Cancel);
@@ -331,7 +338,7 @@ namespace cl2j.Database.IntegrationTests
             Assert.Equal(Priority.Normal, (await accounts.QueryKey(account.Id, Cancel))!.Previous);
             await accounts.Delete(account, Cancel);
             Assert.Equal(Priority.Low, Assert.Single(await accounts.Query(Cancel)).Priority);
-            Assert.Empty(await connection.Query<HandledAccount>());
+            Assert.Empty(await session.Table<HandledAccount>().Query());
         }
 
         [Theory]
@@ -342,7 +349,8 @@ namespace cl2j.Database.IntegrationTests
             await using var mapped = Build(builder => builder.UseTypeMapper(ours => new Prefixing(ours)));
             var db = mapped.GetRequiredService<IDatabase>();
             await using var connection = await Open(db);
-            var view = throughDatabase ? db.Table<ViewItem>(ItemCopy, OtherSchema) : connection.Table<ViewItem>(ItemCopy, OtherSchema);
+            var session = db.Use(connection);
+            var view = throughDatabase ? db.Table<ViewItem>(ItemCopy, OtherSchema) : session.Table<ViewItem>(ItemCopy, OtherSchema);
             await view.CreateTable(Cancel);
             var labels = $"SELECT [Label] FROM {Qualified(ItemCopy, OtherSchema)} WHERE [Quantity] = ";
 
@@ -373,46 +381,47 @@ namespace cl2j.Database.IntegrationTests
             await using var mapped = Build(builder => builder.MapTable<ViewItem>("ViewMapped", schema));
             var db = mapped.GetRequiredService<IDatabase>();
             await using var connection = await Open(db);
+            var session = db.Use(connection);
             var count = $"SELECT COUNT(*) FROM {Qualified("ViewMapped", schema)}";
 
-            Assert.False(await connection.TableExists<ViewItem>());
-            await connection.CreateTable<ViewItem>();
-            Assert.True(await connection.TableExists<ViewItem>());
+            Assert.False(await session.Table<ViewItem>().TableExists());
+            await session.Table<ViewItem>().CreateTable();
+            Assert.True(await session.Table<ViewItem>().TableExists());
 
             var first = await db.Insert(new ViewItem { Label = "a", Quantity = 1 });
             var second = new ViewItem { Label = "b", Quantity = 2 };
-            await connection.Insert(second, Cancel);
-            await connection.BulkInsert([new ViewItem { Label = "c", Quantity = 3 }], Cancel);
+            await session.Table<ViewItem>().Insert(second, Cancel);
+            await session.Table<ViewItem>().BulkInsert([new ViewItem { Label = "c", Quantity = 3 }], Cancel);
             Assert.Equal("3", await Scalar(connection, count));
 
             first.Label = "a2";
             await db.Update(first);
             await db.Update(second, nameof(ViewItem.Quantity), 20);
-            await connection.UpdateColumn(second, nameof(ViewItem.Label), "b2", Cancel);
+            await session.Table<ViewItem>().UpdateColumn(second, nameof(ViewItem.Label), "b2", Cancel);
             Assert.Equal(["a2", "b2", "c"], (await db.Query<ViewItem>()).Select(i => i.Label).Order());
             Assert.Equal("a2", (await db.QuerySingle<ViewItem>(new { first.Id }))!.Label);
             Assert.Equal(20, Assert.Single(await db.Query<ViewItem>(new { Label = "b2" })).Quantity);
             Assert.True(await db.Exists<ViewItem>(new { Label = "c" }));
-            Assert.Equal(2, (await connection.QueryKeys<ViewItem>([first.Id, second.Id])).Count);
+            Assert.Equal(2, (await session.Table<ViewItem>().QueryKeys([first.Id, second.Id])).Count);
             Assert.Equal(3, (await Read(db.QueryStream<ViewItem>(Cancel))).Count);
             Assert.Equal(3, (await db.Query<ViewItem>(await db.BuildSelectStatement<ViewItem>(), null)).Count);
             await db.DeleteKey<ViewItem>(first.Id);
-            await connection.Delete(second, Cancel);
+            await session.Table<ViewItem>().Delete(second, Cancel);
             Assert.Equal("1", await Scalar(connection, count));
             await Untouched();
 
             //A view of the database or of its connection starts from the mapped table, and one that
             //names a table has the last word, without a schema of its own.
             Assert.Equal("c", Assert.Single(await db.Table<ViewItem>().Query(Cancel)).Label);
-            Assert.Equal("c", Assert.Single(await connection.Table<ViewItem>().Query(Cancel)).Label);
+            Assert.Equal("c", Assert.Single(await session.Table<ViewItem>().Query(Cancel)).Label);
             var elsewhere = db.Table<ViewItem>(ItemCopy);
             await elsewhere.CreateTable(Cancel);
             await elsewhere.Insert(new ViewItem { Label = "elsewhere" }, Cancel);
-            Assert.Equal("elsewhere", Assert.Single(await connection.Table<ViewItem>(ItemCopy).Query(Cancel)).Label);
+            Assert.Equal("elsewhere", Assert.Single(await session.Table<ViewItem>(ItemCopy).Query(Cancel)).Label);
             Assert.Equal("1", await Scalar(connection, count));
-            Assert.Equal(["also", "keep"], (await connection.Table<ViewItem>("ViewItems").Query(Cancel)).Select(i => i.Label).Order());
+            Assert.Equal(["also", "keep"], (await session.Table<ViewItem>("ViewItems").Query(Cancel)).Select(i => i.Label).Order());
 
-            await connection.DropTable<ViewItem>();
+            await session.Table<ViewItem>().DropTable();
             Assert.False(await db.Table<ViewItem>().TableExists(Cancel));
             await Untouched();
         }
@@ -427,13 +436,15 @@ namespace cl2j.Database.IntegrationTests
             var left = two.GetRequiredKeyedService<IDatabase>("left");
             var right = two.GetRequiredKeyedService<IDatabase>("right");
             await using var leftConnection = await Open(left);
+            var session = left.Use(leftConnection);
             await using var rightConnection = await Open(right);
-            await leftConnection.CreateTable<ViewItem>();
-            await rightConnection.CreateTable<ViewItem>();
+            var on = right.Use(rightConnection);
+            await session.Table<ViewItem>().CreateTable();
+            await on.Table<ViewItem>().CreateTable();
 
             await left.Insert(new ViewItem { Label = "left" });
             await right.Insert(new ViewItem { Label = "right" });
-            await rightConnection.BulkInsert([new ViewItem { Label = "right again" }], Cancel);
+            await on.Table<ViewItem>().BulkInsert([new ViewItem { Label = "right again" }], Cancel);
 
             Assert.Equal("left", Assert.Single(await left.Query<ViewItem>()).Label);
             Assert.Equal(["right", "right again"], (await right.Query<ViewItem>()).Select(i => i.Label).Order(StringComparer.Ordinal));
@@ -448,21 +459,23 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_foreign_key_gets_a_constraint_name_of_its_own_in_each_table()
         {
             await using var connection = await Open(database);
-            await connection.CreateTable<ViewParent>();
-            await connection.Insert(new ViewParent { Id = "a" }, Cancel);
-            await connection.CreateTable<ViewChild>();
+            var session = database.Use(connection);
+            await session.Table<ViewParent>().CreateTable();
+            await session.Table<ViewParent>().Insert(new ViewParent { Id = "a" }, Cancel);
+            await session.Table<ViewChild>().CreateTable();
             var longest = "ViewChild" + new string('n', MaxTableName - "ViewChild".Length);
             await using var mapped = Build(builder => builder.MapTable<ViewChild>("ViewChildMapped"));
             await using var mappedConnection = await Open(mapped.GetRequiredService<IDatabase>());
-            await mappedConnection.CreateTable<ViewChild>();
+            var on = mapped.GetRequiredService<IDatabase>().Use(mappedConnection);
+            await on.Table<ViewChild>().CreateTable();
 
             foreach (var name in new[] { "ViewChildCopy", longest })
             {
-                var view = connection.Table<ViewChild>(name);
+                var view = session.Table<ViewChild>(name);
                 await view.CreateTable(Cancel);
             }
 
-            foreach (var view in new[] { connection.Table<ViewChild>(), connection.Table<ViewChild>("ViewChildCopy"), connection.Table<ViewChild>(longest), mappedConnection.Table<ViewChild>() })
+            foreach (var view in new[] { session.Table<ViewChild>(), session.Table<ViewChild>("ViewChildCopy"), session.Table<ViewChild>(longest), on.Table<ViewChild>() })
             {
                 await view.Insert(new ViewChild { ParentId = "a" }, Cancel);
                 await view.BulkInsert([new ViewChild { ParentId = "a" }], Cancel);
@@ -485,12 +498,13 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_foreign_key_in_another_schema_is_resolved_as_the_server_resolves_its_name()
         {
             await using var connection = await Open(database);
-            await connection.CreateTable<ViewParent>();
-            await connection.Insert(new ViewParent { Id = "default" }, Cancel);
-            var parents = connection.Table<ViewParent>("ViewParents", OtherSchema);
+            var session = database.Use(connection);
+            await session.Table<ViewParent>().CreateTable();
+            await session.Table<ViewParent>().Insert(new ViewParent { Id = "default" }, Cancel);
+            var parents = session.Table<ViewParent>("ViewParents", OtherSchema);
             await parents.CreateTable(Cancel);
             await parents.Insert(new ViewParent { Id = "other" }, Cancel);
-            var children = connection.Table<ViewChild>("ViewChildren", OtherSchema);
+            var children = session.Table<ViewChild>("ViewChildren", OtherSchema);
             await children.CreateTable(Cancel);
 
             var (found, missing) = UnqualifiedReferenceStaysInSchema ? ("other", "default") : ("default", "other");
@@ -516,7 +530,8 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_hostile_name_is_a_name_and_nothing_else(string name)
         {
             await using var connection = await Open(database);
-            var view = connection.Table<ViewItem>(name);
+            var session = database.Use(connection);
+            var view = session.Table<ViewItem>(name);
             await view.DropTableIfExists(Cancel);
             try
             {
@@ -550,7 +565,8 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_hostile_schema_is_a_name_and_nothing_else()
         {
             await using var connection = await Open(database);
-            var view = connection.Table<ViewItem>("ViewItems", "s]\"`'; DROP TABLE ViewItems; --");
+            var session = database.Use(connection);
+            var view = session.Table<ViewItem>("ViewItems", "s]\"`'; DROP TABLE ViewItems; --");
 
             Assert.False(await view.TableExists(Cancel));
             await ServerRefuses(() => view.CreateTable(Cancel));
@@ -563,8 +579,8 @@ namespace cl2j.Database.IntegrationTests
             where T : class, ILabelled
         {
             var name = typeof(T).Name + "Copy";
-            await connection.CreateTable<T>();
-            var view = throughDatabase ? database.Table<T>(name, OtherSchema) : connection.Table<T>(name, OtherSchema);
+            await fixture.Database.Use(connection).Table<T>().CreateTable();
+            var view = throughDatabase ? database.Table<T>(name, OtherSchema) : fixture.Database.Use(connection).Table<T>(name, OtherSchema);
             await view.CreateTable(Cancel);
 
             await view.Insert(make("one"), Cancel);
@@ -591,14 +607,15 @@ namespace cl2j.Database.IntegrationTests
 
             await view.Delete(one, Cancel);
             Assert.Equal("dos", Assert.Single(await view.Query(Cancel)).Label);
-            Assert.Empty(await connection.Query<T>());
+            Assert.Empty(await fixture.Database.Use(connection).Table<T>().Query());
         }
 
         //The default table of ViewItem, read through a connection that knows no mapping.
         private async Task Untouched()
         {
             await using var connection = await fixture.OpenAsync();
-            var rows = await connection.Query<ViewItem>();
+            var session = fixture.Database.Use(connection);
+            var rows = await session.Table<ViewItem>().Query();
             Assert.Equal(["also:8", "keep:7"], rows.Select(r => $"{r.Label}:{r.Quantity}").Order(StringComparer.Ordinal));
         }
 
@@ -621,10 +638,8 @@ namespace cl2j.Database.IntegrationTests
 
         private static async Task<DbConnection> Open(IDatabase database)
         {
-            var connection = await database.CreateConnection();
-            if (connection.State != ConnectionState.Open)
-                await connection.OpenAsync(Cancel);
-            return connection;
+            var session = await database.OpenSession(Cancel);
+            return session.Connection;
         }
 
         private static async Task Execute(DbConnection connection, string sql)
@@ -635,10 +650,10 @@ namespace cl2j.Database.IntegrationTests
         }
 
         //Raw SQL: what the table holds, past every handler.
-        private static async Task<string?> Scalar(DbConnection connection, string sql)
+        private async Task<string?> Scalar(DbConnection connection, string sql)
         {
             await using var command = connection.CreateCommand();
-            command.CommandText = TestSql.Quote(connection, sql);
+            command.CommandText = TestSql.Quote(fixture, sql);
             return Convert.ToString(await command.ExecuteScalarAsync(Cancel), CultureInfo.InvariantCulture);
         }
 
@@ -693,12 +708,12 @@ namespace cl2j.Database.IntegrationTests
         }
 
         //Each name in the other schema first, then in the default one.
-        private static async Task Drop<T>(DbConnection connection, params string[] names)
+        private async Task Drop<T>(DbConnection connection, params string[] names)
         {
             foreach (var name in names)
             {
-                await connection.Table<T>(name, OtherSchema).DropTableIfExists(CancellationToken.None);
-                await connection.Table<T>(name).DropTableIfExists(CancellationToken.None);
+                await fixture.Database.Use(connection).Table<T>(name, OtherSchema).DropTableIfExists(CancellationToken.None);
+                await fixture.Database.Use(connection).Table<T>(name).DropTableIfExists(CancellationToken.None);
             }
         }
 

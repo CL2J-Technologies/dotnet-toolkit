@@ -16,23 +16,25 @@ namespace cl2j.Database.IntegrationTests
         private async Task<int> Stored()
         {
             await using var connection = await OpenAsync();
-            return (await connection.Query<StreamedRow>((object?)null, Cancel)).Count;
+            var session = fixture.Database.Use(connection);
+            return (await session.Table<StreamedRow>().Query((object?)null, Cancel)).Count;
         }
 
         [Fact]
         public async Task A_bulk_insert_of_no_row_sends_nothing_to_the_server()
         {
             await using var connection = (SqlConnection)await OpenAsync();
+            var session = fixture.Database.Use(connection);
             connection.StatisticsEnabled = true;
             long RoundTrips() => (long)connection.RetrieveStatistics()["ServerRoundtrips"]!;
 
-            await connection.BulkInsert(Array.Empty<StreamedRow>(), Cancel);
+            await session.Table<StreamedRow>().BulkInsert(Array.Empty<StreamedRow>(), Cancel);
             //A copy that had begun would have asked for the columns of its table, and found none.
-            await connection.Table<StreamedRow>("NoSuchTable").BulkInsert(Array.Empty<StreamedRow>(), Cancel);
+            await session.Table<StreamedRow>("NoSuchTable").BulkInsert(Array.Empty<StreamedRow>(), Cancel);
             Assert.Equal(0, RoundTrips());
 
             //What the count sees of a bulk insert that has something to write.
-            await connection.BulkInsert(Rows(), Cancel);
+            await session.Table<StreamedRow>().BulkInsert(Rows(), Cancel);
             Assert.NotEqual(0, RoundTrips());
         }
 
@@ -55,7 +57,8 @@ namespace cl2j.Database.IntegrationTests
             using (var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
             {
                 await using var connection = await OpenAsync();
-                await connection.BulkInsert(Rows(), Cancel);
+                var session = fixture.Database.Use(connection);
+                await session.Table<StreamedRow>().BulkInsert(Rows(), Cancel);
 
                 if (complete)
                     scope.Complete();
@@ -98,9 +101,9 @@ namespace cl2j.Database.IntegrationTests
                 using var transaction = new CommittableTransaction();
                 connection.EnlistTransaction(transaction);
 
-                await connection.BulkInsert([new StreamedRow { Id = "before" }], Cancel);
-                Assert.NotNull(await Record.ExceptionAsync(() => connection.BulkInsert(Stopping(), cancellation.Token)));
-                await Record.ExceptionAsync(() => connection.BulkInsert([new StreamedRow { Id = "after" }], Cancel));
+                await fixture.Database.Use(connection).Table<StreamedRow>().BulkInsert([new StreamedRow { Id = "before" }], Cancel);
+                Assert.NotNull(await Record.ExceptionAsync(() => fixture.Database.Use(connection).Table<StreamedRow>().BulkInsert(Stopping(), cancellation.Token)));
+                await Record.ExceptionAsync(() => fixture.Database.Use(connection).Table<StreamedRow>().BulkInsert([new StreamedRow { Id = "after" }], Cancel));
 
                 transaction.Rollback();
             }
@@ -116,9 +119,10 @@ namespace cl2j.Database.IntegrationTests
         {
             using var transaction = new CommittableTransaction();
             await using var connection = await OpenAsync();
+            var session = fixture.Database.Use(connection);
             connection.EnlistTransaction(transaction);
 
-            await connection.BulkInsert(Rows(), Cancel);
+            await session.Table<StreamedRow>().BulkInsert(Rows(), Cancel);
             if (commit)
                 transaction.Commit();
             else

@@ -37,21 +37,23 @@ namespace cl2j.Database.Tests
 
             public DataTable Rows { get; } = BuildTable(columns.Length == 0 ? ["Id", "Name"] : columns);
 
-            public override Task<DbConnection> CreateConnection()
+            protected override Task<DbConnection> CreateConnection()
             {
-                Opened = Attach(new RecordingDbConnection { ReaderShape = Rows }) as RecordingDbConnection;
-                return Task.FromResult<DbConnection>(Opened!);
+                Opened = new RecordingDbConnection { ReaderShape = Rows };
+                return Task.FromResult<DbConnection>(Opened);
             }
         }
 
-        private sealed class BrokenDatabase(DatabaseOptions options, ILogger logger) : BaseDatabase(options, logger)
+        private sealed class BrokenDatabase(DatabaseOptions options, ILogger logger)
+            : BaseDatabase(new TestProviderCommandBuilder(), options, logger)
         {
-            public override Task<DbConnection> CreateConnection() => throw new InvalidOperationException("no server");
+            protected override Task<DbConnection> CreateConnection() => throw new InvalidOperationException("no server");
         }
 
-        private sealed class UnsupportedDatabase(DatabaseOptions options, ILogger logger) : BaseDatabase(options, logger)
+        private sealed class UnsupportedDatabase(DatabaseOptions options, ILogger logger)
+            : BaseDatabase(new TestProviderCommandBuilder(), options, logger)
         {
-            public override Task<DbConnection> CreateConnection() => Task.FromResult<DbConnection>(new UnsupportedConnection());
+            protected override Task<DbConnection> CreateConnection() => Task.FromResult<DbConnection>(new UnsupportedConnection());
         }
 
         private static DataTable BuildTable(string[] columns)
@@ -82,27 +84,16 @@ namespace cl2j.Database.Tests
         public async Task The_stream_is_traced_to_the_logger_and_level_of_the_database_that_opened_the_connection()
         {
             var logger = new RecordingLogger();
-            var staticLogger = new RecordingLogger();
             var database = CustomersDatabase(logger, new DatabaseOptions { TraceLevel = LogLevel.Warning });
-            await using var connection = await database.CreateConnection();
-            var previous = StaticLogger;
-            try
-            {
-                StaticLogger = staticLogger;
+            await using var session = await database.OpenSession(TestContext.Current.CancellationToken);
 
-                var rows = await Drain(connection.QueryStream<Customer>("SELECT 1"));
+            var rows = await Drain(session.QueryStream<Customer>("SELECT 1", null, TestContext.Current.CancellationToken));
 
-                Assert.Equal(3, rows.Count);
-                var entry = Assert.Single(logger.Entries);
-                Assert.Equal(LogLevel.Warning, entry.Level);
-                Assert.Contains("3 rows streamed", entry.Message, StringComparison.Ordinal);
-                Assert.DoesNotContain("stopped early", entry.Message, StringComparison.Ordinal);
-                Assert.Empty(staticLogger.Entries);
-            }
-            finally
-            {
-                StaticLogger = previous;
-            }
+            Assert.Equal(3, rows.Count);
+            var entry = Assert.Single(logger.Entries);
+            Assert.Equal(LogLevel.Warning, entry.Level);
+            Assert.Contains("3 rows streamed", entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("stopped early", entry.Message, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -110,9 +101,9 @@ namespace cl2j.Database.Tests
         {
             var logger = new RecordingLogger();
             var database = CustomersDatabase(logger);
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(TestContext.Current.CancellationToken);
 
-            await foreach (var _ in connection.QueryStream<Customer>("SELECT 1"))
+            await foreach (var _ in session.QueryStream<Customer>("SELECT 1", null, TestContext.Current.CancellationToken))
                 break;
 
             Assert.Equal(1, Assert.Single(database.Opened!.Commands).CancelCount);
@@ -123,9 +114,9 @@ namespace cl2j.Database.Tests
         public async Task Running_to_the_end_does_not_cancel_the_command()
         {
             var database = CustomersDatabase(new RecordingLogger());
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(TestContext.Current.CancellationToken);
 
-            await Drain(connection.QueryStream<Customer>("SELECT 1"));
+            await Drain(session.QueryStream<Customer>("SELECT 1", null, TestContext.Current.CancellationToken));
 
             Assert.Equal(0, Assert.Single(database.Opened!.Commands).CancelCount);
         }
@@ -134,8 +125,8 @@ namespace cl2j.Database.Tests
         public async Task A_provider_that_cannot_cancel_does_not_change_how_the_enumeration_ends()
         {
             var database = CustomersDatabase(new RecordingLogger());
-            await using var connection = await database.CreateConnection();
-            var stream = connection.QueryStream<Customer>("SELECT 1");
+            await using var session = await database.OpenSession(TestContext.Current.CancellationToken);
+            var stream = session.QueryStream<Customer>("SELECT 1", null, TestContext.Current.CancellationToken);
 
             await using var enumerator = stream.GetAsyncEnumerator(TestContext.Current.CancellationToken);
             Assert.True(await enumerator.MoveNextAsync());
@@ -151,9 +142,9 @@ namespace cl2j.Database.Tests
         public async Task An_empty_result_streams_nothing_and_does_not_look_at_the_columns()
         {
             var database = new StubDatabase(new DatabaseOptions(), new RecordingLogger(), "Unrelated");
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(TestContext.Current.CancellationToken);
 
-            Assert.Empty(await Drain(connection.QueryStream<Customer>("SELECT 1")));
+            Assert.Empty(await Drain(session.QueryStream<Customer>("SELECT 1", null, TestContext.Current.CancellationToken)));
         }
 
         [Fact]
@@ -161,9 +152,9 @@ namespace cl2j.Database.Tests
         {
             var logger = new RecordingLogger();
             var database = CustomersDatabase(logger, count: 0);
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(TestContext.Current.CancellationToken);
 
-            Assert.Empty(await Drain(connection.QueryStream<Customer>("SELECT 1")));
+            Assert.Empty(await Drain(session.QueryStream<Customer>("SELECT 1", null, TestContext.Current.CancellationToken)));
 
             Assert.Contains("0 rows streamed", Assert.Single(logger.Entries).Message, StringComparison.Ordinal);
         }
@@ -187,7 +178,6 @@ namespace cl2j.Database.Tests
                 return Task.FromResult(rows.Cast<T>().ToList());
             }
 
-            public Task<DbConnection> CreateConnection() => throw new NotSupportedException();
             public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
             public Task<string> NewKey<T>() => throw new NotSupportedException();
             public Task<T> Insert<T>(T t) where T : class => throw new NotSupportedException();
@@ -279,9 +269,9 @@ namespace cl2j.Database.Tests
         {
             var database = new StubDatabase(new DatabaseOptions(), new RecordingLogger(), "Id");
             database.Rows.Rows.Add("a");
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(TestContext.Current.CancellationToken);
 
-            var stream = connection.QueryStream<Customer>("SELECT 1");
+            var stream = session.QueryStream<Customer>("SELECT 1", null, TestContext.Current.CancellationToken);
 
             //Lazy: nothing has run, so nothing has failed yet.
             await Assert.ThrowsAnyAsync<Exception>(() => Drain(stream));
@@ -326,7 +316,7 @@ namespace cl2j.Database.Tests
 
         [Theory]
         [MemberData(nameof(Streams))]
-        public async Task A_connection_no_builder_supports_fails_the_same_way(string operation, Func<IDatabase, IAsyncEnumerable<Customer>> stream)
+        public async Task A_connection_that_cannot_be_used_fails_the_same_way(string operation, Func<IDatabase, IAsyncEnumerable<Customer>> stream)
         {
             var logger = new RecordingLogger();
             var database = new UnsupportedDatabase(new DatabaseOptions(), logger);
@@ -386,13 +376,5 @@ namespace cl2j.Database.Tests
             Assert.Equal(1, Assert.Single(database.Opened!.Commands).CancelCount);
             Assert.True(database.Opened.WasDisposed);
         }
-
-#pragma warning disable CS0618 // The static state is what the fallback reads, so the test has to set it.
-        private static ILogger? StaticLogger
-        {
-            get => ConnectionExtensions.Logger;
-            set => ConnectionExtensions.Logger = value;
-        }
-#pragma warning restore CS0618
     }
 }

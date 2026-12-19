@@ -1,11 +1,9 @@
 using System.Data.Common;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Tooling.Exceptions;
-using Microsoft.Data.SqlClient;
-using MySqlConnector;
-using Npgsql;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -24,26 +22,20 @@ namespace cl2j.Database.Tests
 
         private static ICommandBuilder Builder(string provider)
         {
-#pragma warning disable CS0618 // The static registry gives a builder without a server.
-            cl2j.Database.SqlServer.SqlServer.Register();
-            cl2j.Database.MySql.MySql.Register();
-            cl2j.Database.PostgreSql.PostgreSql.Register();
-#pragma warning restore CS0618
-            using DbConnection connection = provider switch
+return provider switch
             {
-                SqlServer => new SqlConnection(),
-                MySql => new MySqlConnection(),
-                _ => new NpgsqlConnection()
+                SqlServer => new cl2j.Database.SqlServer.SqlServerCommandBuilder(),
+                MySql => new cl2j.Database.MySql.MySqlCommandBuilder(),
+                _ => new cl2j.Database.PostgreSql.PostgreSqlCommandBuilder()
             };
-            return CommandBuilderFactory.GetCommandBuilder(connection);
         }
 
-        private static async Task<List<RecordingDbCommand>> Run(ICommandBuilder builder, Func<DbConnection, Task> operation)
+        private static async Task<List<RecordingDbCommand>> Run(ICommandBuilder builder, Func<IDatabaseSession, Task> operation)
         {
             var database = new RecordingDatabase(builder) { Configure = c => c.ScalarResult = 1 };
-            var connection = database.Open();
-            await operation(connection);
-            return connection.Commands;
+            await using var session = await database.OpenSession(Cancel);
+            await operation(session);
+            return database.Connections.Single().Commands;
         }
 
         private static List<string> Bound(DbCommand command)
@@ -69,7 +61,7 @@ namespace cl2j.Database.Tests
             Assert.EndsWith(Q(" WHERE [Code]=@Code"), builder.GetQueryByKeyStatement(typeof(Ordinary)).Text, StringComparison.Ordinal);
             Assert.EndsWith(Q(" WHERE [Plain]=@Plain AND [Id]=@Id"), builder.GetQueryStatement(typeof(Ordinary), new { Plain = "p", Id = 1 }.GetType()).Text, StringComparison.Ordinal);
 
-            var commands = await Run(builder, c => c.Insert(NewOrdinary(), Cancel));
+            var commands = await Run(builder, c => c.Table<Ordinary>().Insert(NewOrdinary(), Cancel));
 
             Assert.Equal(["Code=c", "Plain=p", "snake_case_2=s", "Café=a", "Ελληνικά=g", "名前=h", "1x=d", "_x=u"], Bound(commands[0]));
         }
@@ -131,7 +123,7 @@ namespace cl2j.Database.Tests
 
             Assert.Equal("INSERT INTO " + insert, builder.GetInsertStatement(typeof(Colliding)).Text);
 
-            var commands = await Run(builder, c => c.Insert(new Colliding { Code = "c", Bracket = "1", Space = "2", Underscore = "3" }, Cancel));
+            var commands = await Run(builder, c => c.Table<Colliding>().Insert(new Colliding { Code = "c", Bracket = "1", Space = "2", Underscore = "3" }, Cancel));
             Assert.Equal(["Code=c", "a_b_2=1", "a_b_3=2", "a_b=3"], Bound(commands[0]));
         }
 
@@ -142,7 +134,7 @@ namespace cl2j.Database.Tests
         [InlineData(PostgreSql)]
         public async Task Columns_that_differ_by_case_get_parameters_that_differ(string provider)
         {
-            var commands = await Run(Builder(provider), c => c.Insert(new Cased { Code = "c", Lower = "1", Upper = "2", Suffixed = "3" }, Cancel));
+            var commands = await Run(Builder(provider), c => c.Table<Cased>().Insert(new Cased { Code = "c", Lower = "1", Upper = "2", Suffixed = "3" }, Cancel));
 
             Assert.Equal(["Code=c", "ab=1", "AB_3=2", "ab_2=3"], Bound(commands[0]));
         }
@@ -227,11 +219,11 @@ namespace cl2j.Database.Tests
 
         public static TheoryData<string> FilterOperations => [.. Filtered.Keys];
 
-        private static readonly Dictionary<string, Func<DbConnection, object, CancellationToken, Task>> Filtered = new()
+        private static readonly Dictionary<string, Func<IDatabaseSession, object, CancellationToken, Task>> Filtered = new()
         {
-            ["Query"] = (c, f, t) => c.Query<Colliding>(f, t),
-            ["QueryStream"] = (c, f, t) => Drain(c.QueryStream<Colliding>(f, t)),
-            ["QuerySingle"] = (c, f, t) => c.QuerySingle<Colliding>(f, t),
+            ["Query"] = (c, f, t) => c.Table<Colliding>().Query(f, t),
+            ["QueryStream"] = (c, f, t) => Drain(c.Table<Colliding>().QueryStream(f, t)),
+            ["QuerySingle"] = (c, f, t) => c.Table<Colliding>().QuerySingle(f, t),
             ["View.Query"] = (c, f, t) => c.Table<Colliding>("Other").Query(f, t),
             ["View.QueryStream"] = (c, f, t) => Drain(c.Table<Colliding>("Other").QueryStream(f, t)),
             ["View.QuerySingle"] = (c, f, t) => c.Table<Colliding>("Other").QuerySingle(f, t),
@@ -285,7 +277,7 @@ namespace cl2j.Database.Tests
         {
             var item = new Twins { Code = "c", First = "first", Second = "second" };
 
-            var commands = await Run(new TestProviderCommandBuilder(), c => c.UpdateColumn(item, column, "new", Cancel));
+            var commands = await Run(new TestProviderCommandBuilder(), c => c.Table<Twins>().UpdateColumn(item, column, "new", Cancel));
 
             Assert.Equal($"UPDATE `Twins` SET `{column}`=@{parameter} WHERE `Code`=@Code", commands[0].CommandText);
             Assert.Equal([$"{parameter}=new", "Code=c"], Bound(commands[0]));
@@ -298,7 +290,7 @@ namespace cl2j.Database.Tests
         {
             var item = new Twins { Code = "c", First = "first", Second = "second" };
 
-            await Assert.ThrowsAsync<ValidationException>(() => Run(new AnyCase(), c => c.UpdateColumn(item, "LABEL", "new", Cancel)));
+            await Assert.ThrowsAsync<ValidationException>(() => Run(new AnyCase(), c => c.Table<Twins>().UpdateColumn(item, "LABEL", "new", Cancel)));
         }
 
         private sealed class AnyCase : TestProviderCommandBuilder
@@ -341,14 +333,14 @@ namespace cl2j.Database.Tests
 
             var commands = await Run(builder, async c =>
             {
-                await c.Insert(item, Cancel);
-                await c.Update(item, Cancel);
-                await c.UpdateColumn(item, "a b", "x", Cancel);
-                await c.Delete(item, Cancel);
-                await c.DeleteKey<Colliding>("c", Cancel);
-                await c.QueryKey<Colliding>("c", Cancel);
-                await c.QueryKeys<Colliding>(["c"], Cancel);
-                await c.Query<Colliding>(new CasedFilter { Space = "1" }, Cancel);
+                await c.Table<Colliding>().Insert(item, Cancel);
+                await c.Table<Colliding>().Update(item, Cancel);
+                await c.Table<Colliding>().UpdateColumn(item, "a b", "x", Cancel);
+                await c.Table<Colliding>().Delete(item, Cancel);
+                await c.Table<Colliding>().DeleteKey("c", Cancel);
+                await c.Table<Colliding>().QueryKey("c", Cancel);
+                await c.Table<Colliding>().QueryKeys(["c"], Cancel);
+                await c.Table<Colliding>().Query(new CasedFilter { Space = "1" }, Cancel);
             });
 
             Assert.All(commands, command => Assert.All(command.Parameters.Cast<DbParameter>(),

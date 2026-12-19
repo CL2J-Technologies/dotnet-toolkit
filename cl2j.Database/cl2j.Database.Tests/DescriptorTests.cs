@@ -2,7 +2,6 @@
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
-using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -15,8 +14,7 @@ namespace cl2j.Database.Tests
     {
         private static IDatabaseFormatter Formatter()
         {
-            TestProviders.RegisterSqlServer();
-            return CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
+            return TestProviders.SqlServerBuilder().DatabaseFormatter;
         }
 
         private static TableDescriptor Describe(Type type) => TableDescriptorFactory.Create(type, Formatter());

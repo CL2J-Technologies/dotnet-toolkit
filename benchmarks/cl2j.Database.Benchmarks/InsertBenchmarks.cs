@@ -37,7 +37,11 @@ public class InsertBenchmarks : SqlBenchmarkBase
     {
         var item = NewClient(1);
         await using var connection = await OpenAsync();
+#if CL2J_PACKAGE
         return await connection.Insert<Client, int>(item);
+#else
+        return await Sessions.Use(connection).Table<Client>().Insert<int>(item);
+#endif
     }
 
     [Benchmark(Description = "Dapper")]

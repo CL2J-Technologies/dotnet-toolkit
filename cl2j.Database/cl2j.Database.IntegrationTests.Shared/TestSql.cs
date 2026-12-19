@@ -1,6 +1,4 @@
-using System.Data.Common;
 using System.Text.RegularExpressions;
-using cl2j.Database.CommandBuilders;
 
 namespace cl2j.Database.IntegrationTests
 {
@@ -29,23 +27,19 @@ namespace cl2j.Database.IntegrationTests
 
         /// <summary>
         ///     Rewrites <c>[Name]</c> in <paramref name="sql"/> to the quoting of the provider
-        ///     behind <paramref name="connection"/>.
+        ///     behind <paramref name="fixture"/>.
         /// </summary>
-        public static string Quote(DbConnection connection, string sql)
+        public static string Quote(IDatabaseFixture fixture, string sql)
         {
-            var formatter = CommandBuilderFactory.GetCommandBuilder(connection).DatabaseFormatter;
+            var formatter = fixture.CommandBuilder.DatabaseFormatter;
             return Bracketed().Replace(sql, match => formatter.FormatColumnName(match.Groups[1].Value));
         }
 
         /// <summary>
-        ///     <see cref="Quote(DbConnection, string)"/> for the tests that have no connection of
-        ///     their own, because they go through <c>IDatabase</c>: opens one from
-        ///     <paramref name="fixture"/> only to find the provider's formatter.
+        ///     <see cref="Quote(IDatabaseFixture, string)"/> for the tests that await it, those that go
+        ///     through <c>IDatabase</c> and have no connection of their own.
         /// </summary>
-        public static async Task<string> QuoteAsync(IDatabaseFixture fixture, string sql)
-        {
-            await using var connection = await fixture.OpenAsync();
-            return Quote(connection, sql);
-        }
+        public static Task<string> QuoteAsync(IDatabaseFixture fixture, string sql)
+            => Task.FromResult(Quote(fixture, sql));
     }
 }

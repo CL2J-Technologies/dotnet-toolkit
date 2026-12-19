@@ -9,10 +9,9 @@ namespace cl2j.Database.IntegrationTests
     ///     and its siblings), built the way the README builds it.
     ///
     ///     <para>
-    ///     This is the API consumers actually call. Every other class here goes through the
-    ///     <c>DbConnection</c> extensions directly, which left the success path of
-    ///     <c>BaseDatabase</c> — the open/call/return wrapper around each of them — unexecuted
-    ///     against a server.
+    ///     This is the API consumers actually call. The other classes here mostly go through a
+    ///     session and its table views, which would leave the success path of <c>BaseDatabase</c> —
+    ///     the open/call/return wrapper around each operation — unexecuted against a server.
     ///     </para>
     /// </summary>
     public abstract class DatabaseFacadeTestsBase(IDatabaseFixture fixture) : IAsyncLifetime
@@ -30,17 +29,19 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(FacadeRow), CancellationToken.None);
-            await connection.DropTableIfExists(typeof(FacadeIdentityRow), CancellationToken.None);
-            await connection.CreateTable<FacadeRow>();
-            await connection.CreateTable<FacadeIdentityRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<FacadeRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<FacadeIdentityRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<FacadeRow>().CreateTable();
+            await session.Table<FacadeIdentityRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(FacadeRow), CancellationToken.None);
-            await connection.DropTableIfExists(typeof(FacadeIdentityRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<FacadeRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<FacadeIdentityRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
@@ -48,15 +49,15 @@ namespace cl2j.Database.IntegrationTests
             => await database.Insert(new FacadeRow { Name = name, Quantity = quantity, Moment = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) });
 
         [Fact]
-        [Exercises("IDatabase.CreateConnection()")]
-        public async Task CreateConnection_hands_back_an_open_sql_connection()
+        [Exercises("IDatabase.OpenSession(CancellationToken)")]
+        public async Task A_session_hands_out_an_open_sql_connection()
         {
             var database = CreateDatabase();
 
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(TestContext.Current.CancellationToken);
 
-            Assert.IsType(fixture.ConnectionType, connection);
-            Assert.Equal(System.Data.ConnectionState.Open, connection.State);
+            Assert.IsType(fixture.ConnectionType, session.Connection);
+            Assert.Equal(System.Data.ConnectionState.Open, session.Connection.State);
         }
 
         [Fact]

@@ -28,14 +28,22 @@ public abstract class BulkBenchmarkBase
     [GlobalSetup]
     public async Task Setup()
     {
+#if CL2J_PACKAGE
 #pragma warning disable CS0618 // The benchmarks open bare connections, which resolve their builder from the static registry.
         cl2j.Database.SqlServer.SqlServer.Register();
 #pragma warning restore CS0618
+#endif
         EfOptions = new DbContextOptionsBuilder<BenchContext>().UseSqlServer(GetConnectionString()).Options;
 
         await using var connection = await OpenAsync();
+#if CL2J_PACKAGE
         await connection.DropTableIfExists<Client>();
         await connection.CreateTableIfRequired<Client>();
+#else
+        var table = Sessions.Use(connection).Table<Client>();
+        await table.DropTableIfExists();
+        await table.CreateTableIfRequired();
+#endif
     }
 
     [IterationSetup]
@@ -67,7 +75,11 @@ public abstract class BulkBenchmarkBase
     public async Task Cleanup()
     {
         await using var connection = await OpenAsync();
+#if CL2J_PACKAGE
         await connection.DropTableIfExists<Client>();
+#else
+        await Sessions.Use(connection).Table<Client>().DropTableIfExists();
+#endif
     }
 
     /// <summary>
@@ -111,7 +123,11 @@ public class BulkInsertBenchmarks : BulkBenchmarkBase
     public async Task Cl2j()
     {
         await using var connection = await OpenAsync();
+#if CL2J_PACKAGE
         await connection.BulkInsert(Items);
+#else
+        await Sessions.Use(connection).Table<Client>().BulkInsert(Items);
+#endif
     }
 
     [Benchmark(Description = "EF Core 10 (AddRange + SaveChanges)")]

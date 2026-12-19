@@ -261,9 +261,9 @@ namespace cl2j.Database.Generators.Tests
         public void A_class_passed_to_a_generic_method_of_the_library_gets_a_reader()
         {
             var result = GeneratorHarness.RunClean(Usings + """
-                using System.Data.Common;
                 using System.Threading.Tasks;
                 using cl2j.Database;
+                using cl2j.Database.Databases;
 
                 public class Summary
                 {
@@ -277,13 +277,13 @@ namespace cl2j.Database.Generators.Tests
 
                 public static class Queries
                 {
-                    public static Task<List<Summary>> Load(DbConnection connection)
-                        => connection.Query<Summary>("SELECT COUNT(*) AS Count FROM T");
+                    public static Task<List<Summary>> Load(IDatabaseSession session)
+                        => session.Query<Summary>("SELECT COUNT(*) AS Count FROM T");
 
                     public static List<NotAnEntity> Other() => new List<NotAnEntity>(System.Linq.Enumerable.Empty<NotAnEntity>());
 
-                    public static Task<List<T>> Generic<T>(DbConnection connection)
-                        => connection.Query<T>("SELECT 1");
+                    public static Task<List<T>> Generic<T>(IDatabaseSession session)
+                        => session.Query<T>("SELECT 1");
                 }
                 """);
 
@@ -296,8 +296,8 @@ namespace cl2j.Database.Generators.Tests
         public void An_entity_with_both_attributes_and_call_sites_gets_one_reader()
         {
             var result = GeneratorHarness.RunClean(Usings + """
-                using System.Data.Common;
                 using cl2j.Database;
+                using cl2j.Database.Databases;
 
                 [Table("Item")]
                 public partial class Item
@@ -314,7 +314,7 @@ namespace cl2j.Database.Generators.Tests
 
                 public static class Use
                 {
-                    public static object Load(DbConnection c) => c.Query<Item>();
+                    public static object Load(IDatabaseSession session) => session.Table<Item>().Query();
                 }
                 """);
 
@@ -482,7 +482,7 @@ namespace cl2j.Database.Generators.Tests
 
                 public static class Use
                 {
-                    public static object Load(System.Data.Common.DbConnection c) => cl2j.Database.ConnectionExtensions.Query<Derived>(c);
+                    public static object Load(cl2j.Database.Databases.IDatabase db) => cl2j.Database.DatabaseTableExtensions.Table<Derived>(db);
                 }
                 """);
 

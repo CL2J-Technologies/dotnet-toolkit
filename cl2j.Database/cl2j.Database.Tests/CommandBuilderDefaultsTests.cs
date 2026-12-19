@@ -49,7 +49,7 @@ namespace cl2j.Database.Tests
 
             public TextStatement GetQueryByKeysStatement(Type type, IEnumerable<object> values) => throw new NotSupportedException();
 
-            public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, CancellationToken cancellationToken, DbTransaction? transaction = null) => throw new NotSupportedException();
+            public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, DatabaseOptions options, CancellationToken cancellationToken, DbTransaction? transaction = null) => throw new NotSupportedException();
         }
 
         [Fact]

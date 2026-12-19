@@ -490,10 +490,10 @@ namespace cl2j.Database.Tests
         {
             public RecordingDbConnection Connection { get; } = new();
 
-            public override Task<DbConnection> CreateConnection()
+            protected override Task<DbConnection> CreateConnection()
             {
                 Connection.Open();
-                return Task.FromResult<DbConnection>(Attach(Connection));
+                return Task.FromResult<DbConnection>(Connection);
             }
         }
 

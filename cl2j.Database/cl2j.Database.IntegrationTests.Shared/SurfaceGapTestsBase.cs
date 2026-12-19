@@ -21,78 +21,84 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(SurfaceGapRow), CancellationToken.None);
-            await connection.CreateTable<SurfaceGapRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<SurfaceGapRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<SurfaceGapRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(SurfaceGapRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<SurfaceGapRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
-        private static string WhereName(System.Data.Common.DbConnection connection)
-            => connection.BuildSelectStatement<SurfaceGapRow>(TestSql.Quote(connection, "WHERE [Name] = @Name"));
+        private async Task<string> WhereName(System.Data.Common.DbConnection connection)
+            => await fixture.Database.Use(connection).Table<SurfaceGapRow>().BuildSelectStatement(TestSql.Quote(fixture, "WHERE [Name] = @Name"));
 
         [Fact]
-        [Exercises("ConnectionExtensions.TableExists(DbConnection, Type, CancellationToken, DbTransaction)")]
+        [Exercises("DatabaseTable`1.TableExists(CancellationToken)")]
         public async Task TableExists_by_type_tells_a_created_table_from_a_dropped_one()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var before = await connection.TableExists(typeof(SurfaceGapRow), Cancel);
-            await connection.DropTable<SurfaceGapRow>();
-            var after = await connection.TableExists(typeof(SurfaceGapRow), Cancel);
+            var before = await session.Table<SurfaceGapRow>().TableExists(Cancel);
+            await session.Table<SurfaceGapRow>().DropTable();
+            var after = await session.Table<SurfaceGapRow>().TableExists(Cancel);
 
             Assert.True(before);
             Assert.False(after);
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.CreateTable(DbConnection, Type, CancellationToken, DbTransaction)")]
+        [Exercises("DatabaseTable`1.CreateTable(CancellationToken)")]
         public async Task CreateTable_by_type_creates_a_table_that_keeps_a_row()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTable<SurfaceGapRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<SurfaceGapRow>().DropTable();
 
-            await connection.CreateTable(typeof(SurfaceGapRow), Cancel);
+            await session.Table<SurfaceGapRow>().CreateTable(Cancel);
 
-            Assert.True(await connection.TableExists<SurfaceGapRow>());
+            Assert.True(await session.Table<SurfaceGapRow>().TableExists());
             var row = new SurfaceGapRow { Name = "created", Quantity = 4 };
-            await connection.Insert(row);
-            var read = await connection.QueryKey<SurfaceGapRow>(row.Id);
+            await session.Table<SurfaceGapRow>().Insert(row);
+            var read = await session.Table<SurfaceGapRow>().QueryKey(row.Id);
             Assert.Equal("created", read!.Name);
             Assert.Equal(4, read.Quantity);
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.DropTable(DbConnection, Type, CancellationToken, DbTransaction)")]
+        [Exercises("DatabaseTable`1.DropTable(CancellationToken)")]
         public async Task DropTable_by_type_removes_the_table()
         {
             await using var connection = await fixture.OpenAsync();
-            Assert.True(await connection.TableExists<SurfaceGapRow>());
+            var session = fixture.Database.Use(connection);
+            Assert.True(await session.Table<SurfaceGapRow>().TableExists());
 
-            await connection.DropTable(typeof(SurfaceGapRow), Cancel);
+            await session.Table<SurfaceGapRow>().DropTable(Cancel);
 
-            Assert.False(await connection.TableExists<SurfaceGapRow>());
+            Assert.False(await session.Table<SurfaceGapRow>().TableExists());
         }
 
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        [Exercises("ConnectionExtensions.Execute(DbConnection, String, Object, CancellationToken, DbTransaction)")]
+        [Exercises("IDatabaseSession.Execute(String, Object, CancellationToken)")]
         public async Task Execute_with_a_transaction_changes_the_row_only_once_committed(bool commit)
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var row = new SurfaceGapRow { Name = "a", Quantity = 1 };
-            await connection.Insert(row);
-            var update = TestSql.Quote(connection, "UPDATE [SurfaceGap] SET [Quantity] = @Quantity WHERE [Id] = @Id");
+            await session.Table<SurfaceGapRow>().Insert(row);
+            var update = TestSql.Quote(fixture, "UPDATE [SurfaceGap] SET [Quantity] = @Quantity WHERE [Id] = @Id");
 
             int touched;
             await using (var transaction = await connection.BeginTransactionAsync(Cancel))
             {
-                touched = await connection.Execute(update, new { Quantity = 7, row.Id }, Cancel, transaction);
+                touched = await fixture.Database.Use(connection, transaction).Execute(update, new { Quantity = 7, row.Id }, Cancel);
                 if (commit)
                     await transaction.CommitAsync(Cancel);
                 else
@@ -100,60 +106,63 @@ namespace cl2j.Database.IntegrationTests
             }
 
             Assert.Equal(1, touched);
-            Assert.Equal(commit ? 7 : 1, (await connection.QueryKey<SurfaceGapRow>(row.Id))!.Quantity);
+            Assert.Equal(commit ? 7 : 1, (await session.Table<SurfaceGapRow>().QueryKey(row.Id))!.Quantity);
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.QueryKey<T>(DbConnection, Object, CancellationToken, DbTransaction)")]
+        [Exercises("DatabaseTable`1.QueryKey(Object, CancellationToken)")]
         public async Task QueryKey_with_a_transaction_reads_the_row_the_transaction_wrote()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Insert(new SurfaceGapRow { Name = "outside", Quantity = 1 });
+            var session = fixture.Database.Use(connection);
+            await session.Table<SurfaceGapRow>().Insert(new SurfaceGapRow { Name = "outside", Quantity = 1 });
 
             await using var transaction = await connection.BeginTransactionAsync(Cancel);
             var row = new SurfaceGapRow { Name = "inside", Quantity = 2 };
-            await connection.Insert(row, Cancel, transaction);
-            var read = await connection.QueryKey<SurfaceGapRow>(row.Id, Cancel, transaction);
+            await fixture.Database.Use(connection, transaction).Table<SurfaceGapRow>().Insert(row, Cancel);
+            var read = await fixture.Database.Use(connection, transaction).Table<SurfaceGapRow>().QueryKey(row.Id, Cancel);
             await transaction.RollbackAsync(Cancel);
 
             Assert.Equal(row.Id, read!.Id);
             Assert.Equal("inside", read.Name);
             Assert.Equal(2, read.Quantity);
-            Assert.Null(await connection.QueryKey<SurfaceGapRow>(row.Id));
+            Assert.Null(await session.Table<SurfaceGapRow>().QueryKey(row.Id));
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.QuerySingle<T>(DbConnection, String, Object)")]
+        [Exercises("IDatabaseSession.QuerySingle<T>(String, Object, CancellationToken)")]
         public async Task QuerySingle_with_a_statement_returns_the_matching_row()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Insert(new SurfaceGapRow { Name = "a", Quantity = 1 });
+            var session = fixture.Database.Use(connection);
+            await session.Table<SurfaceGapRow>().Insert(new SurfaceGapRow { Name = "a", Quantity = 1 });
             var wanted = new SurfaceGapRow { Name = "b", Quantity = 2 };
-            await connection.Insert(wanted);
-            await connection.Insert(new SurfaceGapRow { Name = "c", Quantity = 3 });
+            await session.Table<SurfaceGapRow>().Insert(wanted);
+            await session.Table<SurfaceGapRow>().Insert(new SurfaceGapRow { Name = "c", Quantity = 3 });
 
-            var read = await connection.QuerySingle<SurfaceGapRow>(WhereName(connection), new { Name = "b" });
+            var read = await session.QuerySingle<SurfaceGapRow>(await WhereName(connection), new { Name = "b" });
 
             Assert.Equal(wanted.Id, read!.Id);
             Assert.Equal(2, read.Quantity);
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.QuerySingle<T>(DbConnection, String, Object, CancellationToken, DbTransaction)")]
+        [Exercises("IDatabaseSession.QuerySingle<T>(String, Object, CancellationToken)")]
         public async Task QuerySingle_with_a_statement_and_a_transaction_reads_the_row_the_transaction_wrote()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Insert(new SurfaceGapRow { Name = "outside", Quantity = 1 });
+            var session = fixture.Database.Use(connection);
+            await session.Table<SurfaceGapRow>().Insert(new SurfaceGapRow { Name = "outside", Quantity = 1 });
 
             await using var transaction = await connection.BeginTransactionAsync(Cancel);
             var row = new SurfaceGapRow { Name = "inside", Quantity = 2 };
-            await connection.Insert(row, Cancel, transaction);
-            var read = await connection.QuerySingle<SurfaceGapRow>(WhereName(connection), new { Name = "inside" }, Cancel, transaction);
+            await fixture.Database.Use(connection, transaction).Table<SurfaceGapRow>().Insert(row, Cancel);
+            var read = await fixture.Database.Use(connection, transaction).QuerySingle<SurfaceGapRow>(await WhereName(connection), new { Name = "inside" }, Cancel);
             await transaction.RollbackAsync(Cancel);
 
             Assert.Equal(row.Id, read!.Id);
             Assert.Equal(2, read.Quantity);
-            Assert.Null(await connection.QuerySingle<SurfaceGapRow>(WhereName(connection), new { Name = "inside" }));
+            Assert.Null(await session.QuerySingle<SurfaceGapRow>(await WhereName(connection), new { Name = "inside" }));
         }
     }
 

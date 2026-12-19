@@ -31,17 +31,19 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(BulkRow), CancellationToken.None);
-            await connection.DropTableIfExists(typeof(KeyBatchRow), CancellationToken.None);
-            await connection.CreateTable<BulkRow>();
-            await connection.CreateTable<KeyBatchRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<BulkRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<KeyBatchRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<BulkRow>().CreateTable();
+            await session.Table<KeyBatchRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(BulkRow), CancellationToken.None);
-            await connection.DropTableIfExists(typeof(KeyBatchRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<BulkRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<KeyBatchRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
@@ -49,15 +51,16 @@ namespace cl2j.Database.IntegrationTests
         public async Task Bulk_insert_writes_every_row_with_its_own_values()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
             var count = BulkRowCount;
             var rows = new List<BulkRow>();
             for (var i = 0; i < count; i++)
-                rows.Add(new BulkRow { Id = await connection.NewKey<BulkRow>(), Position = i });
+                rows.Add(new BulkRow { Id = await session.Table<BulkRow>().NewKey(), Position = i });
 
-            await connection.BulkInsert(rows);
+            await session.Table<BulkRow>().BulkInsert(rows);
 
-            var read = await connection.Query<BulkRow>(TestSql.Quote(connection, "SELECT [Id],[Position] FROM [Bulk]"));
+            var read = await session.Query<BulkRow>(TestSql.Quote(fixture, "SELECT [Id],[Position] FROM [Bulk]"));
 
             Assert.Equal(count, read.Count);
             Assert.Equal(Enumerable.Range(0, count), read.Select(r => r.Position).OrderBy(p => p));
@@ -69,16 +72,17 @@ namespace cl2j.Database.IntegrationTests
             //With SQL Server's numbers, 2500 keys: the split produces two statements, 2000 then
             //500. The point is the concatenation, which the unit tests cannot reach.
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
             var count = KeyBatchRowCount;
             var rows = new List<KeyBatchRow>();
             for (var i = 0; i < count; i++)
                 rows.Add(new KeyBatchRow { Id = $"key-{i:D5}", Position = i });
 
-            await connection.BulkInsert(rows);
+            await session.Table<KeyBatchRow>().BulkInsert(rows);
 
             var keys = rows.Select(r => (object)r.Id).ToList();
-            var read = await connection.QueryKeys<KeyBatchRow>(keys);
+            var read = await session.Table<KeyBatchRow>().QueryKeys(keys);
 
             Assert.Equal(count, read.Count);
             Assert.Equal(count, read.Select(r => r.Id).Distinct().Count());
@@ -91,26 +95,27 @@ namespace cl2j.Database.IntegrationTests
             //An empty IN clause is not valid SQL. If a statement were built for an empty list, this
             //would throw rather than return an empty set.
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var read = await connection.QueryKeys<KeyBatchRow>([]);
+            var read = await session.Table<KeyBatchRow>().QueryKeys([]);
 
             Assert.Empty(read);
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.QueryKeys<T>(DbConnection, IEnumerable`1)")]
+        [Exercises("DatabaseTable`1.QueryKeys(IEnumerable`1, CancellationToken)")]
         public async Task Query_keys_returns_only_the_keys_asked_for()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.BulkInsert(
-            [
+            await session.Table<KeyBatchRow>().BulkInsert([
                 new KeyBatchRow { Id = "wanted-1", Position = 1 },
                 new KeyBatchRow { Id = "wanted-2", Position = 2 },
                 new KeyBatchRow { Id = "ignored", Position = 3 },
             ]);
 
-            var read = await connection.QueryKeys<KeyBatchRow>(["wanted-1", "wanted-2"]);
+            var read = await session.Table<KeyBatchRow>().QueryKeys(["wanted-1", "wanted-2"]);
 
             Assert.Equal(2, read.Count);
             Assert.DoesNotContain(read, r => r.Id == "ignored");
@@ -122,10 +127,11 @@ namespace cl2j.Database.IntegrationTests
             //The end-to-end version of GHSA-8hpr-28mq-ffc8. Before the fix this produced a syntax
             //error; the value had escaped its literal.
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.BulkInsert([new KeyBatchRow { Id = "O'Brien", Position = 99 }]);
+            await session.Table<KeyBatchRow>().BulkInsert([new KeyBatchRow { Id = "O'Brien", Position = 99 }]);
 
-            var read = await connection.QueryKeys<KeyBatchRow>(["O'Brien"]);
+            var read = await session.Table<KeyBatchRow>().QueryKeys(["O'Brien"]);
 
             var row = Assert.Single(read);
             Assert.Equal(99, row.Position);

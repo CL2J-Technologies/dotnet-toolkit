@@ -42,11 +42,11 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
     public class AcmeDatabase(string connectionString, DatabaseOptions options, ILogger logger, ICommandBuilder commandBuilder)
         : BaseDatabase(commandBuilder, options, logger)
     {
-        public override async Task<DbConnection> CreateConnection()
+        protected override async Task<DbConnection> CreateConnection()
         {
             var connection = new NpgsqlConnection(connectionString);
             await connection.OpenAsync();
-            return Attach(connection);
+            return connection;
         }
     }
 
@@ -131,20 +131,20 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
     {
         public static async Task StreamedBulkInsert(IDatabase database)
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
 
             var rows = Enumerable.Range(0, 100_000)
                 .Select(i => new Reading { Sensor = "s" + (i % 10), Value = i });   // lazy: one object at a time
 
-            await connection.BulkInsert(rows);
+            await session.Table<Reading>().BulkInsert(rows);
         }
 
         public static async Task ReadTheSourceFirst(IDatabase database)
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
 
-            var readings = await connection.Query<Reading>();                    // read first, then write
-            await connection.Table<Reading>("ReadingStaging").BulkInsert(readings);
+            var readings = await session.Table<Reading>().Query();                    // read first, then write
+            await session.Table<Reading>("ReadingStaging").BulkInsert(readings);
         }
     }
 
@@ -164,8 +164,9 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
         private async Task Drop()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Table<Reading>().DropTableIfExists(CancellationToken.None);
-            await connection.Table<Reading>("ReadingStaging").DropTableIfExists(CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<Reading>().DropTableIfExists(CancellationToken.None);
+            await session.Table<Reading>("ReadingStaging").DropTableIfExists(CancellationToken.None);
         }
 
         [Fact]
@@ -205,7 +206,8 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
         private async Task Drop()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Table<Note>().DropTableIfExists(CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<Note>().DropTableIfExists(CancellationToken.None);
         }
 
         [Fact]
@@ -216,16 +218,16 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
 
             await using var provider = services.BuildServiceProvider();
             var database = provider.GetRequiredService<IDatabase>();
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(Token);
 
-            await connection.Table<Note>().DropTableIfExists(Token);
-            await connection.Table<Note>().CreateTable(Token);
+            await session.Table<Note>().DropTableIfExists(Token);
+            await session.Table<Note>().CreateTable(Token);
 
             var note = new Note { Text = "first" };
-            await connection.Insert(note, Token);
-            await connection.BulkInsert([new Note { Text = "second" }], Token);
+            await session.Table<Note>().Insert(note, Token);
+            await session.Table<Note>().BulkInsert([new Note { Text = "second" }], Token);
 
-            var notes = await connection.Query<Note>((object?)null, Token);
+            var notes = await session.Table<Note>().Query((object?)null, Token);
             Assert.Equal("1 2", $"{note.Id} {notes.Count}");
         }
 
@@ -245,16 +247,16 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
 
             await using var provider = services.BuildServiceProvider();
             var database = provider.GetRequiredKeyedService<IDatabase>("acme");
-            await using var connection = await database.CreateConnection();
-            await connection.Table<Note>().CreateTable(Token);
+            await using var session = await database.OpenSession(Token);
+            await session.Table<Note>().CreateTable(Token);
 
-            await Assert.ThrowsAsync<InvalidDataException>(() => connection.BulkInsert(Failing(), Token));
-            Assert.Empty(await connection.Query<Note>((object?)null, Token));
+            await Assert.ThrowsAsync<InvalidDataException>(() => session.Table<Note>().BulkInsert(Failing(), Token));
+            Assert.Empty(await session.Table<Note>().Query((object?)null, Token));
 
-            await connection.BulkInsert([new Note { Text = null }, new Note { Text = "kept" }], Token);
-            await connection.BulkInsert(Array.Empty<Note>(), Token);
+            await session.Table<Note>().BulkInsert([new Note { Text = null }, new Note { Text = "kept" }], Token);
+            await session.Table<Note>().BulkInsert(Array.Empty<Note>(), Token);
 
-            Assert.Equal([null, "kept"], (await connection.Query<Note>((object?)null, Token)).OrderBy(n => n.Id).Select(n => n.Text));
+            Assert.Equal([null, "kept"], (await session.Table<Note>().Query((object?)null, Token)).OrderBy(n => n.Id).Select(n => n.Text));
         }
     }
 }

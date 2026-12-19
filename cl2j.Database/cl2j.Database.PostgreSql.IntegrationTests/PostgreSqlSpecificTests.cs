@@ -1,5 +1,7 @@
 using System.Data.Common;
+using cl2j.Database.Databases;
 using cl2j.Database.Exceptions;
+using cl2j.Database.IntegrationTests;
 using Npgsql;
 using Xunit;
 
@@ -12,18 +14,19 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Collection(PostgreSqlGroup.Name)]
     public class PostgreSqlSpecificTests(PostgreSqlFixture fixture) : IAsyncLifetime
     {
-        private static readonly Type[] Tables =
+        private static readonly TestTable[] Tables =
         [
-            typeof(PgJsonRow), typeof(PgMomentRow), typeof(PgShortRow), typeof(PgIntKeyRow),
-            typeof(PgLongKeyRow), typeof(PgGuidKeyRow), typeof(PgCopyRow), typeof(PgOddRow), typeof(PgArrayRow), typeof(PgTextJsonRow)
+            TestTable.Of<PgJsonRow>(), TestTable.Of<PgMomentRow>(), TestTable.Of<PgShortRow>(), TestTable.Of<PgIntKeyRow>(),
+            TestTable.Of<PgLongKeyRow>(), TestTable.Of<PgGuidKeyRow>(), TestTable.Of<PgCopyRow>(), TestTable.Of<PgOddRow>(), TestTable.Of<PgArrayRow>(), TestTable.Of<PgTextJsonRow>()
         ];
 
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             await DropAll(connection);
-            foreach (var table in Tables.Where(t => t != typeof(PgOddRow) && t != typeof(PgArrayRow)))
-                await connection.CreateTable(table, CancellationToken.None);
+            foreach (var table in Tables.Where(t => t.RowType != typeof(PgOddRow) && t.RowType != typeof(PgArrayRow)))
+                await table.Create(session, CancellationToken.None);
         }
 
         public async ValueTask DisposeAsync()
@@ -33,11 +36,12 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             GC.SuppressFinalize(this);
         }
 
-        private static async Task DropAll(DbConnection connection)
+        private async Task DropAll(DbConnection connection)
         {
+            var session = fixture.Database.Use(connection);
             foreach (var table in Tables)
-                await connection.DropTableIfExists(table, CancellationToken.None);
-            await connection.Execute("DROP SCHEMA IF EXISTS pgother CASCADE");
+                await table.DropIfExists(session, CancellationToken.None);
+            await session.Execute("DROP SCHEMA IF EXISTS pgother CASCADE");
         }
 
         private static async Task<object?> Scalar(DbConnection connection, string sql, DbTransaction? transaction = null)
@@ -72,17 +76,18 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_json_value_is_stored_as_a_jsonb_object_and_round_trips()
         {
             await using var connection = await fixture.OpenAsync();
-            var id = await connection.NewKey<PgJsonRow>();
+            var session = fixture.Database.Use(connection);
+            var id = await session.Table<PgJsonRow>().NewKey(TestContext.Current.CancellationToken);
 
-            await connection.Insert(new PgJsonRow
+            await session.Table<PgJsonRow>().Insert(new PgJsonRow
             {
                 Id = id,
                 Details = new PgDocument { Kind = "k", Values = [3, 1, 2] },
                 Capped = new PgDocument { Kind = "c", Values = [7] }
-            });
+            }, TestContext.Current.CancellationToken);
 
             Assert.Equal("object", await Scalar(connection, $"SELECT jsonb_typeof(\"Details\") FROM \"PgJson\" WHERE \"Id\" = '{id}'"));
-            var read = await connection.QueryKey<PgJsonRow>(id);
+            var read = await session.Table<PgJsonRow>().QueryKey(id, TestContext.Current.CancellationToken);
             Assert.Equal([3, 1, 2], read!.Details!.Values);
             Assert.Equal("c", read.Capped!.Kind);
         }
@@ -91,13 +96,14 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_json_value_can_be_updated()
         {
             await using var connection = await fixture.OpenAsync();
-            var row = new PgJsonRow { Id = await connection.NewKey<PgJsonRow>(), Details = new PgDocument { Kind = "a" } };
-            await connection.Insert(row);
+            var session = fixture.Database.Use(connection);
+            var row = new PgJsonRow { Id = await session.Table<PgJsonRow>().NewKey(TestContext.Current.CancellationToken), Details = new PgDocument { Kind = "a" } };
+            await session.Table<PgJsonRow>().Insert(row, TestContext.Current.CancellationToken);
 
             row.Details = new PgDocument { Kind = "b", Values = [9] };
-            await connection.Update(row);
+            await session.Table<PgJsonRow>().Update(row, TestContext.Current.CancellationToken);
 
-            var read = await connection.QueryKey<PgJsonRow>(row.Id);
+            var read = await session.Table<PgJsonRow>().QueryKey(row.Id, TestContext.Current.CancellationToken);
             Assert.Equal("b", read!.Details!.Kind);
             Assert.Equal([9], read.Details.Values);
         }
@@ -108,33 +114,35 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             //Pinned as the core behaves: Insert writes the text 'null' (a jsonb null), COPY writes a
             //SQL NULL. Both read back as null.
             await using var connection = await fixture.OpenAsync();
-            var inserted = await connection.NewKey<PgJsonRow>();
-            var copied = await connection.NewKey<PgJsonRow>();
+            var session = fixture.Database.Use(connection);
+            var inserted = await session.Table<PgJsonRow>().NewKey(TestContext.Current.CancellationToken);
+            var copied = await session.Table<PgJsonRow>().NewKey(TestContext.Current.CancellationToken);
 
-            await connection.Insert(new PgJsonRow { Id = inserted, Details = null });
-            await connection.BulkInsert([new PgJsonRow { Id = copied, Details = null }]);
+            await session.Table<PgJsonRow>().Insert(new PgJsonRow { Id = inserted, Details = null }, TestContext.Current.CancellationToken);
+            await session.Table<PgJsonRow>().BulkInsert([new PgJsonRow { Id = copied, Details = null }], TestContext.Current.CancellationToken);
 
             Assert.Equal("null", await Scalar(connection, $"SELECT jsonb_typeof(\"Details\") FROM \"PgJson\" WHERE \"Id\" = '{inserted}'"));
             Assert.Equal(1L, await Scalar(connection, $"SELECT count(*) FROM \"PgJson\" WHERE \"Id\" = '{copied}' AND \"Details\" IS NULL"));
-            Assert.Null((await connection.QueryKey<PgJsonRow>(inserted))!.Details);
-            Assert.Null((await connection.QueryKey<PgJsonRow>(copied))!.Details);
+            Assert.Null((await session.Table<PgJsonRow>().QueryKey(inserted, TestContext.Current.CancellationToken))!.Details);
+            Assert.Null((await session.Table<PgJsonRow>().QueryKey(copied, TestContext.Current.CancellationToken))!.Details);
         }
 
         [Fact]
         public async Task A_json_value_goes_through_copy()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var row = new PgJsonRow
             {
-                Id = await connection.NewKey<PgJsonRow>(),
+                Id = await session.Table<PgJsonRow>().NewKey(TestContext.Current.CancellationToken),
                 Details = new PgDocument { Kind = "bulk", Values = [1, 2] },
                 Capped = new PgDocument { Kind = "capped" }
             };
 
-            await connection.BulkInsert([row]);
+            await session.Table<PgJsonRow>().BulkInsert([row], TestContext.Current.CancellationToken);
 
             Assert.Equal("object", await Scalar(connection, $"SELECT jsonb_typeof(\"Details\") FROM \"PgJson\" WHERE \"Id\" = '{row.Id}'"));
-            var read = await connection.QueryKey<PgJsonRow>(row.Id);
+            var read = await session.Table<PgJsonRow>().QueryKey(row.Id, TestContext.Current.CancellationToken);
             Assert.Equal([1, 2], read!.Details!.Values);
             Assert.Equal("capped", read.Capped!.Kind);
         }
@@ -147,30 +155,32 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_DateTimeOffset_with_an_offset_is_stored_as_the_same_instant()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var moment = new DateTimeOffset(2026, 11, 24, 13, 0, 0, TimeSpan.FromHours(5));
-            var row = new PgMomentRow { Id = await connection.NewKey<PgMomentRow>(), Moment = moment };
+            var row = new PgMomentRow { Id = await session.Table<PgMomentRow>().NewKey(TestContext.Current.CancellationToken), Moment = moment };
 
-            await connection.Insert(row);
-            Assert.Equal(moment, (await connection.QueryKey<PgMomentRow>(row.Id))!.Moment);
+            await session.Table<PgMomentRow>().Insert(row, TestContext.Current.CancellationToken);
+            Assert.Equal(moment, (await session.Table<PgMomentRow>().QueryKey(row.Id, TestContext.Current.CancellationToken))!.Moment);
 
             var later = moment.AddHours(2);
             row.Moment = later;
-            await connection.Update(row);
-            Assert.Equal(later, (await connection.QueryKey<PgMomentRow>(row.Id))!.Moment);
+            await session.Table<PgMomentRow>().Update(row, TestContext.Current.CancellationToken);
+            Assert.Equal(later, (await session.Table<PgMomentRow>().QueryKey(row.Id, TestContext.Current.CancellationToken))!.Moment);
 
-            Assert.Equal(row.Id, Assert.Single(await connection.Query<PgMomentRow>(new { Moment = later })).Id);
+            Assert.Equal(row.Id, Assert.Single(await session.Table<PgMomentRow>().Query(new { Moment = later }, TestContext.Current.CancellationToken)).Id);
         }
 
         [Fact]
         public async Task A_DateTimeOffset_with_an_offset_goes_through_copy()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var moment = new DateTimeOffset(2026, 11, 24, 13, 0, 0, TimeSpan.FromHours(-8));
-            var row = new PgMomentRow { Id = await connection.NewKey<PgMomentRow>(), Moment = moment };
+            var row = new PgMomentRow { Id = await session.Table<PgMomentRow>().NewKey(TestContext.Current.CancellationToken), Moment = moment };
 
-            await connection.BulkInsert([row]);
+            await session.Table<PgMomentRow>().BulkInsert([row], TestContext.Current.CancellationToken);
 
-            Assert.Equal(moment, (await connection.QueryKey<PgMomentRow>(row.Id))!.Moment);
+            Assert.Equal(moment, (await session.Table<PgMomentRow>().QueryKey(row.Id, TestContext.Current.CancellationToken))!.Moment);
         }
 
         [Theory]
@@ -182,22 +192,23 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             //timestamp holds no zone, and Npgsql refuses a Utc value for it: the provider strips the
             //kind and keeps the ticks, whichever of insert, update or COPY wrote them.
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var at = new DateTime(2026, 11, 24, 13, 14, 15, 123, kind);
-            var row = new PgMomentRow { Id = await connection.NewKey<PgMomentRow>(), Stamp = at };
+            var row = new PgMomentRow { Id = await session.Table<PgMomentRow>().NewKey(TestContext.Current.CancellationToken), Stamp = at };
 
-            await connection.Insert(row);
-            var read = await connection.QueryKey<PgMomentRow>(row.Id);
+            await session.Table<PgMomentRow>().Insert(row, TestContext.Current.CancellationToken);
+            var read = await session.Table<PgMomentRow>().QueryKey(row.Id, TestContext.Current.CancellationToken);
             Assert.Equal(DateTimeKind.Unspecified, read!.Stamp.Kind);
             Assert.Equal(at.Ticks, read.Stamp.Ticks);
 
             var later = at.AddMinutes(5);
             row.Stamp = later;
-            await connection.Update(row);
-            Assert.Equal(later.Ticks, (await connection.QueryKey<PgMomentRow>(row.Id))!.Stamp.Ticks);
+            await session.Table<PgMomentRow>().Update(row, TestContext.Current.CancellationToken);
+            Assert.Equal(later.Ticks, (await session.Table<PgMomentRow>().QueryKey(row.Id, TestContext.Current.CancellationToken))!.Stamp.Ticks);
 
-            var bulk = new PgMomentRow { Id = await connection.NewKey<PgMomentRow>(), Stamp = at };
-            await connection.BulkInsert([bulk]);
-            Assert.Equal(at.Ticks, (await connection.QueryKey<PgMomentRow>(bulk.Id))!.Stamp.Ticks);
+            var bulk = new PgMomentRow { Id = await session.Table<PgMomentRow>().NewKey(TestContext.Current.CancellationToken), Stamp = at };
+            await session.Table<PgMomentRow>().BulkInsert([bulk], TestContext.Current.CancellationToken);
+            Assert.Equal(at.Ticks, (await session.Table<PgMomentRow>().QueryKey(bulk.Id, TestContext.Current.CancellationToken))!.Stamp.Ticks);
         }
 
         #endregion timestamps
@@ -208,9 +219,10 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task Insert_returns_an_int_for_an_int_identity()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var first = await connection.Insert(new PgIntKeyRow { Label = "a" }, CancellationToken.None);
-            var second = await connection.Insert(new PgIntKeyRow { Label = "b" }, CancellationToken.None);
+            var first = await session.Table<PgIntKeyRow>().Insert(new PgIntKeyRow { Label = "a" }, CancellationToken.None);
+            var second = await session.Table<PgIntKeyRow>().Insert(new PgIntKeyRow { Label = "b" }, CancellationToken.None);
 
             Assert.Equal(1, Assert.IsType<int>(first));
             Assert.Equal(2, Assert.IsType<int>(second));
@@ -220,23 +232,25 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task Insert_returns_a_long_for_a_bigint_identity_past_the_int_range()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Execute("ALTER TABLE \"PgLongKey\" ALTER COLUMN \"Id\" RESTART WITH 3000000000");
+            var session = fixture.Database.Use(connection);
+            await session.Execute("ALTER TABLE \"PgLongKey\" ALTER COLUMN \"Id\" RESTART WITH 3000000000", null, TestContext.Current.CancellationToken);
 
-            var id = await connection.Insert(new PgLongKeyRow { Label = "big" }, CancellationToken.None);
+            var id = await session.Table<PgLongKeyRow>().Insert(new PgLongKeyRow { Label = "big" }, CancellationToken.None);
 
             Assert.Equal(3_000_000_000L, Assert.IsType<long>(id));
-            Assert.Equal("big", (await connection.QueryKey<PgLongKeyRow>(3_000_000_000L))!.Label);
+            Assert.Equal("big", (await session.Table<PgLongKeyRow>().QueryKey(3_000_000_000L, TestContext.Current.CancellationToken))!.Label);
         }
 
         [Fact]
         public async Task An_identity_is_BY_DEFAULT_so_a_row_can_be_seeded_with_its_own_key()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.Execute("INSERT INTO \"PgIntKey\" (\"Id\", \"Label\") VALUES (500, 'seeded')");
-            var generated = await connection.Insert<PgIntKeyRow, int>(new PgIntKeyRow { Label = "next" });
+            await session.Execute("INSERT INTO \"PgIntKey\" (\"Id\", \"Label\") VALUES (500, 'seeded')", null, TestContext.Current.CancellationToken);
+            var generated = await session.Table<PgIntKeyRow>().Insert<int>(new PgIntKeyRow { Label = "next" }, TestContext.Current.CancellationToken);
 
-            Assert.Equal("seeded", (await connection.QueryKey<PgIntKeyRow>(500))!.Label);
+            Assert.Equal("seeded", (await session.Table<PgIntKeyRow>().QueryKey(500, TestContext.Current.CancellationToken))!.Label);
             Assert.NotEqual(500, generated);
         }
 
@@ -244,12 +258,13 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_Guid_key_is_a_uuid_the_server_generates()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             Assert.Equal("uuid", await ColumnType(connection, "PgGuidKey", "Id"));
 
-            await connection.Insert(new PgGuidKeyRow { Label = "one" });
-            await connection.Insert(new PgGuidKeyRow { Label = "two" });
+            await session.Table<PgGuidKeyRow>().Insert(new PgGuidKeyRow { Label = "one" }, TestContext.Current.CancellationToken);
+            await session.Table<PgGuidKeyRow>().Insert(new PgGuidKeyRow { Label = "two" }, TestContext.Current.CancellationToken);
 
-            var rows = await connection.Query<PgGuidKeyRow>();
+            var rows = await session.Table<PgGuidKeyRow>().Query(TestContext.Current.CancellationToken);
             Assert.Equal(2, rows.Count);
             Assert.All(rows, r => Assert.NotEqual(Guid.Empty, r.Id));
             Assert.NotEqual(rows[0].Id, rows[1].Id);
@@ -260,10 +275,11 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         {
             //Above the 2,000 a statement is allowed to carry, so the read splits into three.
             await using var connection = await fixture.OpenAsync();
-            await connection.Execute("INSERT INTO \"PgIntKey\" (\"Label\") SELECT 'x' FROM generate_series(1, 4500)");
-            var keys = (await connection.Query<PgIntKeyRow>()).Select(r => (object)r.Id).ToList();
+            var session = fixture.Database.Use(connection);
+            await session.Execute("INSERT INTO \"PgIntKey\" (\"Label\") SELECT 'x' FROM generate_series(1, 4500)", null, TestContext.Current.CancellationToken);
+            var keys = (await session.Table<PgIntKeyRow>().Query(TestContext.Current.CancellationToken)).Select(r => (object)r.Id).ToList();
 
-            var rows = await connection.QueryKeys<PgIntKeyRow>(keys);
+            var rows = await session.Table<PgIntKeyRow>().QueryKeys(keys, TestContext.Current.CancellationToken);
 
             Assert.Equal(4500, keys.Count);
             Assert.Equal(4500, rows.Count);
@@ -273,10 +289,11 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task Four_and_a_half_thousand_uuid_keys_are_read_in_batches()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Execute("INSERT INTO \"PgGuidKey\" (\"Label\") SELECT 'x' FROM generate_series(1, 4500)");
-            var keys = (await connection.Query<PgGuidKeyRow>()).Select(r => (object)r.Id).ToList();
+            var session = fixture.Database.Use(connection);
+            await session.Execute("INSERT INTO \"PgGuidKey\" (\"Label\") SELECT 'x' FROM generate_series(1, 4500)", null, TestContext.Current.CancellationToken);
+            var keys = (await session.Table<PgGuidKeyRow>().Query(TestContext.Current.CancellationToken)).Select(r => (object)r.Id).ToList();
 
-            var rows = await connection.QueryKeys<PgGuidKeyRow>(keys);
+            var rows = await session.Table<PgGuidKeyRow>().QueryKeys(keys, TestContext.Current.CancellationToken);
 
             Assert.Equal(4500, keys.Count);
             Assert.Equal(4500, rows.Count);
@@ -290,8 +307,9 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_bulk_insert_of_ten_thousand_rows_arrives_complete()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.BulkInsert(ShortRows(10_000));
+            await session.Table<PgShortRow>().BulkInsert(ShortRows(10_000), TestContext.Current.CancellationToken);
 
             Assert.Equal(10_000L, await Count(connection, "PgShort"));
         }
@@ -300,10 +318,11 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_duplicate_key_inside_the_batch_writes_nothing()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var rows = ShortRows(50);
             rows.Add(new PgShortRow { Id = "id3", Code = "dup" });
 
-            var failure = await Assert.ThrowsAsync<PostgresException>(() => connection.BulkInsert(rows));
+            var failure = await Assert.ThrowsAsync<PostgresException>(() => session.Table<PgShortRow>().BulkInsert(rows, TestContext.Current.CancellationToken));
 
             Assert.Equal("23505", failure.SqlState);
             Assert.Equal(0L, await Count(connection, "PgShort"));
@@ -313,24 +332,26 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_duplicate_of_an_existing_row_writes_nothing_of_the_batch()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Insert(new PgShortRow { Id = "existing", Code = "old" });
+            var session = fixture.Database.Use(connection);
+            await session.Table<PgShortRow>().Insert(new PgShortRow { Id = "existing", Code = "old" }, TestContext.Current.CancellationToken);
             var rows = ShortRows(20);
             rows.Insert(10, new PgShortRow { Id = "existing", Code = "new" });
 
-            await Assert.ThrowsAsync<PostgresException>(() => connection.BulkInsert(rows));
+            await Assert.ThrowsAsync<PostgresException>(() => session.Table<PgShortRow>().BulkInsert(rows, TestContext.Current.CancellationToken));
 
             Assert.Equal(1L, await Count(connection, "PgShort"));
-            Assert.Equal("old", (await connection.QueryKey<PgShortRow>("existing"))!.Code);
+            Assert.Equal("old", (await session.Table<PgShortRow>().QueryKey("existing", TestContext.Current.CancellationToken))!.Code);
         }
 
         [Fact]
         public async Task A_value_too_long_in_the_last_row_writes_nothing_of_the_batch()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var rows = ShortRows(1000);
             rows.Add(new PgShortRow { Id = "last", Code = "123456" });
 
-            var failure = await Assert.ThrowsAsync<PostgresException>(() => connection.BulkInsert(rows));
+            var failure = await Assert.ThrowsAsync<PostgresException>(() => session.Table<PgShortRow>().BulkInsert(rows, TestContext.Current.CancellationToken));
 
             Assert.Equal("22001", failure.SqlState);
             Assert.Equal(0L, await Count(connection, "PgShort"));
@@ -340,11 +361,12 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_failed_copy_leaves_the_connection_usable()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var rows = ShortRows(5);
             rows.Add(new PgShortRow { Id = "id1", Code = "dup" });
 
-            await Assert.ThrowsAsync<PostgresException>(() => connection.BulkInsert(rows));
-            await connection.BulkInsert(ShortRows(5, "again"));
+            await Assert.ThrowsAsync<PostgresException>(() => session.Table<PgShortRow>().BulkInsert(rows, TestContext.Current.CancellationToken));
+            await session.Table<PgShortRow>().BulkInsert(ShortRows(5, "again"), TestContext.Current.CancellationToken);
 
             Assert.Equal(5L, await Count(connection, "PgShort"));
         }
@@ -355,7 +377,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             await using var connection = await fixture.OpenAsync();
             await using (var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken))
             {
-                await connection.BulkInsert(ShortRows(100), CancellationToken.None, transaction);
+                await fixture.Database.Use(connection, transaction).Table<PgShortRow>().BulkInsert(ShortRows(100), CancellationToken.None);
                 Assert.Equal(100L, await Count(connection, "PgShort", transaction));
 
                 await transaction.RollbackAsync(TestContext.Current.CancellationToken);
@@ -370,7 +392,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             await using var connection = await fixture.OpenAsync();
             await using (var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken))
             {
-                await connection.BulkInsert(ShortRows(100), CancellationToken.None, transaction);
+                await fixture.Database.Use(connection, transaction).Table<PgShortRow>().BulkInsert(ShortRows(100), CancellationToken.None);
                 //Invisible to another connection until the commit.
                 await using var other = await fixture.OpenAsync();
                 Assert.Equal(0L, await Count(other, "PgShort"));
@@ -386,13 +408,13 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         {
             await using var connection = await fixture.OpenAsync();
             await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
-            await connection.Insert(new PgShortRow { Id = "before", Code = "ok" }, CancellationToken.None, transaction);
-            await connection.Execute("SAVEPOINT s", null, CancellationToken.None, transaction);
+            await fixture.Database.Use(connection, transaction).Table<PgShortRow>().Insert(new PgShortRow { Id = "before", Code = "ok" }, CancellationToken.None);
+            await fixture.Database.Use(connection, transaction).Execute("SAVEPOINT s", null, CancellationToken.None);
 
             var rows = ShortRows(5);
             rows.Add(new PgShortRow { Id = "id2", Code = "dup" });
-            await Assert.ThrowsAsync<PostgresException>(() => connection.BulkInsert(rows, CancellationToken.None, transaction));
-            await connection.Execute("ROLLBACK TO SAVEPOINT s", null, CancellationToken.None, transaction);
+            await Assert.ThrowsAsync<PostgresException>(() => fixture.Database.Use(connection, transaction).Table<PgShortRow>().BulkInsert(rows, CancellationToken.None));
+            await fixture.Database.Use(connection, transaction).Execute("ROLLBACK TO SAVEPOINT s", null, CancellationToken.None);
 
             Assert.Equal(1L, await Count(connection, "PgShort", transaction));
             await transaction.CommitAsync(TestContext.Current.CancellationToken);
@@ -404,17 +426,18 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_json_document_in_a_text_column_is_written_as_text_not_typed_as_json(string how)
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var row = new PgTextJsonRow { Id = "t", Details = new PgDocument { Kind = "k", Values = [1, 2] } };
 
             if (how == "insert")
-                await connection.Insert(row);
+                await session.Table<PgTextJsonRow>().Insert(row, TestContext.Current.CancellationToken);
             else
-                await connection.BulkInsert([row]);
+                await session.Table<PgTextJsonRow>().BulkInsert([row], TestContext.Current.CancellationToken);
 
             Assert.Equal("text", await ColumnType(connection, "Pg_TextJson", "Details"));
             var stored = (string?)await Scalar(connection, "SELECT \"Details\" FROM \"Pg_TextJson\" WHERE \"Id\" = 't'");
             Assert.Contains("\"Kind\":\"k\"", stored, StringComparison.Ordinal);
-            Assert.Equal("k", (await connection.QueryKey<PgTextJsonRow>("t"))!.Details!.Kind);
+            Assert.Equal("k", (await session.Table<PgTextJsonRow>().QueryKey("t", TestContext.Current.CancellationToken))!.Details!.Kind);
         }
 
         [Fact]
@@ -422,9 +445,10 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         {
             //The library will not create this column (see the next test), so the table is made by hand.
             await using var connection = await fixture.OpenAsync();
-            await connection.Execute("CREATE TABLE \"Pg_Array\" (\"Id\" varchar(50) PRIMARY KEY, \"Tags\" integer[] NOT NULL)");
+            var session = fixture.Database.Use(connection);
+            await session.Execute("CREATE TABLE \"Pg_Array\" (\"Id\" varchar(50) PRIMARY KEY, \"Tags\" integer[] NOT NULL)", null, TestContext.Current.CancellationToken);
 
-            await connection.BulkInsert([new PgArrayRow { Id = "a", Tags = [3, 1, 2] }]);
+            await session.Table<PgArrayRow>().BulkInsert([new PgArrayRow { Id = "a", Tags = [3, 1, 2] }], TestContext.Current.CancellationToken);
 
             Assert.Equal("{3,1,2}", await Scalar(connection, "SELECT \"Tags\"::text FROM \"Pg_Array\" WHERE \"Id\" = 'a'"));
         }
@@ -433,8 +457,9 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_property_of_a_type_with_no_column_mapping_is_refused_when_the_table_is_created()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var ex = await Assert.ThrowsAsync<DatabaseException>(() => connection.CreateTable<PgArrayRow>());
+            var ex = await Assert.ThrowsAsync<DatabaseException>(() => session.Table<PgArrayRow>().CreateTable(TestContext.Current.CancellationToken));
 
             Assert.Contains("No column type for 'Int32[]' on 'Tags'", ex.Message, StringComparison.Ordinal);
         }
@@ -443,13 +468,14 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_cancelled_token_writes_nothing_and_leaves_the_connection_usable()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             using var cancelled = new CancellationTokenSource();
             await cancelled.CancelAsync();
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connection.BulkInsert(ShortRows(100), cancelled.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.Table<PgShortRow>().BulkInsert(ShortRows(100), cancelled.Token));
 
             Assert.Equal(0L, await Count(connection, "PgShort"));
-            await connection.BulkInsert(ShortRows(3));
+            await session.Table<PgShortRow>().BulkInsert(ShortRows(3), TestContext.Current.CancellationToken);
             Assert.Equal(3L, await Count(connection, "PgShort"));
         }
 
@@ -458,18 +484,22 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         {
             //PgOddRow has no table: any statement sent for it would fail.
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.BulkInsert(new List<PgOddRow>());
+            await session.Table<PgOddRow>().BulkInsert(new List<PgOddRow>(), TestContext.Current.CancellationToken);
         }
 
         [Fact]
-        public async Task A_transaction_of_another_connection_is_refused()
+        public async Task A_direct_bulk_insert_of_the_builder_refuses_a_transaction_of_another_connection()
         {
+            //A session refuses such a transaction before this: the builder, called directly, has to
+            //refuse it itself, as binary COPY runs in the transaction of its connection.
             await using var connection = await fixture.OpenAsync();
             await using var other = await fixture.OpenAsync();
             await using var foreign = await other.BeginTransactionAsync(TestContext.Current.CancellationToken);
 
-            await Assert.ThrowsAsync<DatabaseException>(() => connection.BulkInsert(ShortRows(2), CancellationToken.None, foreign));
+            await Assert.ThrowsAsync<DatabaseException>(
+                () => fixture.CommandBuilder.BulkInsert(connection, ShortRows(2), new DatabaseOptions(), CancellationToken.None, foreign));
 
             Assert.Equal(0L, await Count(connection, "PgShort"));
         }
@@ -478,9 +508,10 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task Every_column_kind_survives_copy_with_and_without_a_declared_type()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var row = new PgCopyRow
             {
-                Id = await connection.NewKey<PgCopyRow>(),
+                Id = await session.Table<PgCopyRow>().NewKey(TestContext.Current.CancellationToken),
                 Label = "all",
                 Details = new PgDocument { Kind = "d", Values = [1] },
                 Stamp = new DateTime(2026, 11, 24, 13, 14, 15, 123, DateTimeKind.Utc),
@@ -492,9 +523,9 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
                 Capped = new PgDocument { Kind = "c" }
             };
 
-            await connection.BulkInsert([row]);
+            await session.Table<PgCopyRow>().BulkInsert([row], TestContext.Current.CancellationToken);
 
-            var read = await connection.QueryKey<PgCopyRow>(row.Id);
+            var read = await session.Table<PgCopyRow>().QueryKey(row.Id, TestContext.Current.CancellationToken);
             Assert.Equal("all", read!.Label);
             Assert.Equal([1], read.Details!.Values);
             Assert.Equal(row.Stamp.Ticks, read.Stamp.Ticks);
@@ -511,15 +542,16 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         {
             //Written without a type, a Utc DateTime would be taken for a timestamptz.
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var row = new PgCopyRow
             {
-                Id = await connection.NewKey<PgCopyRow>(),
+                Id = await session.Table<PgCopyRow>().NewKey(TestContext.Current.CancellationToken),
                 DeclaredStamp = new DateTime(2026, 11, 24, 1, 2, 3, DateTimeKind.Utc)
             };
 
-            await connection.BulkInsert([row]);
+            await session.Table<PgCopyRow>().BulkInsert([row], TestContext.Current.CancellationToken);
 
-            Assert.Equal(row.DeclaredStamp.Ticks, (await connection.QueryKey<PgCopyRow>(row.Id))!.DeclaredStamp.Ticks);
+            Assert.Equal(row.DeclaredStamp.Ticks, (await session.Table<PgCopyRow>().QueryKey(row.Id, TestContext.Current.CancellationToken))!.DeclaredStamp.Ticks);
         }
 
         #endregion COPY
@@ -532,56 +564,60 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             //The DDL quotes every identifier, so the catalog holds "PgShort"; raw SQL written for SQL
             //Server or MySQL has to be rewritten with double quotes.
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var failure = await Assert.ThrowsAsync<PostgresException>(() => connection.Execute("SELECT * FROM PgShort"));
+            var failure = await Assert.ThrowsAsync<PostgresException>(() => session.Execute("SELECT * FROM PgShort", null, TestContext.Current.CancellationToken));
 
             Assert.Equal("42P01", failure.SqlState);
-            await connection.Execute("SELECT * FROM \"PgShort\"");
+            await session.Execute("SELECT * FROM \"PgShort\"", null, TestContext.Current.CancellationToken);
         }
 
         [Fact]
         public async Task A_reserved_word_and_a_double_quote_in_a_name_are_quoted()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<PgOddRow>();
-            var row = new PgOddRow { Id = await connection.NewKey<PgOddRow>(), Select = 7, MixedCase = "x" };
+            var session = fixture.Database.Use(connection);
+            await session.Table<PgOddRow>().CreateTable(TestContext.Current.CancellationToken);
+            var row = new PgOddRow { Id = await session.Table<PgOddRow>().NewKey(TestContext.Current.CancellationToken), Select = 7, MixedCase = "x" };
 
-            await connection.Insert(row);
-            await connection.BulkInsert([new PgOddRow { Id = await connection.NewKey<PgOddRow>(), Select = 8 }]);
+            await session.Table<PgOddRow>().Insert(row, TestContext.Current.CancellationToken);
+            await session.Table<PgOddRow>().BulkInsert([new PgOddRow { Id = await session.Table<PgOddRow>().NewKey(TestContext.Current.CancellationToken), Select = 8 }], TestContext.Current.CancellationToken);
             row.Select = 9;
-            await connection.Update(row);
+            await session.Table<PgOddRow>().Update(row, TestContext.Current.CancellationToken);
 
-            Assert.True(await connection.TableExists<PgOddRow>());
-            Assert.Equal(2, (await connection.Query<PgOddRow>()).Count);
-            Assert.Equal(9, (await connection.QueryKey<PgOddRow>(row.Id))!.Select);
-            Assert.Equal(row.Id, Assert.Single(await connection.Query<PgOddRow>(new { @select = 9 })).Id);
+            Assert.True(await session.Table<PgOddRow>().TableExists(TestContext.Current.CancellationToken));
+            Assert.Equal(2, (await session.Table<PgOddRow>().Query(TestContext.Current.CancellationToken)).Count);
+            Assert.Equal(9, (await session.Table<PgOddRow>().QueryKey(row.Id, TestContext.Current.CancellationToken))!.Select);
+            Assert.Equal(row.Id, Assert.Single(await session.Table<PgOddRow>().Query(new { @select = 9 }, TestContext.Current.CancellationToken)).Id);
         }
 
         [Fact]
         public async Task A_table_in_another_schema_is_created_found_and_dropped()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Execute("CREATE SCHEMA pgother");
-            Assert.False(await connection.TableExists<PgSchemedRow>());
+            var session = fixture.Database.Use(connection);
+            await session.Execute("CREATE SCHEMA pgother", null, TestContext.Current.CancellationToken);
+            Assert.False(await session.Table<PgSchemedRow>().TableExists(TestContext.Current.CancellationToken));
 
-            await connection.CreateTable<PgSchemedRow>();
-            Assert.True(await connection.TableExists<PgSchemedRow>());
-            await connection.Insert(new PgSchemedRow { Id = await connection.NewKey<PgSchemedRow>() });
-            Assert.Single(await connection.Query<PgSchemedRow>());
+            await session.Table<PgSchemedRow>().CreateTable(TestContext.Current.CancellationToken);
+            Assert.True(await session.Table<PgSchemedRow>().TableExists(TestContext.Current.CancellationToken));
+            await session.Table<PgSchemedRow>().Insert(new PgSchemedRow { Id = await session.Table<PgSchemedRow>().NewKey(TestContext.Current.CancellationToken) }, TestContext.Current.CancellationToken);
+            Assert.Single(await session.Table<PgSchemedRow>().Query(TestContext.Current.CancellationToken));
 
-            await connection.DropTable<PgSchemedRow>();
-            Assert.False(await connection.TableExists<PgSchemedRow>());
+            await session.Table<PgSchemedRow>().DropTable(TestContext.Current.CancellationToken);
+            Assert.False(await session.Table<PgSchemedRow>().TableExists(TestContext.Current.CancellationToken));
         }
 
         [Fact]
         public async Task Text_comparisons_are_case_and_accent_sensitive()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Insert(new PgShortRow { Id = "a", Code = "x", Free = "Éclair" });
+            var session = fixture.Database.Use(connection);
+            await session.Table<PgShortRow>().Insert(new PgShortRow { Id = "a", Code = "x", Free = "Éclair" }, TestContext.Current.CancellationToken);
 
-            Assert.Single(await connection.Query<PgShortRow>(new { Free = "Éclair" }));
-            Assert.Empty(await connection.Query<PgShortRow>(new { Free = "éclair" }));
-            Assert.Empty(await connection.Query<PgShortRow>(new { Free = "Eclair" }));
+            Assert.Single(await session.Table<PgShortRow>().Query(new { Free = "Éclair" }, TestContext.Current.CancellationToken));
+            Assert.Empty(await session.Table<PgShortRow>().Query(new { Free = "éclair" }, TestContext.Current.CancellationToken));
+            Assert.Empty(await session.Table<PgShortRow>().Query(new { Free = "Eclair" }, TestContext.Current.CancellationToken));
         }
 
         [Fact]
@@ -597,8 +633,9 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         public async Task A_value_longer_than_the_varchar_is_an_error_and_not_a_truncation()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var failure = await Assert.ThrowsAsync<PostgresException>(() => connection.Insert(new PgShortRow { Id = "a", Code = "123456" }));
+            var failure = await Assert.ThrowsAsync<PostgresException>(() => session.Table<PgShortRow>().Insert(new PgShortRow { Id = "a", Code = "123456" }, TestContext.Current.CancellationToken));
 
             Assert.Equal("22001", failure.SqlState);
             Assert.Equal(0L, await Count(connection, "PgShort"));

@@ -142,19 +142,23 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public async Task A_database_built_without_a_command_builder_refuses_sessions_naming_its_type()
+        public void A_database_given_a_null_command_builder_is_refused()
+            => Assert.Throws<ArgumentNullException>("commandBuilder", () => new SessionDatabase(null!));
+
+        //A view runs with the configuration of its database, which only a BaseDatabase gives.
+        [Fact]
+        public void A_database_that_is_not_a_BaseDatabase_has_no_table_views()
         {
-            //Its command builder would have to be looked up from the connection: the static fallback
-            //the sessions never use.
-            var logger = new SessionLogger();
-            var database = new LegacyDatabase(logger);
+            IDatabase database = new SessionlessDatabase();
 
-            var open = await Assert.ThrowsAsync<InvalidOperationException>(() => database.OpenSession(Token));
-            var begin = await Assert.ThrowsAsync<InvalidOperationException>(() => database.BeginTransaction(cancellationToken: Token));
-            var use = Assert.Throws<InvalidOperationException>(() => database.Use(new SessionConnection()));
+            var byType = Assert.Throws<NotSupportedException>(() => database.Table<Parcel>());
+            var byName = Assert.Throws<NotSupportedException>(() => database.Table<Parcel>("Archive"));
 
-            Assert.All(new[] { open, begin, use }, thrown => Assert.Contains(nameof(LegacyDatabase), thrown.Message, StringComparison.Ordinal));
-            Assert.Equal(0, database.Created);
+            foreach (var thrown in new[] { byType, byName })
+            {
+                Assert.Contains(nameof(SessionlessDatabase), thrown.Message, StringComparison.Ordinal);
+                Assert.Contains("BaseDatabase", thrown.Message, StringComparison.Ordinal);
+            }
         }
 
         #endregion
@@ -675,12 +679,13 @@ namespace cl2j.Database.Tests
         [MemberData(nameof(SendingOperationNames))]
         public async Task Every_operation_of_a_use_session_uses_the_command_builder_of_its_database_and_leaves_the_connection_untouched(string operation)
         {
-            //The connection was opened by another database, which attached its configuration to it.
-            //The session writes with its own database's builder, and the connection keeps the other's.
+            //The connection was opened by another database. The session writes with its own
+            //database's builder.
             var theirs = new SessionCommandBuilder('|');
             var ours = new SessionCommandBuilder('~');
             var other = new SessionDatabase(theirs);
-            var connection = (SessionConnection)await other.CreateConnection();
+            await using var opened = await other.OpenSession(Token);
+            var connection = (SessionConnection)opened.Connection;
             var database = new SessionDatabase(ours);
 
             await using var session = database.Use(connection);
@@ -691,33 +696,17 @@ namespace cl2j.Database.Tests
             Assert.Empty(theirs.Prepared);
             Assert.Null(theirs.LastBulk);
             Assert.True(texts.Exists(text => text.Contains('~', StringComparison.Ordinal)) || ours.Prepared.Count > 0 || ours.LastBulk is not null);
-            Assert.True(connection.TryGetDatabaseContext(out var context));
-            Assert.Same(theirs, context.CommandBuilder);
-        }
-
-        [Fact]
-        public async Task Use_does_not_attach_the_database_to_the_connection()
-        {
-            var database = new SessionDatabase(new SessionCommandBuilder());
-            var connection = new SessionConnection();
-
-            await using var session = database.Use(connection);
-            Assert.False(connection.TryGetDatabaseContext(out _));
-
-            await session.Table<Parcel>().Insert(NewParcel(), Token);
-            await session.Query<Parcel>(Sql, new { Id = 3 }, Token);
-
-            Assert.False(connection.TryGetDatabaseContext(out _));
         }
 
         [Fact]
         public async Task The_trace_and_the_failures_of_a_use_session_go_to_the_logger_and_levels_of_its_database()
         {
-            //Not to the logger of the database the connection came from, nor to the static one.
+            //Not to the logger of the database the connection came from.
             var theirs = new SessionLogger();
             var ours = new SessionLogger();
             var other = new SessionDatabase(new SessionCommandBuilder(), new DatabaseOptions { TraceLevel = LogLevel.Information, ExceptionLevel = LogLevel.Information }, theirs);
-            var connection = (SessionConnection)await other.CreateConnection();
+            await using var opened = await other.OpenSession(Token);
+            var connection = (SessionConnection)opened.Connection;
             var database = new SessionDatabase(new SessionCommandBuilder(), new DatabaseOptions { TraceLevel = LogLevel.Warning, ExceptionLevel = LogLevel.Error }, ours);
 
             await using var session = database.Use(connection);
@@ -968,7 +957,7 @@ namespace cl2j.Database.Tests
             protected override string QuoteIdentifier(string name) => quote + name + quote;
         }
 
-        /// <summary>A database with a command builder, whose connections are attached to it as a provider's are.</summary>
+        /// <summary>A database with a command builder, over connections that talk to nothing.</summary>
         private sealed class SessionDatabase(ICommandBuilder commandBuilder, DatabaseOptions? options = null, ILogger? logger = null)
             : BaseDatabase(commandBuilder, options ?? new DatabaseOptions(), logger ?? new SessionLogger())
         {
@@ -984,7 +973,7 @@ namespace cl2j.Database.Tests
             /// <summary>Runs once the connection is made, as a caller cancelling while it waits would.</summary>
             public Action? AfterCreate { get; init; }
 
-            public override Task<DbConnection> CreateConnection()
+            protected override Task<DbConnection> CreateConnection()
             {
                 if (CreateFailure is not null)
                     throw CreateFailure;
@@ -994,26 +983,13 @@ namespace cl2j.Database.Tests
                     connection.Close();
                 Connections.Add(connection);
                 AfterCreate?.Invoke();
-                return Task.FromResult(Attach(connection));
-            }
-        }
-
-        /// <summary>A database built without a command builder, on the static configuration.</summary>
-        private sealed class LegacyDatabase(ILogger logger) : BaseDatabase(new DatabaseOptions(), logger)
-        {
-            public int Created { get; private set; }
-
-            public override Task<DbConnection> CreateConnection()
-            {
-                ++Created;
-                return Task.FromResult<DbConnection>(new SessionConnection());
+                return Task.FromResult<DbConnection>(connection);
             }
         }
 
         /// <summary>An implementation of <see cref="IDatabase"/> written before sessions existed.</summary>
         private sealed class SessionlessDatabase : IDatabase
         {
-            public Task<DbConnection> CreateConnection() => throw new NotSupportedException();
             public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
             public Task<string> NewKey<T>() => throw new NotSupportedException();
             public Task<T> Insert<T>(T t) where T : class => throw new NotSupportedException();

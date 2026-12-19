@@ -109,7 +109,8 @@ namespace cl2j.Database.Tests.DocumentationSamples
         //Ownership.
         public static async Task Ownership(IDatabase database, Order order)
         {
-            await using var connection = await database.CreateConnection();      // or the connection another library opened
+            await using var owner = await database.OpenSession();
+            var connection = owner.Connection;                                   // or the connection another library opened
             await using var transaction = await connection.BeginTransactionAsync();
 
             await using (var session = database.Use(connection, transaction))
@@ -475,16 +476,6 @@ namespace cl2j.Database.Tests.DocumentationSamples
         }
 
         [Fact]
-        public async Task A_session_of_a_database_without_a_command_builder_is_refused_as_the_page_says()
-        {
-            var database = new LegacyDatabase();
-
-            await Assert.ThrowsAsync<InvalidOperationException>(() => database.OpenSession(Token));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => database.BeginTransaction(cancellationToken: Token));
-            Assert.Throws<InvalidOperationException>(() => database.Use(new RecordingDbConnection()));
-        }
-
-        [Fact]
         public async Task Commit_and_Rollback_are_refused_on_a_Use_session_as_the_page_says()
         {
             var database = NewDatabase();
@@ -524,18 +515,7 @@ namespace cl2j.Database.Tests.DocumentationSamples
         private sealed class DocDatabase(DocBuilder commandBuilder)
             : BaseDatabase(commandBuilder, new DatabaseOptions(), NullLogger.Instance)
         {
-            public override Task<DbConnection> CreateConnection() => Task.FromResult(Attach(new RecordingDbConnection()));
-        }
-
-        /// <summary>A database built without a command builder.</summary>
-        private sealed class LegacyDatabase : BaseDatabase
-        {
-            public LegacyDatabase()
-                : base(new DatabaseOptions(), NullLogger.Instance)
-            {
-            }
-
-            public override Task<DbConnection> CreateConnection() => Task.FromResult<DbConnection>(new RecordingDbConnection());
+            protected override Task<DbConnection> CreateConnection() => Task.FromResult<DbConnection>(new RecordingDbConnection());
         }
     }
 }

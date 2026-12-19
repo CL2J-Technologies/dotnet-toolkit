@@ -29,17 +29,17 @@ namespace cl2j.Database.IntegrationTests
         private static readonly DateTime Opened = new(2026, 3, 4, 5, 6, 7, DateTimeKind.Unspecified);
 
         //Children before parents, so the foreign key never blocks a drop.
-        private static readonly Type[] Tables =
+        private static readonly TestTable[] Tables =
         [
-            typeof(ScenarioTicketRow),
-            typeof(ScenarioOrderRow),
-            typeof(ScenarioCountryRow),
-            typeof(ScenarioOrderLineRow),
-            typeof(ScenarioProfileRow),
-            typeof(ScenarioInvoiceRow),
-            typeof(ScenarioChildRow),
-            typeof(ScenarioParentRow),
-            typeof(ScenarioLedgerRow),
+            TestTable.Of<ScenarioTicketRow>(),
+            TestTable.Of<ScenarioOrderRow>(),
+            TestTable.Of<ScenarioCountryRow>(),
+            TestTable.Of<ScenarioOrderLineRow>(),
+            TestTable.Of<ScenarioProfileRow>(),
+            TestTable.Of<ScenarioInvoiceRow>(),
+            TestTable.Of<ScenarioChildRow>(),
+            TestTable.Of<ScenarioParentRow>(),
+            TestTable.Of<ScenarioLedgerRow>(),
         ];
 
         //Typed as the interface on purpose: applications hold an IDatabase.
@@ -59,14 +59,16 @@ namespace cl2j.Database.IntegrationTests
         private async Task DropAll()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             foreach (var table in Tables)
-                await connection.DropTableIfExists(table, CancellationToken.None);
+                await table.DropIfExists(session, CancellationToken.None);
         }
 
         private async Task Create<T>()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<T>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<T>().CreateTable();
         }
 
         private static ScenarioTicketRow Ticket(string title, string status, int quantity) => new()
@@ -327,17 +329,15 @@ namespace cl2j.Database.IntegrationTests
         private async Task WriteInATransaction(IDatabase database, bool commit)
         {
             var insert = await Quote("INSERT INTO [ScenarioLedger] ([Id],[Label]) VALUES (@Id, @Label)");
-            await using var connection = await database.CreateConnection();
+            await using var owner = await database.OpenSession();
+            var connection = owner.Connection;
             await using var transaction = await connection.BeginTransactionAsync();
 
-            await connection.Execute(insert, new { Id = "executed", Label = "by Execute" }, CancellationToken.None, transaction);
-            await connection.BulkInsert<ScenarioLedgerRow>(
-                [
+            await database.Use(connection, transaction).Execute(insert, new { Id = "executed", Label = "by Execute" }, CancellationToken.None);
+            await database.Use(connection, transaction).Table<ScenarioLedgerRow>().BulkInsert([
                     new ScenarioLedgerRow { Id = "bulk-1", Label = "by BulkInsert 1" },
                     new ScenarioLedgerRow { Id = "bulk-2", Label = "by BulkInsert 2" },
-                ],
-                CancellationToken.None,
-                transaction);
+                ], CancellationToken.None);
 
             if (commit)
                 await transaction.CommitAsync();

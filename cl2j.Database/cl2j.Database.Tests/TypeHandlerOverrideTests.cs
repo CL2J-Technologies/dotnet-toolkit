@@ -1,8 +1,8 @@
 using System.Data;
 using System.Data.Common;
 using cl2j.Database.CommandBuilders;
-using cl2j.Database.DataAnnotations;
 using cl2j.Database.Databases;
+using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Domain;
 using cl2j.Database.Exceptions;
@@ -11,7 +11,6 @@ using cl2j.Database.PostgreSql;
 using cl2j.Database.TypeHandlers;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Xunit;
 
@@ -23,11 +22,10 @@ namespace cl2j.Database.Tests
     /// </summary>
     public class TypeHandlerOverrideTests
     {
-        private static RecordingDbConnection Connect(ICommandBuilder builder, Func<DbParameter> parameters)
+        private static SingleConnectionDatabase Connect(ICommandBuilder builder, Func<DbParameter> parameters)
         {
             var connection = new RecordingDbConnection { ParameterFactory = parameters };
-            DatabaseConnectionContext.Attach(connection, new DatabaseContext(builder, new DatabaseOptions(), NullLogger.Instance));
-            return connection;
+            return new SingleConnectionDatabase(builder, connection);
         }
 
         private static ICommandBuilder PostgreSql(Action<IDatabaseBuilder> register)
@@ -72,11 +70,11 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task The_declared_column_type_also_declares_the_parameter()
         {
-            var connection = Connect(Declaring(), () => new SqlParameter());
+            var database = Connect(Declaring(), () => new SqlParameter());
 
-            await connection.Execute("SELECT 1", new NoteKey { Id = new DocumentId("é"), At = new DateTime(2026, 1, 2) });
+            await database.Execute("SELECT 1", new NoteKey { Id = new DocumentId("é"), At = new DateTime(2026, 1, 2) });
 
-            var parameters = connection.Commands.Single().Parameters.Cast<DbParameter>().ToList();
+            var parameters = database.Commands.Single().Parameters.Cast<DbParameter>().ToList();
             //Not AnsiString, which would drop what the nvarchar key holds; not datetime2 for a
             //column declared datetime.
             Assert.Equal(DbType.String, parameters[0].DbType);
@@ -87,15 +85,15 @@ namespace cl2j.Database.Tests
         public async Task A_handler_prepares_its_parameters_after_the_provider()
         {
             var handler = new StampHandler();
-            var connection = Connect(PostgreSql(b => b.AddTypeHandler(handler)), () => new NpgsqlParameter());
+            var database = Connect(PostgreSql(b => b.AddTypeHandler(handler)), () => new NpgsqlParameter());
 
-            await connection.Execute("SELECT 1", new { At = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc), Gone = (DateTime?)null, Other = 1 });
+            await database.Execute("SELECT 1", new { At = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc), Gone = (DateTime?)null, Other = 1 });
 
             Assert.Equal(["At", "Gone"], handler.Prepared.Select(p => p.Column));
             //The provider had already made the value Unspecified.
             Assert.Equal(DateTimeKind.Unspecified, Assert.IsType<DateTime>(handler.Prepared[0].Value).Kind);
             Assert.Equal(DBNull.Value, handler.Prepared[1].Value);
-            var parameters = connection.Commands.Single().Parameters.Cast<DbParameter>().ToList();
+            var parameters = database.Commands.Single().Parameters.Cast<DbParameter>().ToList();
             Assert.Equal([DbType.Date, DbType.Date], parameters.Take(2).Select(p => p.DbType));
             Assert.NotEqual(DbType.Date, parameters[2].DbType);
         }
@@ -150,11 +148,11 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task A_stored_type_the_provider_has_no_column_for_is_still_bound()
         {
-            var connection = Connect(Places(), () => new SqlParameter());
+            var database = Connect(Places(), () => new SqlParameter());
 
-            await connection.Execute("SELECT 1", new Visit { Id = 1, Where = new Place(1, 2) });
+            await database.Execute("SELECT 1", new Visit { Id = 1, Where = new Place(1, 2) });
 
-            var parameters = connection.Commands.Single().Parameters.Cast<DbParameter>().ToList();
+            var parameters = database.Commands.Single().Parameters.Cast<DbParameter>().ToList();
             Assert.Equal(new Coordinates(1, 2), parameters[1].Value);
             //A null of a type the provider cannot declare keeps the provider's default.
             Assert.Equal(DBNull.Value, parameters[2].Value);

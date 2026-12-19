@@ -13,28 +13,31 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(IdentityKeyedRow), CancellationToken.None);
-            await connection.CreateTable<IdentityKeyedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<IdentityKeyedRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<IdentityKeyedRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(IdentityKeyedRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<IdentityKeyedRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
         [Fact]
-        [Exercises("ConnectionExtensions.Insert<TIn, TOut>(DbConnection, TIn)")]
+        [Exercises("DatabaseTable`1.Insert<TOut>(T, CancellationToken)")]
         public async Task Insert_hands_back_the_identity_the_server_picked()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var id = await connection.Insert<IdentityKeyedRow, int>(new IdentityKeyedRow { Label = "first" });
+            var id = await session.Table<IdentityKeyedRow>().Insert<int>(new IdentityKeyedRow { Label = "first" });
 
             Assert.True(id > 0);
 
-            var read = await connection.QueryKey<IdentityKeyedRow>(id);
+            var read = await session.Table<IdentityKeyedRow>().QueryKey(id);
             Assert.Equal("first", read!.Label);
         }
 
@@ -42,9 +45,10 @@ namespace cl2j.Database.IntegrationTests
         public async Task Two_inserts_hand_back_two_different_identities()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var first = await connection.Insert<IdentityKeyedRow, int>(new IdentityKeyedRow { Label = "a" });
-            var second = await connection.Insert<IdentityKeyedRow, int>(new IdentityKeyedRow { Label = "b" });
+            var first = await session.Table<IdentityKeyedRow>().Insert<int>(new IdentityKeyedRow { Label = "a" });
+            var second = await session.Table<IdentityKeyedRow>().Insert<int>(new IdentityKeyedRow { Label = "b" });
 
             Assert.NotEqual(first, second);
         }
@@ -55,18 +59,19 @@ namespace cl2j.Database.IntegrationTests
             //Nothing is generated for a string key, so there is nothing to hand back — and the
             //statement must not ask for an identity that does not exist.
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(PlainKeyedRow), CancellationToken.None);
-            await connection.CreateTable<PlainKeyedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<PlainKeyedRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<PlainKeyedRow>().CreateTable();
             try
             {
-                await connection.Insert(new PlainKeyedRow { Code = "chosen", Label = "x" });
+                await session.Table<PlainKeyedRow>().Insert(new PlainKeyedRow { Code = "chosen", Label = "x" });
 
-                var read = await connection.QueryKey<PlainKeyedRow>("chosen");
+                var read = await session.Table<PlainKeyedRow>().QueryKey("chosen");
                 Assert.Equal("x", read!.Label);
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(PlainKeyedRow), CancellationToken.None);
+                await session.Table<PlainKeyedRow>().DropTableIfExists(CancellationToken.None);
             }
         }
     }

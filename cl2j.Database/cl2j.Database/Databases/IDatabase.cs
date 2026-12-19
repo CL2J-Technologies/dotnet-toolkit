@@ -7,8 +7,6 @@ namespace cl2j.Database.Databases
 {
     public interface IDatabase
     {
-        Task<DbConnection> CreateConnection();
-
         Task<int> Execute(string sql, object? param = null);
 
         Task<string> NewKey<T>();

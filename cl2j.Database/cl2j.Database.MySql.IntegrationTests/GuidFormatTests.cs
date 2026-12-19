@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.IntegrationTests;
 using cl2j.Database.Keys;
 using MySqlConnector;
 using Xunit;
@@ -86,9 +87,9 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Collection(MySqlTestGroup.Name)]
     public class GuidFormatTests(MySqlFixture fixture) : IAsyncLifetime
     {
-        private static readonly Type[] Tables =
+        private static readonly TestTable[] Tables =
         [
-            typeof(MyGuidDefaultRow), typeof(MyGuidBinaryRow), typeof(MyGuidVarBinaryRow), typeof(MyHashRow), typeof(MyGuidGeneratedRow), typeof(MyGuidRequiredNullableRow),
+            TestTable.Of<MyGuidDefaultRow>(), TestTable.Of<MyGuidBinaryRow>(), TestTable.Of<MyGuidVarBinaryRow>(), TestTable.Of<MyHashRow>(), TestTable.Of<MyGuidGeneratedRow>(), TestTable.Of<MyGuidRequiredNullableRow>(),
         ];
 
         private static readonly Guid Key = new("00112233-4455-6677-8899-aabbccddeeff");
@@ -107,8 +108,9 @@ namespace cl2j.Database.MySql.IntegrationTests
         private async Task DropAll()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             foreach (var table in Tables)
-                await connection.DropTableIfExists(table, CancellationToken.None);
+                await table.DropIfExists(session, CancellationToken.None);
         }
 
         private async Task<DbConnection> Open(string how, MySqlGuidFormat format = MySqlGuidFormat.Default)
@@ -118,12 +120,12 @@ namespace cl2j.Database.MySql.IntegrationTests
             return await MySqlFixture.OpenAsync(builder.ConnectionString);
         }
 
-        private static async Task Write<T>(DbConnection connection, string how, T row) where T : class
+        private async Task Write<T>(DbConnection connection, string how, T row) where T : class
         {
             if (how == "insert")
-                await connection.Insert(row);
+                await fixture.Database.Use(connection).Table<T>().Insert(row);
             else
-                await connection.BulkInsert([row]);
+                await fixture.Database.Use(connection).Table<T>().BulkInsert([row]);
         }
 
         private static async Task<string> Raw(DbConnection connection, string sql)
@@ -141,7 +143,8 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task By_default_a_Guid_is_char_36_text_and_the_server_supplies_a_Guid_key(string how)
         {
             await using var connection = await Open(how);
-            await connection.CreateTable<MyGuidDefaultRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyGuidDefaultRow>().CreateTable(TestContext.Current.CancellationToken);
 
             await Write(connection, how, new MyGuidDefaultRow { Value = Value, Optional = Value });
 
@@ -149,11 +152,11 @@ namespace cl2j.Database.MySql.IntegrationTests
             Assert.Equal("char(36)", await ColumnType(connection, "My_GuidDefault", "Value"));
             Assert.Equal(Value.ToString(), await Raw(connection, "SELECT `Value` FROM `My_GuidDefault`"));
 
-            var read = Assert.Single(await connection.Query<MyGuidDefaultRow>());
+            var read = Assert.Single(await session.Table<MyGuidDefaultRow>().Query(TestContext.Current.CancellationToken));
             Assert.Equal(Value, read.Value);
             Assert.Equal(Value, read.Optional);
             Assert.NotEqual(Guid.Empty, read.Id);
-            Assert.Equal(Value, (await connection.QueryKey<MyGuidDefaultRow>(read.Id))!.Value);
+            Assert.Equal(Value, (await session.Table<MyGuidDefaultRow>().QueryKey(read.Id, TestContext.Current.CancellationToken))!.Value);
         }
 
         [Theory]
@@ -161,14 +164,15 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task Under_Binary16_a_binary_16_column_holds_the_bytes_in_the_order_they_are_written(string how)
         {
             await using var connection = await Open(how, MySqlGuidFormat.Binary16);
-            await connection.CreateTable<MyGuidBinaryRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyGuidBinaryRow>().CreateTable(TestContext.Current.CancellationToken);
 
             await Write(connection, how, new MyGuidBinaryRow { Id = Key, Value = Value, Optional = Value });
 
             Assert.Equal("00112233445566778899AABBCCDDEEFF", await Raw(connection, "SELECT HEX(`Id`) FROM `My_GuidBinary`"));
             Assert.Equal("102132435465768798A9BACBDCEDFE0F", await Raw(connection, "SELECT HEX(`Value`) FROM `My_GuidBinary`"));
 
-            var read = await connection.QueryKey<MyGuidBinaryRow>(Key);
+            var read = await session.Table<MyGuidBinaryRow>().QueryKey(Key, TestContext.Current.CancellationToken);
             Assert.Equal(Key, read!.Id);
             Assert.Equal(Value, read.Value);
             Assert.Equal(Value, read.Optional);
@@ -181,10 +185,11 @@ namespace cl2j.Database.MySql.IntegrationTests
             //MySqlConnector 3.0: GetValue hands back the bytes of a varbinary(16), where 2.x made a
             //Guid of them. The library then reads the column again through GetGuid.
             await using var connection = await Open(how, MySqlGuidFormat.Binary16);
-            await connection.CreateTable<MyGuidVarBinaryRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyGuidVarBinaryRow>().CreateTable(TestContext.Current.CancellationToken);
             await Write(connection, how, new MyGuidVarBinaryRow { Id = Key, Value = Value, Optional = Value });
 
-            var read = await connection.QueryKey<MyGuidVarBinaryRow>(Key);
+            var read = await session.Table<MyGuidVarBinaryRow>().QueryKey(Key, TestContext.Current.CancellationToken);
 
             Assert.Equal(Value, read!.Optional);
             Assert.Equal("102132435465768798A9BACBDCEDFE0F", await Raw(connection, "SELECT HEX(`Optional`) FROM `My_GuidVarBinary`"));
@@ -195,10 +200,11 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task Under_Binary16_a_required_nullable_Guid_is_read_from_a_varbinary_16_column_too(string how)
         {
             await using var connection = await Open(how, MySqlGuidFormat.Binary16);
-            await connection.CreateTable<MyGuidRequiredNullableRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyGuidRequiredNullableRow>().CreateTable(TestContext.Current.CancellationToken);
             await Write(connection, how, new MyGuidRequiredNullableRow { Id = Key, Value = Value });
 
-            Assert.Equal(Value, (await connection.QueryKey<MyGuidRequiredNullableRow>(Key))!.Value);
+            Assert.Equal(Value, (await session.Table<MyGuidRequiredNullableRow>().QueryKey(Key, TestContext.Current.CancellationToken))!.Value);
         }
 
         [Theory]
@@ -207,12 +213,13 @@ namespace cl2j.Database.MySql.IntegrationTests
         {
             //A key with a generator is read as an optional column.
             await using var connection = await Open(how, MySqlGuidFormat.Binary16);
-            await connection.CreateTable<MyGuidGeneratedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyGuidGeneratedRow>().CreateTable(TestContext.Current.CancellationToken);
             var row = new MyGuidGeneratedRow();
             await Write(connection, how, row);
 
             Assert.NotEqual(Guid.Empty, row.Id);
-            Assert.Equal(row.Id, Assert.Single(await connection.Query<MyGuidGeneratedRow>()).Id);
+            Assert.Equal(row.Id, Assert.Single(await session.Table<MyGuidGeneratedRow>().Query(TestContext.Current.CancellationToken)).Id);
         }
 
         [Fact]
@@ -220,10 +227,11 @@ namespace cl2j.Database.MySql.IntegrationTests
         {
             //Those are read through GetGuid. The optional column is NULL, so it is not converted.
             await using var connection = await Open("insert", MySqlGuidFormat.Binary16);
-            await connection.CreateTable<MyGuidVarBinaryRow>();
-            await connection.Insert(new MyGuidVarBinaryRow { Id = Key, Value = Value });
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyGuidVarBinaryRow>().CreateTable(TestContext.Current.CancellationToken);
+            await session.Table<MyGuidVarBinaryRow>().Insert(new MyGuidVarBinaryRow { Id = Key, Value = Value }, TestContext.Current.CancellationToken);
 
-            var read = await connection.QueryKey<MyGuidVarBinaryRow>(Key);
+            var read = await session.Table<MyGuidVarBinaryRow>().QueryKey(Key, TestContext.Current.CancellationToken);
 
             Assert.Equal(Key, read!.Id);
             Assert.Equal(Value, read.Value);
@@ -236,13 +244,14 @@ namespace cl2j.Database.MySql.IntegrationTests
         {
             //MySqlConnector 2.x handed back a Guid here, and the byte[] property could not be read.
             await using var connection = await Open(how, MySqlGuidFormat.Binary16);
-            await connection.CreateTable<MyHashRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyHashRow>().CreateTable(TestContext.Current.CancellationToken);
             var hash = Value.ToByteArray();
 
             await Write(connection, how, new MyHashRow { Id = "r", Hash = hash });
 
             Assert.Equal("varbinary(16)", await ColumnType(connection, "My_Hash", "Hash"));
-            Assert.Equal(hash, (await connection.QueryKey<MyHashRow>("r"))!.Hash);
+            Assert.Equal(hash, (await session.Table<MyHashRow>().QueryKey("r", TestContext.Current.CancellationToken))!.Hash);
         }
 
         [Fact]
@@ -250,9 +259,10 @@ namespace cl2j.Database.MySql.IntegrationTests
         {
             //Where an INSERT fails, the load stores the hexadecimal of the 16 bytes as text, without hyphens.
             await using var connection = await Open("bulkcopy", MySqlGuidFormat.Binary16);
-            await connection.CreateTable<MyGuidDefaultRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyGuidDefaultRow>().CreateTable(TestContext.Current.CancellationToken);
 
-            await connection.BulkInsert([new MyGuidDefaultRow { Value = Value }]);
+            await session.Table<MyGuidDefaultRow>().BulkInsert([new MyGuidDefaultRow { Value = Value }], TestContext.Current.CancellationToken);
 
             Assert.Equal("102132435465768798A9BACBDCEDFE0F", await Raw(connection, "SELECT `Value` FROM `My_GuidDefault`"));
         }
@@ -270,13 +280,14 @@ namespace cl2j.Database.MySql.IntegrationTests
                 NoBackslashEscapes = true,
             };
             await using var connection = await MySqlFixture.OpenAsync(builder.ConnectionString);
+            var session = fixture.Database.Use(connection);
             await Raw(connection, "SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_BACKSLASH_ESCAPES')");
-            await connection.CreateTable<MyGuidBinaryRow>();
+            await session.Table<MyGuidBinaryRow>().CreateTable(TestContext.Current.CancellationToken);
 
             await Write(connection, how, new MyGuidBinaryRow { Id = id, Value = id });
 
             Assert.Equal("275C27005C002722005C27005C27005C", await Raw(connection, "SELECT HEX(`Value`) FROM `My_GuidBinary`"));
-            Assert.Equal(id, (await connection.QueryKey<MyGuidBinaryRow>(id))!.Value);
+            Assert.Equal(id, (await session.Table<MyGuidBinaryRow>().QueryKey(id, TestContext.Current.CancellationToken))!.Value);
         }
 
         [Theory]
@@ -287,7 +298,8 @@ namespace cl2j.Database.MySql.IntegrationTests
             //The default column type is for the default GuidFormat. These 16 bytes are not utf8mb4 text;
             //bytes that happen to be would be stored as 16 characters instead.
             await using var connection = await Open(how, MySqlGuidFormat.Binary16);
-            await connection.CreateTable<MyGuidDefaultRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyGuidDefaultRow>().CreateTable(TestContext.Current.CancellationToken);
 
             var ex = await Assert.ThrowsAsync<MySqlException>(() => Write(connection, how, new MyGuidDefaultRow { Value = new Guid("f0e1d2c3-b4a5-9687-78f9-eadbccbdae9f") }));
 

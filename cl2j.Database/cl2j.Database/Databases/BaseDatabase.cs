@@ -6,87 +6,67 @@ using Microsoft.Extensions.Logging;
 
 namespace cl2j.Database.Databases
 {
-    public abstract class BaseDatabase(DatabaseOptions options, ILogger logger) : IDatabase, ISqlTarget
+    public abstract class BaseDatabase : IDatabase, ISqlTarget
     {
-        protected readonly ILogger logger = logger;
+        protected readonly ILogger logger;
 
-        private readonly DatabaseContext? context;
+        private readonly DatabaseOptions options;
+        private readonly DatabaseContext context;
 
         /// <summary>
-        ///     A database that carries its own command builder, options and logger, which is how the
-        ///     dependency injection registrations build it. The connections it opens carry them
-        ///     too (see <see cref="Attach"/>), so the <c>DbConnection</c> extensions called on them
-        ///     use this database's configuration rather than the process-wide static one.
+        ///     A database with its own command builder, options and logger, which its operations, its
+        ///     table views and its sessions run with. The dependency injection registrations build it
+        ///     this way.
         /// </summary>
         protected BaseDatabase(ICommandBuilder commandBuilder, DatabaseOptions options, ILogger logger)
-            : this(options, logger)
         {
             ArgumentNullException.ThrowIfNull(commandBuilder);
+            this.options = options;
+            this.logger = logger;
             context = new DatabaseContext(commandBuilder, options, logger);
         }
 
-        /// <summary>
-        ///     Ties this database's command builder, options and logger to a connection it has just
-        ///     created. A provider's <see cref="CreateConnection"/> calls it on the connection it
-        ///     returns. Does nothing for a database built without a command builder, whose
-        ///     connections keep using the static configuration.
-        /// </summary>
-        protected DbConnection Attach(DbConnection connection)
-        {
-            if (context is not null)
-                DatabaseConnectionContext.Attach(connection, context);
-
-            return connection;
-        }
-
-        /// <summary>
-        ///     The command builder this database carries, the one its connections use; <c>null</c>
-        ///     for a database built without one.
-        /// </summary>
-        internal ICommandBuilder? CommandBuilder => context?.CommandBuilder;
+        /// <summary>The command builder of this database.</summary>
+        internal ICommandBuilder CommandBuilder => context.CommandBuilder;
 
         /// <summary>
         ///     What an operation runs with on a connection this database opened: its own command
-        ///     builder, options and logger, never ones looked up from the connection. <c>null</c> for a
-        ///     database built without a command builder, whose operations go through the
-        ///     <c>DbConnection</c> extensions, as they always did.
+        ///     builder, options and logger, never ones looked up from the connection.
         /// </summary>
-        internal OperationContext? ContextOf(DbConnection connection)
-            => context is null ? null : new OperationContext(connection, null, context.CommandBuilder, context.Options, context.Logger);
+        internal OperationContext ContextOf(DbConnection connection)
+            => new(connection, null, context.CommandBuilder, context.Options, context.Logger);
 
-        public abstract Task<DbConnection> CreateConnection();
+        /// <summary>
+        ///     A new connection to the database, open, which the caller disposes: the provider's part
+        ///     of every operation and session.
+        /// </summary>
+        protected abstract Task<DbConnection> CreateConnection();
+
+        //For the table views of this database.
+        internal Task<DbConnection> OpenConnection() => CreateConnection();
 
         /// <inheritdoc/>
-        /// <exception cref="InvalidOperationException">This database was built without a command builder.</exception>
         public Task<IDatabaseSession> OpenSession(CancellationToken cancellationToken = default)
             => StartSession(null, nameof(OpenSession), cancellationToken);
 
         /// <inheritdoc/>
-        /// <exception cref="InvalidOperationException">This database was built without a command builder.</exception>
         public Task<IDatabaseSession> BeginTransaction(IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
             => StartSession(isolationLevel, nameof(BeginTransaction), cancellationToken);
 
         /// <inheritdoc/>
-        /// <exception cref="InvalidOperationException">This database was built without a command builder.</exception>
         public IDatabaseSession Use(DbConnection connection, DbTransaction? transaction = null)
         {
             ArgumentNullException.ThrowIfNull(connection);
 
-            var configuration = OwnConfiguration(nameof(Use));
-            if (!configuration.CommandBuilder.Support(connection))
-                throw new ArgumentException($"The command builder of this database, '{configuration.CommandBuilder.GetType().Name}', does not support a '{connection.GetType().Name}'.", nameof(connection));
+            if (!context.CommandBuilder.Support(connection))
+                throw new ArgumentException($"The command builder of this database, '{context.CommandBuilder.GetType().Name}', does not support a '{connection.GetType().Name}'.", nameof(connection));
             if (transaction is not null)
                 RequireTransactionOf(connection, transaction);
 
-            return DatabaseSession.Using(this, configuration, connection, transaction);
+            return DatabaseSession.Using(this, context, connection, transaction);
         }
 
         /// <inheritdoc/>
-        /// <remarks>
-        ///     An operation of the statement on a database built without a command builder fails with
-        ///     <see cref="InvalidOperationException"/>, which is logged: the statement is never rendered
-        ///     with a command builder looked up from the connection.
-        /// </remarks>
         public SqlStatement Sql(ref SqlInterpolatedStringHandler sql) => SqlStatement.Of(ref sql, this);
 
         async Task<TResult> ISqlTarget.Run<TResult>(SqlStatement statement, string operation, Func<OperationContext, RenderedSql, Task<TResult>> work, CancellationToken cancellationToken)
@@ -94,10 +74,9 @@ namespace cl2j.Database.Databases
             RenderedSql? rendered = null;
             try
             {
-                var configuration = OwnConfiguration(nameof(Sql));
-                rendered = statement.Render(configuration.CommandBuilder);
+                rendered = statement.Render(context.CommandBuilder);
                 using var connection = await CreateConnection();
-                return await work(new OperationContext(connection, null, configuration.CommandBuilder, configuration.Options, configuration.Logger), rendered);
+                return await work(ContextOf(connection), rendered);
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
@@ -109,16 +88,14 @@ namespace cl2j.Database.Databases
         IAsyncEnumerable<T> ISqlTarget.Stream<T>(SqlStatement statement, string operation, Func<OperationContext, RenderedSql, IAsyncEnumerable<T>> rows, CancellationToken cancellationToken)
         {
             //Set when the enumeration starts, by the first step of the stream, whose failure is logged.
-            DatabaseContext? configuration = null;
             RenderedSql? rendered = null;
             return DatabaseStream.Over(
                 () =>
                 {
-                    configuration = OwnConfiguration(nameof(Sql));
-                    rendered = statement.Render(configuration.CommandBuilder);
+                    rendered = statement.Render(context.CommandBuilder);
                     return CreateConnection();
                 },
-                connection => rows(new OperationContext(connection, null, configuration!.CommandBuilder, configuration.Options, configuration.Logger), rendered!),
+                connection => rows(ContextOf(connection), rendered!),
                 ex => LogFailure(ex, $"Database.Sql.{operation}", RenderedSql.Details(rendered)),
                 cancellationToken);
         }
@@ -149,7 +126,6 @@ namespace cl2j.Database.Databases
             DbConnection? connection = null;
             try
             {
-                var configuration = OwnConfiguration(operation);
                 connection = await CreateConnection();
 
                 //Once, as the session starts: a provider's CreateConnection hands it over open. The
@@ -158,7 +134,7 @@ namespace cl2j.Database.Databases
                     await connection.OpenAsync(cancellationToken);
 
                 var transaction = isolationLevel is { } level ? await connection.BeginTransactionAsync(level, cancellationToken) : null;
-                return DatabaseSession.Owning(this, configuration, connection, transaction);
+                return DatabaseSession.Owning(this, context, connection, transaction);
             }
             catch (Exception ex)
             {
@@ -169,17 +145,10 @@ namespace cl2j.Database.Databases
             }
         }
 
-        //A session and a Sql(...) statement take their command builder, options and logger from their
-        //database, never from the connection, so a database built without them has none to give.
-        private DatabaseContext OwnConfiguration(string operation)
-            => context ?? throw new InvalidOperationException($"'{GetType().Name}' was built without a command builder, which {operation} needs: it never looks one up from the connection. Build the database with its command builder, as the dependency injection registrations do.");
-
         public async Task<string> BuildSelectStatement<T>(string? sqlStatement = null)
         {
             using var connection = await CreateConnection();
-            return CommandBuilder is { } commandBuilder
-                ? ConnectionExtensions.BuildSelectStatement<T>(commandBuilder, sqlStatement)
-                : connection.BuildSelectStatement<T>(sqlStatement);
+            return ConnectionExtensions.BuildSelectStatement<T>(context.CommandBuilder, sqlStatement);
         }
 
         public async Task<List<T>> Query<T>()
@@ -187,10 +156,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                var result = ContextOf(connection) is { } own
-                    ? await ConnectionExtensions.Query<T>(own, null, CancellationToken.None)
-                    : await connection.Query<T>();
-                return result;
+                return await ConnectionExtensions.Query<T>(ContextOf(connection), null, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -206,9 +172,7 @@ namespace cl2j.Database.Databases
             {
                 var sw = Stopwatch.StartNew();
                 using var connection = await CreateConnection();
-                var list = (ContextOf(connection) is { } own
-                    ? await ConnectionExtensions.ReadRows<T>(own, sql, param, false, CancellationToken.None)
-                    : await connection.Query<T>(sql, param)).ToList();
+                var list = await ConnectionExtensions.ReadRows<T>(ContextOf(connection), sql, param, false, CancellationToken.None);
                 if (logger.IsEnabled(options.TraceLevel))
                     logger.Log(options.TraceLevel, $"GetAll<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
 
@@ -227,10 +191,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                var result = ContextOf(connection) is { } own
-                    ? await ConnectionExtensions.Query<T>(own, param, CancellationToken.None)
-                    : await connection.Query<T>(param);
-                return result;
+                return await ConnectionExtensions.Query<T>(ContextOf(connection), param, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -241,19 +202,13 @@ namespace cl2j.Database.Databases
         }
 
         public IAsyncEnumerable<T> QueryStream<T>(CancellationToken cancellationToken = default)
-            => Stream(connection => ContextOf(connection) is { } own
-                ? ConnectionExtensions.QueryStream<T>(own, null, cancellationToken)
-                : connection.QueryStream<T>((object?)null, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", string.Empty, cancellationToken);
+            => Stream(connection => ConnectionExtensions.QueryStream<T>(ContextOf(connection), null, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", string.Empty, cancellationToken);
 
         public IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
-            => Stream(connection => ContextOf(connection) is { } own
-                ? ConnectionExtensions.StreamRows<T>(own, sql, param, false, cancellationToken)
-                : connection.QueryStream<T>(sql, param, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}", cancellationToken);
+            => Stream(connection => ConnectionExtensions.StreamRows<T>(ContextOf(connection), sql, param, false, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}", cancellationToken);
 
         public IAsyncEnumerable<T> QueryStream<T>(object? param, CancellationToken cancellationToken = default)
-            => Stream(connection => ContextOf(connection) is { } own
-                ? ConnectionExtensions.QueryStream<T>(own, param, cancellationToken)
-                : connection.QueryStream<T>(param, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tparameters={param}", cancellationToken);
+            => Stream(connection => ConnectionExtensions.QueryStream<T>(ContextOf(connection), param, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tparameters={param}", cancellationToken);
 
         private IAsyncEnumerable<T> Stream<T>(Func<DbConnection, IAsyncEnumerable<T>> query, string operation, string details, CancellationToken cancellationToken)
             => DatabaseStream.Over(CreateConnection, query, ex => LogFailure(ex, operation, details), cancellationToken);
@@ -269,10 +224,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                var t = ContextOf(connection) is { } own
-                    ? await ConnectionExtensions.ReadRow<T>(own, sql, param, CancellationToken.None)
-                    : await connection.QuerySingle<T>(sql, param);
-                return t;
+                return await ConnectionExtensions.ReadRow<T>(ContextOf(connection), sql, param, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -287,10 +239,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                var t = ContextOf(connection) is { } own
-                    ? await ConnectionExtensions.QuerySingle<T>(own, null, param, CancellationToken.None)
-                    : await connection.QuerySingle<T>(param);
-                return t;
+                return await ConnectionExtensions.QuerySingle<T>(ContextOf(connection), null, param, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -305,10 +254,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                var result = ContextOf(connection) is { } own
-                    ? await ConnectionExtensions.QueryKeys<T>(own, null, keys, CancellationToken.None)
-                    : await connection.QueryKeys<T>(keys);
-                return result;
+                return await ConnectionExtensions.QueryKeys<T>(ContextOf(connection), null, keys, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -330,9 +276,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                return ContextOf(connection) is { } own
-                    ? await ConnectionExtensions.NewKey<T>(own, CancellationToken.None)
-                    : await connection.NewKey<T>();
+                return await ConnectionExtensions.NewKey<T>(ContextOf(connection), CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -348,10 +292,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                if (ContextOf(connection) is { } own)
-                    await ConnectionExtensions.Insert(own, null, t, CancellationToken.None);
-                else
-                    await connection.Insert(t);
+                await ConnectionExtensions.Insert(ContextOf(connection), null, t, CancellationToken.None);
                 return t;
             }
             catch (Exception ex)
@@ -367,10 +308,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                if (ContextOf(connection) is { } own)
-                    await ConnectionExtensions.Update(own, null, t, CancellationToken.None);
-                else
-                    await connection.Update(t);
+                await ConnectionExtensions.Update(ContextOf(connection), null, t, CancellationToken.None);
                 return t;
             }
             catch (Exception ex)
@@ -386,10 +324,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                if (ContextOf(connection) is { } own)
-                    await ConnectionExtensions.UpdateColumn(own, null, t, columnName, value, CancellationToken.None);
-                else
-                    await connection.UpdateColumn(t, columnName, value);
+                await ConnectionExtensions.UpdateColumn(ContextOf(connection), null, t, columnName, value, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -404,10 +339,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                if (ContextOf(connection) is { } own)
-                    await ConnectionExtensions.DeleteKey<T>(own, null, key, CancellationToken.None);
-                else
-                    await connection.DeleteKey<T>(key);
+                await ConnectionExtensions.DeleteKey<T>(ContextOf(connection), null, key, CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -422,9 +354,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                return ContextOf(connection) is { } own
-                    ? await ConnectionExtensions.Execute(own, sql, param, CancellationToken.None)
-                    : await connection.Execute(sql, param);
+                return await ConnectionExtensions.Execute(ContextOf(connection), sql, param, CancellationToken.None);
             }
             catch (Exception ex)
             {

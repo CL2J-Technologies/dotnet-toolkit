@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
 using Xunit;
 
 namespace cl2j.Database.MySql.IntegrationTests
@@ -29,17 +30,18 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task The_rows_are_sent_in_statements_of_the_size_the_builder_gives()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(BatchedRow), Token);
-            await connection.CreateTable<BatchedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<BatchedRow>().DropTableIfExists(Token);
+            await session.Table<BatchedRow>().CreateTable(Token);
             var before = await InsertStatements(connection);
 
-            await new TwoRowStatements().BulkInsert(connection, Enumerable.Range(0, 5).Select(i => new BatchedRow { Position = i }), Token);
+            await new TwoRowStatements().BulkInsert(connection, Enumerable.Range(0, 5).Select(i => new BatchedRow { Position = i }), new DatabaseOptions(), Token);
 
             //Two rows, two rows, one row.
             Assert.Equal(3, await InsertStatements(connection) - before);
-            var stored = await connection.Query<BatchedRow>();
+            var stored = await session.Table<BatchedRow>().Query(Token);
             Assert.Equal(Enumerable.Range(0, 5), stored.Select(r => r.Position).Order());
-            await connection.DropTableIfExists(typeof(BatchedRow), Token);
+            await session.Table<BatchedRow>().DropTableIfExists(Token);
         }
 
         //The INSERT statements the server has run for this connection.

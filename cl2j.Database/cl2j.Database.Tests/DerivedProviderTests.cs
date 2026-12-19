@@ -368,7 +368,7 @@ namespace cl2j.Database.Tests
             await using var transaction = new RecordingTransaction(connection);
 
             var failure = await Assert.ThrowsAsync<DatabaseException>(
-                () => new RowsPerStatement(rows).BulkInsert(connection, [new Customer { Id = "a", Name = "A" }], Token, transaction));
+                () => new RowsPerStatement(rows).BulkInsert(connection, [new Customer { Id = "a", Name = "A" }], new DatabaseOptions(), Token, transaction));
 
             Assert.Equal($"'RowsPerStatement.InsertBatchRows' must be at least 1: it is {rows}.", failure.Message);
         }

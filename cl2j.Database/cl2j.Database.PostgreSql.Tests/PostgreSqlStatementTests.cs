@@ -74,10 +74,10 @@ namespace cl2j.Database.PostgreSql.Tests
             public string? Sku { get; set; }
         }
 
-        private static ICommandBuilder Builder()
+        private static PostgreSqlCommandBuilder Builder()
         {
-            TestProviders.RegisterPostgreSql();
-            return CommandBuilderFactory.GetCommandBuilder(new NpgsqlConnection());
+            
+            return new PostgreSqlCommandBuilder();
         }
 
         //CREATE TABLE is built with AppendLine, so its line endings follow the machine.

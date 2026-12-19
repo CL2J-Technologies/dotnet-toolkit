@@ -13,8 +13,8 @@ namespace cl2j.Database.Tests
     /// <summary>
     ///     Operations take their command builder from their caller. A database that carries one hands
     ///     it to every operation, its own and those of its table views, which never look one up from
-    ///     the connection: a connection no registered builder supports, and that no database attached
-    ///     itself to, is enough to run them all.
+    ///     the connection: a connection of a type that builder does not support is enough to run them
+    ///     all.
     /// </summary>
     public class OperationContextTests
     {
@@ -181,22 +181,6 @@ namespace cl2j.Database.Tests
             Assert.Contains("`sales`.`Parcels`", entry.Message, StringComparison.Ordinal);
         }
 
-        [Fact]
-        public void The_context_of_a_connection_a_database_opened_carries_that_database_configuration()
-        {
-            var builder = new TestProviderCommandBuilder();
-            var options = new DatabaseOptions();
-            var logger = new TraceLogger();
-            var connection = new RecordingDatabase(builder, options, logger).Open();
-
-            var context = OperationContext.Of(connection, null);
-
-            Assert.Same(builder, context.CommandBuilder);
-            Assert.Same(options, context.Options);
-            Assert.Same(logger, context.Logger);
-            Assert.Null(context.Transaction);
-        }
-
         private sealed class TraceLogger : ILogger
         {
             public List<(LogLevel Level, string Message)> Entries { get; } = [];
@@ -219,7 +203,7 @@ namespace cl2j.Database.Tests
         {
             public List<RecordingDbConnection> Connections { get; } = [];
 
-            public override Task<DbConnection> CreateConnection()
+            protected override Task<DbConnection> CreateConnection()
             {
                 //A table that is there, for the operations that ask.
                 var inner = new RecordingDbConnection { ScalarResult = 1 };

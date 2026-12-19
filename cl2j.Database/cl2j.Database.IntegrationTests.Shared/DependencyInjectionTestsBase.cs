@@ -12,10 +12,10 @@ namespace cl2j.Database.IntegrationTests
     ///     <c>AddXxxDatabase</c>, resolved from a container, used end to end.
     ///
     ///     <para>
-    ///     The rest of the suite reaches the server through the static registry the fixtures fill
-    ///     in; this class is the one that goes through the container, so it is where "the
-    ///     registration works for this provider" is proved rather than assumed. The registration
-    ///     goes through <see cref="IDatabaseFixture.AddDatabase"/>, so no test here names a provider.
+    ///     The rest of the suite uses the database its fixture creates; this class is the one that
+    ///     goes through the container, so it is where "the registration works for this provider" is
+    ///     proved rather than assumed. The registration goes through
+    ///     <see cref="IDatabaseFixture.AddDatabase"/>, so no test here names a provider.
     ///     </para>
     /// </summary>
     public abstract class DependencyInjectionTestsBase(IDatabaseFixture fixture) : IAsyncLifetime
@@ -23,14 +23,16 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(FacadeRow), TestContext.Current.CancellationToken);
-            await connection.CreateTable<FacadeRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<FacadeRow>().DropTableIfExists(TestContext.Current.CancellationToken);
+            await session.Table<FacadeRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(FacadeRow), TestContext.Current.CancellationToken);
+            var session = fixture.Database.Use(connection);
+            await session.Table<FacadeRow>().DropTableIfExists(TestContext.Current.CancellationToken);
             GC.SuppressFinalize(this);
         }
 
@@ -58,40 +60,23 @@ namespace cl2j.Database.IntegrationTests
             using var host = BuildHost(services => fixture.AddDatabase(services, null, o => o.ConnectionString = fixture.ConnectionString));
             var database = host.Services.GetRequiredService<IDatabase>();
 
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(TestContext.Current.CancellationToken);
+            var connection = session.Connection;
 
             Assert.IsType(fixture.ConnectionType, connection);
         }
 
         [Fact]
-        public async Task The_connection_extensions_read_the_options_of_the_database_that_opened_the_connection()
-        {
-            //The two read different options on the static path; on this one the connection
-            //carries the options of the database it came from.
-            var timeout = TimeSpan.FromSeconds(123);
-            using var host = BuildHost(services => fixture.AddDatabase(services, null, o =>
-            {
-                o.ConnectionString = fixture.ConnectionString;
-                o.BulkInsertTimeout = timeout;
-            }));
-            var database = host.Services.GetRequiredService<IDatabase>();
-
-            await using var connection = await database.CreateConnection();
-
-            Assert.Equal(timeout, connection.GetDatabaseOptions().BulkInsertTimeout);
-        }
-
-        [Fact]
-        public async Task Connection_extensions_called_on_a_connection_from_the_database_use_its_command_builder()
+        public async Task A_session_of_the_database_uses_its_command_builder()
         {
             var generator = new PrefixedGenerator("own_");
             using var host = BuildHost(services => fixture.AddDatabase(services, null, o => o.ConnectionString = fixture.ConnectionString, generator));
             var database = host.Services.GetRequiredService<IDatabase>();
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
 
             var row = new FacadeRow { Name = "direct", Quantity = 1, Moment = DateTimeOffset.UtcNow };
 
-            await connection.Insert(row);
+            await session.Table<FacadeRow>().Insert(row);
 
             Assert.StartsWith("own_", row.Id, StringComparison.Ordinal);
         }
@@ -120,7 +105,7 @@ namespace cl2j.Database.IntegrationTests
         }
 
         [Fact]
-        public async Task Two_configurations_keep_their_own_options()
+        public async Task Two_configurations_give_their_sessions_their_own_options()
         {
             using var host = BuildHost(services =>
             {
@@ -135,11 +120,13 @@ namespace cl2j.Database.IntegrationTests
                     o.BulkInsertTimeout = TimeSpan.FromSeconds(222);
                 });
             });
-            await using var shortConnection = await host.Services.GetRequiredKeyedService<IDatabase>("short").CreateConnection();
-            await using var longConnection = await host.Services.GetRequiredKeyedService<IDatabase>("long").CreateConnection();
+            var shortDatabase = host.Services.GetRequiredKeyedService<IDatabase>("short");
+            var longDatabase = host.Services.GetRequiredKeyedService<IDatabase>("long");
+            await using var shortSession = await shortDatabase.OpenSession(TestContext.Current.CancellationToken);
+            await using var longSession = await longDatabase.OpenSession(TestContext.Current.CancellationToken);
 
-            Assert.Equal(TimeSpan.FromSeconds(11), shortConnection.GetDatabaseOptions().BulkInsertTimeout);
-            Assert.Equal(TimeSpan.FromSeconds(222), longConnection.GetDatabaseOptions().BulkInsertTimeout);
+            Assert.Equal(TimeSpan.FromSeconds(11), ((DatabaseSession)shortSession).Context.Options.BulkInsertTimeout);
+            Assert.Equal(TimeSpan.FromSeconds(222), ((DatabaseSession)longSession).Context.Options.BulkInsertTimeout);
         }
 
         [Fact]

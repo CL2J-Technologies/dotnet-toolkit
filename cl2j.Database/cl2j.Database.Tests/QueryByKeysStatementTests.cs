@@ -1,5 +1,4 @@
 ﻿using cl2j.Database.CommandBuilders;
-using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -12,10 +11,7 @@ namespace cl2j.Database.Tests
     {
         private static ICommandBuilder Builder()
         {
-            //Register appends to a static list. GetCommandBuilder returns the first builder that
-            //supports the connection, so re-registering between tests has no side effect.
-            TestProviders.RegisterSqlServer();
-            return CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
+            return TestProviders.SqlServerBuilder();
         }
 
         [Fact]

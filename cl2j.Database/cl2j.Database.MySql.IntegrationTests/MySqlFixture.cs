@@ -4,6 +4,7 @@ using cl2j.Database.Databases;
 using cl2j.Database.IntegrationTests;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MySqlConnector;
 using Testcontainers.MySql;
 using Xunit;
@@ -49,7 +50,11 @@ namespace cl2j.Database.MySql.IntegrationTests
 
         //Typed as the interface on purpose: the facade tests exist to go through IDatabase.
         public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
-            => new MySqlDatabase(ConnectionString, options, logger);
+            => new MySqlDatabase(ConnectionString, options, logger, new MySqlCommandBuilder());
+
+        public ICommandBuilder CommandBuilder { get; } = new MySqlCommandBuilder();
+
+        public IDatabase Database { get; private set; } = null!;
 
         public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
             => AddMySqlDatabase(services, name, configure, identifierGenerator);
@@ -61,15 +66,10 @@ namespace cl2j.Database.MySql.IntegrationTests
 
         public async ValueTask InitializeAsync()
         {
-            //The tests open raw connections, which resolve their builder from the static registry:
-            //that path is the one this call keeps covered. The dependency injection path has its own tests.
-#pragma warning disable CS0618
-            cl2j.Database.MySql.MySql.Register();
-#pragma warning restore CS0618
-
             await container.StartAsync();
             ConnectionString = container.GetConnectionString();
             BulkCopyConnectionString = new MySqlConnectionStringBuilder(ConnectionString) { AllowLoadLocalInfile = true }.ConnectionString;
+            Database = new MySqlDatabase(ConnectionString, new DatabaseOptions(), NullLogger.Instance, CommandBuilder);
             BulkCopy = new BulkCopyView(this);
         }
 
@@ -105,10 +105,14 @@ namespace cl2j.Database.MySql.IntegrationTests
         {
             public string ConnectionString => inner.BulkCopyConnectionString;
 
+            public ICommandBuilder CommandBuilder => inner.CommandBuilder;
+
+            public IDatabase Database { get; } = new MySqlDatabase(inner.BulkCopyConnectionString, new DatabaseOptions(), NullLogger.Instance, inner.CommandBuilder);
+
             public Task<DbConnection> OpenAsync() => MySqlFixture.OpenAsync(inner.BulkCopyConnectionString);
 
             public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
-                => new MySqlDatabase(inner.BulkCopyConnectionString, options, logger);
+                => new MySqlDatabase(inner.BulkCopyConnectionString, options, logger, new MySqlCommandBuilder());
 
             public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
                 => MySqlFixture.AddMySqlDatabase(services, name, configure, identifierGenerator);

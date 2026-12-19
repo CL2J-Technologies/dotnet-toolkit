@@ -54,8 +54,7 @@ namespace cl2j.Database.Tests
     }
 
     /// <summary>
-    ///     A database whose connections talk to nothing and carry its command builder, as those of a
-    ///     registered database do. It remembers every connection it hands out.
+    ///     A database whose connections talk to nothing. It remembers every connection it hands out.
     /// </summary>
     internal sealed class RecordingDatabase(ICommandBuilder commandBuilder, DatabaseOptions? options = null, ILogger? logger = null)
         : BaseDatabase(commandBuilder, options ?? new DatabaseOptions(), logger ?? NullLogger.Instance)
@@ -65,16 +64,31 @@ namespace cl2j.Database.Tests
         /// <summary>Prepares each new connection: its result set, its scalar.</summary>
         public Action<RecordingDbConnection>? Configure { get; set; }
 
-        public override Task<DbConnection> CreateConnection() => Task.FromResult<DbConnection>(Open());
+        protected override Task<DbConnection> CreateConnection() => Task.FromResult<DbConnection>(Open());
 
         public RecordingDbConnection Open()
         {
             var connection = new RecordingDbConnection();
             Configure?.Invoke(connection);
             Connections.Add(connection);
-            Attach(connection);
             return connection;
         }
+    }
+
+    /// <summary>
+    ///     A database over one connection the test has prepared, which it hands to every operation:
+    ///     for a command builder that sessions refuse to use on a <see cref="RecordingDbConnection"/>.
+    /// </summary>
+    internal sealed class SingleConnectionDatabase(ICommandBuilder commandBuilder, RecordingDbConnection connection)
+        : BaseDatabase(commandBuilder, new DatabaseOptions(), NullLogger.Instance)
+    {
+        /// <summary>What the operations sent.</summary>
+        public List<RecordingDbCommand> Commands => connection.Commands;
+
+        /// <summary>The columns of the empty result set a reader command returns.</summary>
+        public DataTable ReaderShape { set => connection.ReaderShape = value; }
+
+        protected override Task<DbConnection> CreateConnection() => Task.FromResult<DbConnection>(connection);
     }
 
     internal sealed class RecordingTransaction(DbConnection connection) : DbTransaction
@@ -156,7 +170,7 @@ namespace cl2j.Database.Tests
     //Takes the bulk insert over by implementing the interface again: it has no table to be told.
     internal sealed class OwnBulkInsert : TestProviderCommandBuilder, ICommandBuilder
     {
-        public new Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, CancellationToken cancellationToken, DbTransaction? transaction = null)
+        public new Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, DatabaseOptions options, CancellationToken cancellationToken, DbTransaction? transaction = null)
             => Task.CompletedTask;
     }
 }

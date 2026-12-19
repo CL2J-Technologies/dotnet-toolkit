@@ -32,60 +32,40 @@ namespace cl2j.Database.Tests
                 break;
         }
 
-        private static DatabaseTable<Parcel> View(DbConnection connection) => connection.Table<Parcel>();
+        private static DatabaseTable<Parcel> View(IDatabaseSession session) => session.Table<Parcel>();
 
         //Every way to send a command over a connection the caller holds.
-        private static readonly Dictionary<string, Func<DbConnection, IDatabaseSession, Task>> Operations = new()
+        private static readonly Dictionary<string, Func<IDatabaseSession, Task>> Operations = new()
         {
-            ["TableExists"] = (c, _) => c.TableExists<Parcel>(),
-            ["CreateTable"] = (c, _) => c.CreateTable<Parcel>(),
-            ["CreateTableIfRequired"] = (c, _) => c.CreateTableIfRequired<Parcel>(),
-            ["DropTable"] = (c, _) => c.DropTable<Parcel>(),
-            ["DropTableIfExists"] = (c, _) => c.DropTableIfExists<Parcel>(),
-            ["Insert"] = (c, _) => c.Insert(Parcel()),
-            ["Insert<TOut>"] = (c, _) => c.Insert<Parcel, int>(Parcel()),
-            ["BulkInsert"] = (c, _) => c.BulkInsert([Parcel()], Token),
-            ["Update"] = (c, _) => c.Update(Parcel()),
-            ["UpdateColumn"] = (c, _) => c.UpdateColumn(Parcel(), "Label", "two"),
-            ["Delete"] = (c, _) => c.Delete(Parcel()),
-            ["DeleteKey"] = (c, _) => c.DeleteKey<Parcel>(1),
-            ["Execute"] = (c, _) => c.Execute("DELETE"),
-            ["Query"] = (c, _) => c.Query<Parcel>(),
-            ["Query(sql)"] = (c, _) => c.Query<Parcel>("SELECT 1"),
-            ["QueryStream"] = (c, _) => First(c.QueryStream<Parcel>()),
-            ["QueryStream(sql)"] = (c, _) => First(c.QueryStream<Parcel>("SELECT 1")),
-            ["QuerySingle(sql)"] = (c, _) => c.QuerySingle<Parcel>("SELECT 1", (object?)null),
-            ["QuerySingle(filter)"] = (c, _) => c.QuerySingle<Parcel>(new { Label = "one" }),
-            ["QueryKey"] = (c, _) => c.QueryKey<Parcel>(1),
-            ["QueryKeys"] = (c, _) => c.QueryKeys<Parcel>([1]),
-            ["Table.TableExists"] = (c, _) => View(c).TableExists(Token),
-            ["Table.CreateTable"] = (c, _) => View(c).CreateTable(Token),
-            ["Table.CreateTableIfRequired"] = (c, _) => View(c).CreateTableIfRequired(Token),
-            ["Table.DropTable"] = (c, _) => View(c).DropTable(Token),
-            ["Table.DropTableIfExists"] = (c, _) => View(c).DropTableIfExists(Token),
-            ["Table.Insert"] = (c, _) => View(c).Insert(Parcel(), Token),
-            ["Table.BulkInsert"] = (c, _) => View(c).BulkInsert([Parcel()], Token),
-            ["Table.Update"] = (c, _) => View(c).Update(Parcel(), Token),
-            ["Table.UpdateColumn"] = (c, _) => View(c).UpdateColumn(Parcel(), "Label", "two", Token),
-            ["Table.Delete"] = (c, _) => View(c).Delete(Parcel(), Token),
-            ["Table.DeleteKey"] = (c, _) => View(c).DeleteKey(1, Token),
-            ["Table.Query"] = (c, _) => View(c).Query(Token),
-            ["Table.QueryStream"] = (c, _) => First(View(c).QueryStream(Token)),
-            ["Table.QuerySingle"] = (c, _) => View(c).QuerySingle(new { Label = "one" }, Token),
-            ["Table.QueryKey"] = (c, _) => View(c).QueryKey(1, Token),
-            ["Table.QueryKeys"] = (c, _) => View(c).QueryKeys([1], Token),
-            ["Table.Exists"] = (c, _) => View(c).Exists(new { Label = "one" }, Token),
-            ["Table(name).Insert"] = (c, _) => c.Table<Parcel>("Archive").Insert(Parcel(), Token),
-            ["Session.Execute"] = (_, s) => s.Execute("DELETE", null, Token),
-            ["Session.Query"] = (_, s) => s.Query<Parcel>("SELECT 1", null, Token),
-            ["Session.QuerySingle"] = (_, s) => s.QuerySingle<Parcel>("SELECT 1", null, Token),
-            ["Session.QueryStream"] = (_, s) => First(s.QueryStream<Parcel>("SELECT 1", null, Token)),
-            ["Session.Sql.Execute"] = (_, s) => s.Sql($"DELETE").Execute(Token),
-            ["Session.Sql.Query"] = (_, s) => s.Sql($"SELECT 1").Query<Parcel>(Token),
-            ["Session.Sql.QuerySingle"] = (_, s) => s.Sql($"SELECT 1").QuerySingle<Parcel>(Token),
-            ["Session.Sql.QueryStream"] = (_, s) => First(s.Sql($"SELECT 1").QueryStream<Parcel>(Token)),
-            ["Session.Table.Insert"] = (_, s) => s.Table<Parcel>().Insert(Parcel(), Token),
-            ["Session.Table.BulkInsert"] = (_, s) => s.Table<Parcel>().BulkInsert([Parcel()], Token),
+            ["Table.TableExists"] = s => View(s).TableExists(Token),
+            ["Table.CreateTable"] = s => View(s).CreateTable(Token),
+            ["Table.CreateTableIfRequired"] = s => View(s).CreateTableIfRequired(Token),
+            ["Table.DropTable"] = s => View(s).DropTable(Token),
+            ["Table.DropTableIfExists"] = s => View(s).DropTableIfExists(Token),
+            ["Table.Insert"] = s => View(s).Insert(Parcel(), Token),
+            ["Table.Insert<TOut>"] = s => View(s).Insert<int>(Parcel(), Token),
+            ["Table.BulkInsert"] = s => View(s).BulkInsert([Parcel()], Token),
+            ["Table.Update"] = s => View(s).Update(Parcel(), Token),
+            ["Table.UpdateColumn"] = s => View(s).UpdateColumn(Parcel(), "Label", "two", Token),
+            ["Table.Delete"] = s => View(s).Delete(Parcel(), Token),
+            ["Table.DeleteKey"] = s => View(s).DeleteKey(1, Token),
+            ["Table.Query"] = s => View(s).Query(Token),
+            ["Table.QueryStream"] = s => First(View(s).QueryStream(Token)),
+            ["Table.QuerySingle"] = s => View(s).QuerySingle(new { Label = "one" }, Token),
+            ["Table.QueryKey"] = s => View(s).QueryKey(1, Token),
+            ["Table.QueryKeys"] = s => View(s).QueryKeys([1], Token),
+            ["Table.Exists"] = s => View(s).Exists(new { Label = "one" }, Token),
+            ["Table(name).Insert"] = s => s.Table<Parcel>("Archive").Insert(Parcel(), Token),
+            ["Session.Execute"] = s => s.Execute("DELETE", null, Token),
+            ["Session.Query"] = s => s.Query<Parcel>("SELECT 1", null, Token),
+            ["Session.QuerySingle"] = s => s.QuerySingle<Parcel>("SELECT 1", null, Token),
+            ["Session.QueryStream"] = s => First(s.QueryStream<Parcel>("SELECT 1", null, Token)),
+            ["Session.Sql.Execute"] = s => s.Sql($"DELETE").Execute(Token),
+            ["Session.Sql.Query"] = s => s.Sql($"SELECT 1").Query<Parcel>(Token),
+            ["Session.Sql.QuerySingle"] = s => s.Sql($"SELECT 1").QuerySingle<Parcel>(Token),
+            ["Session.Sql.QueryStream"] = s => First(s.Sql($"SELECT 1").QueryStream<Parcel>(Token)),
+            ["Session.Table.Insert"] = s => s.Table<Parcel>().Insert(Parcel(), Token),
+            ["Session.Table.BulkInsert"] = s => s.Table<Parcel>().BulkInsert([Parcel()], Token),
         };
 
         public static TheoryData<string> Names => [.. Operations.Keys];
@@ -98,17 +78,18 @@ namespace cl2j.Database.Tests
             var database = new RecordingDatabase(builder);
             var connection = database.Open();
             await using var session = database.Use(connection);
+            var writer = database.Use(connection);
             Exception? failure = null;
             var sent = -1;
             builder.During = async _ =>
             {
                 builder.During = _ => Task.CompletedTask;
                 var before = connection.Commands.Count;
-                failure = await Record.ExceptionAsync(() => Operations[operation](connection, session));
+                failure = await Record.ExceptionAsync(() => Operations[operation](session));
                 sent = connection.Commands.Count - before;
             };
 
-            await connection.BulkInsert([Parcel()], Token);
+            await writer.Table<Parcel>().BulkInsert([Parcel()], Token);
 
             Assert.Equal(Refusal, Assert.IsType<InvalidOperationException>(failure).Message);
             Assert.Equal(0, sent);
@@ -118,22 +99,24 @@ namespace cl2j.Database.Tests
         public async Task The_connection_is_free_again_once_the_bulk_insert_is_over()
         {
             var builder = new Writing();
-            var connection = new RecordingDatabase(builder).Open();
+            var database = new RecordingDatabase(builder);
+            var session = database.Use(database.Open());
 
-            await connection.BulkInsert([Parcel()], Token);
+            await session.Table<Parcel>().BulkInsert([Parcel()], Token);
 
-            await connection.Execute("DELETE");
+            await session.Execute("DELETE", null, Token);
         }
 
         [Fact]
         public async Task The_connection_is_free_again_after_a_bulk_insert_that_failed()
         {
             var builder = new Writing { During = _ => throw new InvalidDataException() };
-            var connection = new RecordingDatabase(builder).Open();
+            var database = new RecordingDatabase(builder);
+            var session = database.Use(database.Open());
 
-            await Assert.ThrowsAsync<InvalidDataException>(() => connection.BulkInsert([Parcel()], Token));
+            await Assert.ThrowsAsync<InvalidDataException>(() => session.Table<Parcel>().BulkInsert([Parcel()], Token));
 
-            await connection.Execute("DELETE");
+            await session.Execute("DELETE", null, Token);
         }
 
         [Fact]
@@ -142,9 +125,9 @@ namespace cl2j.Database.Tests
             var builder = new Writing();
             var database = new RecordingDatabase(builder);
             var other = database.Open();
-            builder.During = _ => other.Execute("DELETE");
+            builder.During = _ => database.Use(other).Execute("DELETE", null, Token);
 
-            await database.Open().BulkInsert([Parcel()], Token);
+            await database.Use(database.Open()).Table<Parcel>().BulkInsert([Parcel()], Token);
 
             Assert.Single(other.Commands);
         }
@@ -158,10 +141,10 @@ namespace cl2j.Database.Tests
             builder.During = async _ =>
             {
                 await Assert.ThrowsAsync<InvalidOperationException>(() => database.Use(connection).Execute("DELETE", null, Token));
-                await Assert.ThrowsAsync<InvalidOperationException>(() => builder.BulkInsert(connection, [Parcel()], Token));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => builder.BulkInsert(connection, [Parcel()], new DatabaseOptions(), Token));
             };
 
-            await builder.BulkInsert(connection, [Parcel()], Token);
+            await builder.BulkInsert(connection, [Parcel()], new DatabaseOptions(), Token);
 
             Assert.Empty(connection.Commands);
         }
@@ -171,14 +154,16 @@ namespace cl2j.Database.Tests
         public async Task A_bulk_insert_of_another_kind_of_builder_is_refused_before_it_reads_its_source()
         {
             var writing = new Writing();
-            var connection = new RecordingDatabase(writing).Open();
+            var database = new RecordingDatabase(writing);
+            var connection = database.Open();
+            var session = database.Use(connection);
             var foreign = new RecordingDatabase(ForeignCommandBuilder.Around(new Writing())).Use(connection);
             var read = 0;
             Exception? failure = null;
             writing.During = async _ => failure = await Record.ExceptionAsync(
                 () => foreign.Table<Parcel>().BulkInsert(Enumerable.Range(0, 3).Select(_ => { ++read; return Parcel(); }), Token));
 
-            await connection.BulkInsert([Parcel()], Token);
+            await session.Table<Parcel>().BulkInsert([Parcel()], Token);
 
             Assert.IsType<InvalidOperationException>(failure);
             Assert.Equal(0, read);

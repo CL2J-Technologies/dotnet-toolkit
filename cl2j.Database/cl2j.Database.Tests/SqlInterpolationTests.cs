@@ -682,23 +682,6 @@ namespace cl2j.Database.Tests
             Assert.Empty(logger.Entries);
         }
 
-        [Theory]
-        [MemberData(nameof(OperationNames))]
-        public async Task A_database_built_without_a_command_builder_refuses_Sql_naming_its_type_and_logs_it(string operation)
-        {
-            //Its command builder would have to be looked up from the connection: the static fallback
-            //the new surface never uses.
-            var logger = new SessionLogger();
-            var database = new LegacyDatabase(logger);
-
-            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => Run(database.Sql($"SELECT `Id`, `Label` FROM `sales`.`Parcels`"), operation));
-
-            Assert.Contains(nameof(LegacyDatabase), thrown.Message, StringComparison.Ordinal);
-            Assert.Contains("Sql", thrown.Message, StringComparison.Ordinal);
-            Assert.Same(thrown, Assert.Single(logger.Entries).Exception);
-            Assert.Equal(0, database.Created);
-        }
-
         #endregion
 
         #region Session
@@ -744,7 +727,8 @@ namespace cl2j.Database.Tests
             //The connection was opened by another database, whose builder writes its parameters
             //another way. The statement takes the marker of the session's own database.
             var other = new SqlDatabase(new SqlBuilder { ParameterMarker = name => ":" + name });
-            var connection = (SessionConnection)await other.CreateConnection();
+            await using var opened = await other.OpenSession(Token);
+            var connection = (SessionConnection)opened.Connection;
             connection.Inner.ReaderShape = ParcelRows(1);
             var database = NewDatabase();
             var id = 1;
@@ -962,7 +946,7 @@ namespace cl2j.Database.Tests
             /// <summary>Makes the parameters of the commands, for a test that needs a provider's own declaration.</summary>
             public Func<DbParameter>? ParameterFactory { get; init; }
 
-            public override Task<DbConnection> CreateConnection()
+            protected override Task<DbConnection> CreateConnection()
             {
                 if (CreateFailure is not null)
                     throw CreateFailure;
@@ -971,7 +955,7 @@ namespace cl2j.Database.Tests
                 connection.Inner.ReaderShape = Rows;
                 connection.Inner.ParameterFactory = ParameterFactory;
                 Connections.Add(connection);
-                return Task.FromResult(Attach(connection));
+                return Task.FromResult<DbConnection>(connection);
             }
         }
 
@@ -990,22 +974,9 @@ namespace cl2j.Database.Tests
             public override Failing FromStored(string value) => new();
         }
 
-        /// <summary>A database built without a command builder, on the static configuration.</summary>
-        private sealed class LegacyDatabase(ILogger logger) : BaseDatabase(new DatabaseOptions(), logger)
-        {
-            public int Created { get; private set; }
-
-            public override Task<DbConnection> CreateConnection()
-            {
-                ++Created;
-                return Task.FromResult<DbConnection>(new SessionConnection());
-            }
-        }
-
         /// <summary>An implementation of <see cref="IDatabase"/> written before <c>Sql</c> existed.</summary>
         private sealed class SqllessDatabase : IDatabase
         {
-            public Task<DbConnection> CreateConnection() => throw new NotSupportedException();
             public Task<int> Execute(string sql, object? param = null) => throw new NotSupportedException();
             public Task<string> NewKey<T>() => throw new NotSupportedException();
             public Task<T> Insert<T>(T t) where T : class => throw new NotSupportedException();

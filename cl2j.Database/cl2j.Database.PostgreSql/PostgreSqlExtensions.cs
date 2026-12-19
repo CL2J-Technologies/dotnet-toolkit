@@ -4,15 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace cl2j.Database.PostgreSql
 {
-    public static class PostgreSql
-    {
-        [Obsolete("Static registration is replaced by dependency injection: call services.AddPostgreSqlDatabase(o => o.ConnectionString = ...) instead, which also validates the configuration when the host starts and lets several configurations coexist. This member is kept until the next major version.")]
-        public static void Register(IIdentifierGenerator? identifierGenerator = null)
-        {
-            CommandBuilderFactory.Register(new PostgreSqlCommandBuilder(identifierGenerator));
-        }
-    }
-
     /// <summary>
     ///     Dependency injection registration of the PostgreSQL provider.
     /// </summary>

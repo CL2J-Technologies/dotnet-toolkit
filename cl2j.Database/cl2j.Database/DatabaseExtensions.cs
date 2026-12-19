@@ -9,7 +9,6 @@ using cl2j.Database.Keys;
 using cl2j.Database.TypeHandlers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -489,26 +488,6 @@ namespace cl2j.Database
         internal sealed record DatabaseRegistration(string? Name);
 
         private sealed record TableMapRegistration(string? Name, Type Type, TableName Table);
-
-        [Obsolete("Static configuration is replaced by dependency injection: register the provider with services.AddSqlServerDatabase(...), AddMySqlDatabase(...) or AddPostgreSqlDatabase(...), and the database and the connections it opens carry their own logger and options. This member is kept until the next major version.")]
-        public static void UseDatabase(this ServiceProvider app)
-        {
-            ConnectionExtensions.Logger = ResolveLogger(app);
-
-            var options = app.GetService<IOptions<DatabaseOptions>>();
-            if (options is not null)
-                ConnectionExtensions.DatabaseOptions = options.Value;
-        }
-
-        [Obsolete("Static configuration is replaced by dependency injection: register the provider with services.AddSqlServerDatabase(...), AddMySqlDatabase(...) or AddPostgreSqlDatabase(...), and the database and the connections it opens carry their own logger and options. This member is kept until the next major version.")]
-        public static void UseDatabase(this IHost app)
-        {
-            ConnectionExtensions.Logger = ResolveLogger(app.Services);
-
-            var options = app.Services.GetService<IOptions<DatabaseOptions>>();
-            if (options is not null)
-                ConnectionExtensions.DatabaseOptions = options.Value;
-        }
 
         /// <summary>
         ///     A standard host registers <see cref="ILoggerFactory"/> and <c>ILogger&lt;T&gt;</c>, never a

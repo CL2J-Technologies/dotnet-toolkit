@@ -26,21 +26,22 @@ namespace cl2j.Database.IntegrationTests
         public async Task An_int_key_is_read_by_key_by_keys_and_by_example()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(IdentityKeyedRow), CancellationToken.None);
-            await connection.CreateTable<IdentityKeyedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<IdentityKeyedRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<IdentityKeyedRow>().CreateTable();
             try
             {
-                var first = await connection.Insert<IdentityKeyedRow, int>(new IdentityKeyedRow { Label = "one" });
-                var second = await connection.Insert<IdentityKeyedRow, int>(new IdentityKeyedRow { Label = "two" });
+                var first = await session.Table<IdentityKeyedRow>().Insert<int>(new IdentityKeyedRow { Label = "one" });
+                var second = await session.Table<IdentityKeyedRow>().Insert<int>(new IdentityKeyedRow { Label = "two" });
 
-                Assert.Equal("two", (await connection.QueryKey<IdentityKeyedRow>(second))!.Label);
-                Assert.Equal("one", Assert.Single(await connection.Query<IdentityKeyedRow>(new { Id = first })).Label);
-                Assert.Equal(2, (await connection.QueryKeys<IdentityKeyedRow>([first, second])).Count);
-                Assert.Null(await connection.QueryKey<IdentityKeyedRow>(second + 1));
+                Assert.Equal("two", (await session.Table<IdentityKeyedRow>().QueryKey(second))!.Label);
+                Assert.Equal("one", Assert.Single(await session.Table<IdentityKeyedRow>().Query(new { Id = first })).Label);
+                Assert.Equal(2, (await session.Table<IdentityKeyedRow>().QueryKeys([first, second])).Count);
+                Assert.Null(await session.Table<IdentityKeyedRow>().QueryKey(second + 1));
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(IdentityKeyedRow), CancellationToken.None);
+                await session.Table<IdentityKeyedRow>().DropTableIfExists(CancellationToken.None);
             }
         }
 
@@ -48,20 +49,21 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_long_key_is_read_by_key_by_keys_and_by_example()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(LongKeyRow), CancellationToken.None);
-            await connection.CreateTable<LongKeyRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<LongKeyRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<LongKeyRow>().CreateTable();
             try
             {
-                var first = await connection.Insert<LongKeyRow, long>(new LongKeyRow { Label = "one" });
-                var second = await connection.Insert<LongKeyRow, long>(new LongKeyRow { Label = "two" });
+                var first = await session.Table<LongKeyRow>().Insert<long>(new LongKeyRow { Label = "one" });
+                var second = await session.Table<LongKeyRow>().Insert<long>(new LongKeyRow { Label = "two" });
 
-                Assert.Equal("two", (await connection.QueryKey<LongKeyRow>(second))!.Label);
-                Assert.Equal("one", Assert.Single(await connection.Query<LongKeyRow>(new { Id = first })).Label);
-                Assert.Equal(2, (await connection.QueryKeys<LongKeyRow>([first, second])).Count);
+                Assert.Equal("two", (await session.Table<LongKeyRow>().QueryKey(second))!.Label);
+                Assert.Equal("one", Assert.Single(await session.Table<LongKeyRow>().Query(new { Id = first })).Label);
+                Assert.Equal(2, (await session.Table<LongKeyRow>().QueryKeys([first, second])).Count);
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(LongKeyRow), CancellationToken.None);
+                await session.Table<LongKeyRow>().DropTableIfExists(CancellationToken.None);
             }
         }
 
@@ -69,24 +71,25 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_Guid_key_is_read_by_key_by_keys_and_by_example()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(GuidKeyRow), CancellationToken.None);
-            await connection.CreateTable<GuidKeyRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<GuidKeyRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<GuidKeyRow>().CreateTable();
             try
             {
-                await connection.Insert(new GuidKeyRow { Label = "one" });
-                await connection.Insert(new GuidKeyRow { Label = "two" });
-                var rows = await connection.Query<GuidKeyRow>();
+                await session.Table<GuidKeyRow>().Insert(new GuidKeyRow { Label = "one" });
+                await session.Table<GuidKeyRow>().Insert(new GuidKeyRow { Label = "two" });
+                var rows = await session.Table<GuidKeyRow>().Query();
                 var two = rows.Single(r => r.Label == "two").Id;
                 var one = rows.Single(r => r.Label == "one").Id;
 
-                Assert.Equal("two", (await connection.QueryKey<GuidKeyRow>(two))!.Label);
-                Assert.Equal("one", Assert.Single(await connection.Query<GuidKeyRow>(new { Id = one })).Label);
-                Assert.Equal(2, (await connection.QueryKeys<GuidKeyRow>([one, two])).Count);
-                Assert.Null(await connection.QueryKey<GuidKeyRow>(Guid.NewGuid()));
+                Assert.Equal("two", (await session.Table<GuidKeyRow>().QueryKey(two))!.Label);
+                Assert.Equal("one", Assert.Single(await session.Table<GuidKeyRow>().Query(new { Id = one })).Label);
+                Assert.Equal(2, (await session.Table<GuidKeyRow>().QueryKeys([one, two])).Count);
+                Assert.Null(await session.Table<GuidKeyRow>().QueryKey(Guid.NewGuid()));
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(GuidKeyRow), CancellationToken.None);
+                await session.Table<GuidKeyRow>().DropTableIfExists(CancellationToken.None);
             }
         }
 
@@ -94,21 +97,22 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_string_key_is_read_by_key_by_keys_and_by_example()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(PlainKeyedRow), CancellationToken.None);
-            await connection.CreateTable<PlainKeyedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<PlainKeyedRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<PlainKeyedRow>().CreateTable();
             try
             {
-                await connection.Insert(new PlainKeyedRow { Code = "a-1", Label = "one" });
-                await connection.BulkInsert(new[] { new PlainKeyedRow { Code = "b-2", Label = "two" } });
+                await session.Table<PlainKeyedRow>().Insert(new PlainKeyedRow { Code = "a-1", Label = "one" });
+                await session.Table<PlainKeyedRow>().BulkInsert(new[] { new PlainKeyedRow { Code = "b-2", Label = "two" } });
 
-                Assert.Equal("one", (await connection.QueryKey<PlainKeyedRow>("a-1"))!.Label);
-                Assert.Equal("two", Assert.Single(await connection.Query<PlainKeyedRow>(new { Code = "b-2" })).Label);
-                Assert.Equal(2, (await connection.QueryKeys<PlainKeyedRow>(["a-1", "b-2"])).Count);
-                Assert.Null(await connection.QueryKey<PlainKeyedRow>("c-3"));
+                Assert.Equal("one", (await session.Table<PlainKeyedRow>().QueryKey("a-1"))!.Label);
+                Assert.Equal("two", Assert.Single(await session.Table<PlainKeyedRow>().Query(new { Code = "b-2" })).Label);
+                Assert.Equal(2, (await session.Table<PlainKeyedRow>().QueryKeys(["a-1", "b-2"])).Count);
+                Assert.Null(await session.Table<PlainKeyedRow>().QueryKey("c-3"));
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(PlainKeyedRow), CancellationToken.None);
+                await session.Table<PlainKeyedRow>().DropTableIfExists(CancellationToken.None);
             }
         }
 
@@ -119,19 +123,20 @@ namespace cl2j.Database.IntegrationTests
             //alike, so a Guid set on the property is ignored. Nothing fails, which is the reason to
             //have the test.
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(GuidKeyRow), CancellationToken.None);
-            await connection.CreateTable<GuidKeyRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<GuidKeyRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<GuidKeyRow>().CreateTable();
             try
             {
                 var supplied = Guid.NewGuid();
 
-                await connection.Insert(new GuidKeyRow { Id = supplied, Label = "x" });
+                await session.Table<GuidKeyRow>().Insert(new GuidKeyRow { Id = supplied, Label = "x" });
 
-                Assert.NotEqual(supplied, Assert.Single(await connection.Query<GuidKeyRow>()).Id);
+                Assert.NotEqual(supplied, Assert.Single(await session.Table<GuidKeyRow>().Query()).Id);
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(GuidKeyRow), CancellationToken.None);
+                await session.Table<GuidKeyRow>().DropTableIfExists(CancellationToken.None);
             }
         }
 
@@ -141,17 +146,18 @@ namespace cl2j.Database.IntegrationTests
             //A reader names the entity, and a nested class is not Namespace.Name: this is the case
             //that failed while KeyAndJsonFixTests was written, when the reader was compiled at run time.
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(NestedRow), CancellationToken.None);
-            await connection.CreateTable<NestedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<NestedRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<NestedRow>().CreateTable();
             try
             {
-                await connection.Insert(new NestedRow { Label = "nested" });
+                await session.Table<NestedRow>().Insert(new NestedRow { Label = "nested" });
 
-                Assert.Equal("nested", Assert.Single(await connection.Query<NestedRow>()).Label);
+                Assert.Equal("nested", Assert.Single(await session.Table<NestedRow>().Query()).Label);
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(NestedRow), CancellationToken.None);
+                await session.Table<NestedRow>().DropTableIfExists(CancellationToken.None);
             }
         }
 

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
+using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 
@@ -110,14 +111,14 @@ namespace cl2j.Database.CommandBuilders
         ///     <see cref="RelationalCommandBuilder.BulkInsertInto"/> itself for the others, with the
         ///     descriptor of the table.
         /// </summary>
-        public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, DbTransaction? transaction, CancellationToken cancellationToken)
+        public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, DatabaseOptions options, DbTransaction? transaction, CancellationToken cancellationToken)
         {
             if (table is null)
-                return commandBuilder.BulkInsert(connection, items, cancellationToken, transaction);
+                return commandBuilder.BulkInsert(connection, items, options, cancellationToken, transaction);
 
             //Not virtual, so only a class that implements the interface again can have taken it over,
             //and its own has no way to be told the table.
-            Func<DbConnection, IEnumerable<TIn>, CancellationToken, DbTransaction?, Task> bulkInsert = Contract.BulkInsert;
+            Func<DbConnection, IEnumerable<TIn>, DatabaseOptions, CancellationToken, DbTransaction?, Task> bulkInsert = Contract.BulkInsert;
             throw Refused($"'{bulkInsert.Method.DeclaringType!.Name}' has a {nameof(ICommandBuilder.BulkInsert)} of its own, which cannot be given another table.");
         }
 

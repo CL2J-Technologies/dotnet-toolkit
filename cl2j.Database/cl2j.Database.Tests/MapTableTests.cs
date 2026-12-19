@@ -27,25 +27,26 @@ namespace cl2j.Database.Tests
             return (RecordingDatabase)services.BuildServiceProvider().GetRequiredService<IDatabase>();
         }
 
-        private static string Select<T>(DbConnection connection) => connection.BuildSelectStatement<T>();
+        private static Task<string> Select<T>(RecordingDatabase database)
+            => database.Use(database.Open()).Table<T>().BuildSelectStatement(cancellationToken: TestContext.Current.CancellationToken);
 
         private static async Task<string> Select<T>(DatabaseTable<T> view)
             => await view.BuildSelectStatement(cancellationToken: TestContext.Current.CancellationToken);
 
         [Fact]
-        public void A_mapped_type_lives_in_the_mapped_table()
+        public async Task A_mapped_type_lives_in_the_mapped_table()
         {
             var database = Database(b => b.MapTable<Parcel>("Parcels_eu", "eu"));
 
-            Assert.Contains("FROM `eu`.`Parcels_eu`", Select<Parcel>(database.Open()), StringComparison.Ordinal);
+            Assert.Contains("FROM `eu`.`Parcels_eu`", await Select<Parcel>(database), StringComparison.Ordinal);
         }
 
         [Fact]
-        public void A_mapping_without_a_schema_inherits_none()
+        public async Task A_mapping_without_a_schema_inherits_none()
         {
             var database = Database(b => b.MapTable<Parcel>("Parcels_eu"));
 
-            var statement = Select<Parcel>(database.Open());
+            var statement = await Select<Parcel>(database);
 
             Assert.Contains("FROM `Parcels_eu`", statement, StringComparison.Ordinal);
             Assert.DoesNotContain("sales", statement, StringComparison.Ordinal);
@@ -57,29 +58,29 @@ namespace cl2j.Database.Tests
             var plain = Database(_ => { });
             var mapped = Database(b => b.MapTable<Parcel>("Mapped", "map").MapTable<Crate>("MappedCrate"));
 
-            Assert.Contains("FROM `Crate`", Select<Crate>(plain.Open()), StringComparison.Ordinal);
-            Assert.Contains("FROM `sales`.`Parcels`", Select<Parcel>(plain.Open()), StringComparison.Ordinal);
-            Assert.Contains("FROM `map`.`Mapped`", Select<Parcel>(mapped.Open()), StringComparison.Ordinal);
-            Assert.Contains("FROM `MappedCrate`", Select<Crate>(mapped.Open()), StringComparison.Ordinal);
+            Assert.Contains("FROM `Crate`", await Select<Crate>(plain), StringComparison.Ordinal);
+            Assert.Contains("FROM `sales`.`Parcels`", await Select<Parcel>(plain), StringComparison.Ordinal);
+            Assert.Contains("FROM `map`.`Mapped`", await Select<Parcel>(mapped), StringComparison.Ordinal);
+            Assert.Contains("FROM `MappedCrate`", await Select<Crate>(mapped), StringComparison.Ordinal);
             Assert.Contains("FROM `map`.`Mapped`", await Select(mapped.Table<Parcel>()), StringComparison.Ordinal);
 
             //Over the mapping, and nothing of it inherited.
             var view = await Select(mapped.Table<Parcel>("Viewed"));
             Assert.Contains("FROM `Viewed`", view, StringComparison.Ordinal);
             Assert.DoesNotContain("map", view, StringComparison.Ordinal);
-            Assert.Contains("FROM `v`.`Viewed`", await Select(mapped.Open().Table<Parcel>("Viewed", "v")), StringComparison.Ordinal);
+            Assert.Contains("FROM `v`.`Viewed`", await Select(mapped.Use(mapped.Open()).Table<Parcel>("Viewed", "v")), StringComparison.Ordinal);
         }
 
         [Fact]
-        public void A_mapping_is_for_the_exact_type()
+        public async Task A_mapping_is_for_the_exact_type()
         {
             var database = Database(b => b.MapTable<Parcel>("Mapped"));
 
-            Assert.DoesNotContain("Mapped", Select<DerivedParcel>(database.Open()), StringComparison.Ordinal);
+            Assert.DoesNotContain("Mapped", await Select<DerivedParcel>(database), StringComparison.Ordinal);
         }
 
         [Fact]
-        public void Each_database_has_its_own_mappings()
+        public async Task Each_database_has_its_own_mappings()
         {
             var services = new ServiceCollection();
             Register(services).MapTable<Parcel>("Default");
@@ -88,14 +89,14 @@ namespace cl2j.Database.Tests
             Register(services, "plain");
             using var provider = services.BuildServiceProvider();
 
-            string Statement(string? name) => Select<Parcel>(((RecordingDatabase)(name is null
+            Task<string> Statement(string? name) => Select<Parcel>(((RecordingDatabase)(name is null
                 ? provider.GetRequiredService<IDatabase>()
-                : provider.GetRequiredKeyedService<IDatabase>(name))).Open());
+                : provider.GetRequiredKeyedService<IDatabase>(name))));
 
-            Assert.Contains("FROM `Default`", Statement(null), StringComparison.Ordinal);
-            Assert.Contains("FROM `Europe`", Statement("europe"), StringComparison.Ordinal);
-            Assert.Contains("FROM `Asia`", Statement("asia"), StringComparison.Ordinal);
-            Assert.Contains("FROM `sales`.`Parcels`", Statement("plain"), StringComparison.Ordinal);
+            Assert.Contains("FROM `Default`", await Statement(null), StringComparison.Ordinal);
+            Assert.Contains("FROM `Europe`", await Statement("europe"), StringComparison.Ordinal);
+            Assert.Contains("FROM `Asia`", await Statement("asia"), StringComparison.Ordinal);
+            Assert.Contains("FROM `sales`.`Parcels`", await Statement("plain"), StringComparison.Ordinal);
         }
 
         [Theory]

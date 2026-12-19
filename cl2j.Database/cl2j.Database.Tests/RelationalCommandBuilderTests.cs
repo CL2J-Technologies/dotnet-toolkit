@@ -1,4 +1,5 @@
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using Xunit;
@@ -394,7 +395,7 @@ namespace cl2j.Database.Tests
         {
             var builder = Builder();
 
-            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkIdentityRow { Label = "a" }], CancellationToken.None);
+            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkIdentityRow { Label = "a" }], new DatabaseOptions(), CancellationToken.None);
 
             Assert.Equal(["Label"], builder.LastBulk!.Columns.Select(c => c.Name));
         }
@@ -404,7 +405,7 @@ namespace cl2j.Database.Tests
         {
             var builder = Builder();
 
-            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkGuidRow { Label = "a" }], CancellationToken.None);
+            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkGuidRow { Label = "a" }], new DatabaseOptions(), CancellationToken.None);
 
             Assert.Equal(["Label"], builder.LastBulk!.Columns.Select(c => c.Name));
         }
@@ -416,7 +417,7 @@ namespace cl2j.Database.Tests
             //a NOT NULL primary key.
             var builder = Builder();
 
-            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkStringRow { Code = "x", Label = "a" }], CancellationToken.None);
+            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkStringRow { Code = "x", Label = "a" }], new DatabaseOptions(), CancellationToken.None);
 
             Assert.Equal(["Code", "Label"], builder.LastBulk!.Columns.Select(c => c.Name));
         }
@@ -427,7 +428,7 @@ namespace cl2j.Database.Tests
             var builder = Builder();
             TpBulkStringRow[] items = [new() { Code = "x", Label = "a" }, new() { Code = "y", Label = "b" }];
 
-            await builder.BulkInsert(new RecordingDbConnection(), items, CancellationToken.None);
+            await builder.BulkInsert(new RecordingDbConnection(), items, new DatabaseOptions(), CancellationToken.None);
 
             var rows = builder.LastBulk!.Rows;
             Assert.Equal(["Code", "Label"], rows.Columns.Cast<System.Data.DataColumn>().Select(c => c.ColumnName));
@@ -443,7 +444,7 @@ namespace cl2j.Database.Tests
             var connection = new RecordingDbConnection();
             using var source = new CancellationTokenSource();
 
-            await builder.BulkInsert(connection, [new TpBulkStringRow { Code = "x" }], source.Token, null);
+            await builder.BulkInsert(connection, [new TpBulkStringRow { Code = "x" }], new DatabaseOptions(), source.Token, null);
 
             var call = builder.LastBulk!;
             Assert.Same(connection, call.Connection);
@@ -471,8 +472,7 @@ namespace cl2j.Database.Tests
         public void A_provider_that_says_nothing_keeps_the_library_default_batch_size()
         {
             //SQL Server does not override it.
-            TestProviders.RegisterSqlServer();
-            var builder = CommandBuilderFactory.GetCommandBuilder(new Microsoft.Data.SqlClient.SqlConnection());
+            var builder = TestProviders.SqlServerBuilder();
 
             Assert.Equal(2000, builder.MaxKeysPerStatement);
             Assert.Equal(QueryKeyBatches.MaxKeysPerStatement, builder.MaxKeysPerStatement);

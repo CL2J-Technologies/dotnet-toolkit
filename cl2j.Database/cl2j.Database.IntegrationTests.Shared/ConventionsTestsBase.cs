@@ -23,9 +23,9 @@ namespace cl2j.Database.IntegrationTests
 
         private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-        private (IDatabase Database, Type Table)[] Tables =>
+        private (IDatabase Database, TestTable Table)[] Tables =>
         [
-            (plain, typeof(CvNote)), (snake, typeof(CvNote)), (snake, typeof(CvShipment)), (snake, typeof(CvCountry))
+            (plain, TestTable.Of<CvNote>()), (snake, TestTable.Of<CvNote>()), (snake, TestTable.Of<CvShipment>()), (snake, TestTable.Of<CvCountry>())
         ];
 
         public async ValueTask InitializeAsync()
@@ -44,9 +44,9 @@ namespace cl2j.Database.IntegrationTests
 
             foreach (var (owner, table) in Tables)
             {
-                await using var connection = await owner.CreateConnection();
-                await connection.DropTableIfExists(table, Cancel);
-                await connection.CreateTable(table, Cancel);
+                await using var session = await owner.OpenSession();
+                await table.DropIfExists(session, Cancel);
+                await table.Create(session, Cancel);
             }
         }
 
@@ -54,8 +54,8 @@ namespace cl2j.Database.IntegrationTests
         {
             foreach (var (owner, table) in Tables)
             {
-                await using var connection = await owner.CreateConnection();
-                await connection.DropTableIfExists(table, CancellationToken.None);
+                await using var session = await owner.OpenSession();
+                await table.DropIfExists(session, CancellationToken.None);
             }
             await provider.DisposeAsync();
             GC.SuppressFinalize(this);

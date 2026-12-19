@@ -26,15 +26,17 @@ namespace cl2j.Database.Tests
                 => Entries.Add(new LogEntry(logLevel, exception, formatter(state, exception)));
         }
 
-        private sealed class UnsupportedDatabase(DatabaseOptions options, ILogger logger) : BaseDatabase(options, logger)
+        private sealed class UnsupportedDatabase(DatabaseOptions options, ILogger logger)
+            : BaseDatabase(new TestProviderCommandBuilder(), options, logger)
         {
-            public override Task<System.Data.Common.DbConnection> CreateConnection()
+            protected override Task<System.Data.Common.DbConnection> CreateConnection()
                 => Task.FromResult<System.Data.Common.DbConnection>(new UnsupportedConnection());
         }
 
-        private sealed class BrokenDatabase(DatabaseOptions options, ILogger logger) : BaseDatabase(options, logger)
+        private sealed class BrokenDatabase(DatabaseOptions options, ILogger logger)
+            : BaseDatabase(new TestProviderCommandBuilder(), options, logger)
         {
-            public override Task<System.Data.Common.DbConnection> CreateConnection()
+            protected override Task<System.Data.Common.DbConnection> CreateConnection()
                 => throw new InvalidOperationException("no server");
         }
 
@@ -102,13 +104,13 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public async Task BuildSelectStatement_fails_without_logging_when_no_builder_supports_the_connection()
+        public async Task BuildSelectStatement_fails_without_logging_when_the_connection_cannot_be_made()
         {
             //Unlike the operations, building a statement does not catch: the caller sees the error
             //and nothing is written to the log.
             var logger = new RecordingLogger(LogLevel.Trace);
 
-            await Assert.ThrowsAnyAsync<Exception>(() => new UnsupportedDatabase(new DatabaseOptions(), logger).BuildSelectStatement<Customer>());
+            await Assert.ThrowsAnyAsync<Exception>(() => new BrokenDatabase(new DatabaseOptions(), logger).BuildSelectStatement<Customer>());
 
             Assert.Empty(logger.Entries);
         }

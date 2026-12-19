@@ -4,6 +4,7 @@ using cl2j.Database.Databases;
 using cl2j.Database.IntegrationTests;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Testcontainers.PostgreSql;
 using Xunit;
@@ -32,7 +33,11 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
 
         //Typed as the interface on purpose: the facade tests exist to go through IDatabase.
         public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
-            => new PostgreSqlDatabase(ConnectionString, options, logger);
+            => new PostgreSqlDatabase(ConnectionString, options, logger, new PostgreSqlCommandBuilder());
+
+        public ICommandBuilder CommandBuilder { get; } = new PostgreSqlCommandBuilder();
+
+        public IDatabase Database { get; private set; } = null!;
 
         public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
             => name is null
@@ -41,14 +46,9 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
 
         public async ValueTask InitializeAsync()
         {
-            //The tests open raw connections, which resolve their builder from the static registry:
-            //that path is the one this call keeps covered. The dependency injection path has its own tests.
-#pragma warning disable CS0618
-            cl2j.Database.PostgreSql.PostgreSql.Register();
-#pragma warning restore CS0618
-
             await container.StartAsync();
             ConnectionString = container.GetConnectionString();
+            Database = new PostgreSqlDatabase(ConnectionString, new DatabaseOptions(), NullLogger.Instance, CommandBuilder);
         }
 
         public async ValueTask DisposeAsync() => await container.DisposeAsync();

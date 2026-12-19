@@ -1,11 +1,11 @@
 using System.Data.Common;
-using System.Runtime.CompilerServices;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
 using cl2j.Database.IntegrationTests;
 using cl2j.Database.Testing.DerivedMySql;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MySqlConnector;
 using Testcontainers.MySql;
 using Xunit;
@@ -15,8 +15,7 @@ namespace cl2j.Database.MySql.IntegrationTests
     /// <summary>
     ///     The fixture of <c>cl2j.Database.MySql.IntegrationTests</c>, under the same name so that the
     ///     linked test classes take it, with <see cref="DerivedMySqlCommandBuilder"/> in place of the
-    ///     builder of the library: in the containers, and in the static registry that resolves a bare
-    ///     connection.
+    ///     builder of the library.
     /// </summary>
     public sealed class MySqlFixture : IAsyncLifetime, IDatabaseFixture
     {
@@ -46,7 +45,11 @@ namespace cl2j.Database.MySql.IntegrationTests
 
         //Typed as the interface on purpose: the facade tests exist to go through IDatabase.
         public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
-            => new MySqlDatabase(ConnectionString, options, logger);
+            => new MySqlDatabase(ConnectionString, options, logger, new DerivedMySqlCommandBuilder());
+
+        public ICommandBuilder CommandBuilder { get; } = new DerivedMySqlCommandBuilder();
+
+        public IDatabase Database { get; private set; } = null!;
 
         public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
             => AddMySqlDatabase(services, name, configure, identifierGenerator);
@@ -60,17 +63,12 @@ namespace cl2j.Database.MySql.IntegrationTests
                 : services.AddMySqlDatabase(name, configure, builder);
         }
 
-        //Before any test of the assembly: the registry answers with the first builder that supports a
-        //connection, and some linked tests call MySql.Register(), which would put the builder of the
-        //library first if it ran before this.
-        [ModuleInitializer]
-        internal static void RegisterDerivedBuilder() => CommandBuilderFactory.Register(new DerivedMySqlCommandBuilder());
-
         public async ValueTask InitializeAsync()
         {
             await container.StartAsync();
             ConnectionString = container.GetConnectionString();
             BulkCopyConnectionString = new MySqlConnectionStringBuilder(ConnectionString) { AllowLoadLocalInfile = true }.ConnectionString;
+            Database = new MySqlDatabase(ConnectionString, new DatabaseOptions(), NullLogger.Instance, CommandBuilder);
             BulkCopy = new BulkCopyView(this);
         }
 
@@ -106,10 +104,14 @@ namespace cl2j.Database.MySql.IntegrationTests
         {
             public string ConnectionString => inner.BulkCopyConnectionString;
 
+            public ICommandBuilder CommandBuilder => inner.CommandBuilder;
+
+            public IDatabase Database { get; } = new MySqlDatabase(inner.BulkCopyConnectionString, new DatabaseOptions(), NullLogger.Instance, inner.CommandBuilder);
+
             public Task<DbConnection> OpenAsync() => MySqlFixture.OpenAsync(inner.BulkCopyConnectionString);
 
             public IDatabase CreateDatabase(DatabaseOptions options, ILogger logger)
-                => new MySqlDatabase(inner.BulkCopyConnectionString, options, logger);
+                => new MySqlDatabase(inner.BulkCopyConnectionString, options, logger, new DerivedMySqlCommandBuilder());
 
             public IDatabaseBuilder AddDatabase(IServiceCollection services, string? name, Action<DatabaseOptions> configure, IIdentifierGenerator? identifierGenerator = null)
                 => MySqlFixture.AddMySqlDatabase(services, name, configure, identifierGenerator);

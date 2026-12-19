@@ -47,8 +47,8 @@ namespace cl2j.Database.PostgreSql.Tests
 
         private static async Task<(bool, bool?)[]> Read(ServiceProvider provider)
         {
-            await using var connection = await provider.GetRequiredService<IDatabase>().CreateConnection();
-            return [.. (await connection.Query<Switch>()).Select(s => (s.Active, s.Archived))];
+            await using var session = await provider.GetRequiredService<IDatabase>().OpenSession();
+            return [.. (await session.Table<Switch>().Query()).Select(s => (s.Active, s.Archived))];
         }
 
         [Fact]
@@ -174,7 +174,7 @@ namespace cl2j.Database.PostgreSql.Tests
         private sealed class FlagsDatabase(ICommandBuilder commandBuilder, DatabaseOptions options, ILogger logger, DbConnection connection)
             : BaseDatabase(commandBuilder, options, logger)
         {
-            public override Task<DbConnection> CreateConnection() => Task.FromResult(Attach(connection));
+            protected override Task<DbConnection> CreateConnection() => Task.FromResult(connection);
         }
     }
 }

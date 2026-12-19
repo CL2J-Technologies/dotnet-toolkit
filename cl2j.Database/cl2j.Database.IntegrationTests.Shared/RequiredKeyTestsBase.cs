@@ -18,15 +18,16 @@ namespace cl2j.Database.IntegrationTests
         private async Task With<T>(Func<System.Data.Common.DbConnection, Task> test)
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(T), Cancel);
-            await connection.CreateTable(typeof(T), Cancel);
+            var session = fixture.Database.Use(connection);
+            await session.Table<T>().DropTableIfExists(Cancel);
+            await session.Table<T>().CreateTable(Cancel);
             try
             {
                 await test(connection);
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(T), CancellationToken.None);
+                await session.Table<T>().DropTableIfExists(CancellationToken.None);
             }
         }
 
@@ -36,36 +37,36 @@ namespace cl2j.Database.IntegrationTests
             {
                 var id = Guid.NewGuid();
 
-                await connection.Insert(new RkCallerGuidRow { Id = id, Label = "guid" }, Cancel);
+                await fixture.Database.Use(connection).Table<RkCallerGuidRow>().Insert(new RkCallerGuidRow { Id = id, Label = "guid" }, Cancel);
 
-                Assert.Equal("guid", (await connection.QueryKey<RkCallerGuidRow>(id, Cancel))!.Label);
+                Assert.Equal("guid", (await fixture.Database.Use(connection).Table<RkCallerGuidRow>().QueryKey(id, Cancel))!.Label);
             });
 
         [Fact]
         public Task A_required_int_key_declared_SelfGeneratedKey_round_trips()
             => With<RkSelfIntRow>(async connection =>
             {
-                await connection.Insert(new RkSelfIntRow { Id = 42, Label = "forty-two" }, Cancel);
+                await fixture.Database.Use(connection).Table<RkSelfIntRow>().Insert(new RkSelfIntRow { Id = 42, Label = "forty-two" }, Cancel);
 
-                Assert.Equal("forty-two", (await connection.QueryKey<RkSelfIntRow>(42, Cancel))!.Label);
+                Assert.Equal("forty-two", (await fixture.Database.Use(connection).Table<RkSelfIntRow>().QueryKey(42, Cancel))!.Label);
             });
 
         [Fact]
         public Task A_required_string_key_declared_as_a_plain_key_round_trips()
             => With<RkStringKeyRow>(async connection =>
             {
-                await connection.Insert(new RkStringKeyRow { Code = "abc", Label = "string" }, Cancel);
+                await fixture.Database.Use(connection).Table<RkStringKeyRow>().Insert(new RkStringKeyRow { Code = "abc", Label = "string" }, Cancel);
 
-                Assert.Equal("string", (await connection.QueryKey<RkStringKeyRow>("abc", Cancel))!.Label);
+                Assert.Equal("string", (await fixture.Database.Use(connection).Table<RkStringKeyRow>().QueryKey("abc", Cancel))!.Label);
             });
 
         [Fact]
         public Task A_composite_key_whose_parts_are_required_round_trips()
             => With<RkCompositeRow>(async connection =>
             {
-                await connection.Insert(new RkCompositeRow { Batch = 1, Code = "abc", Label = "composite" }, Cancel);
+                await fixture.Database.Use(connection).Table<RkCompositeRow>().Insert(new RkCompositeRow { Batch = 1, Code = "abc", Label = "composite" }, Cancel);
 
-                var read = Assert.Single(await connection.Query<RkCompositeRow>(new { Batch = 1, Code = "abc" }, Cancel));
+                var read = Assert.Single(await fixture.Database.Use(connection).Table<RkCompositeRow>().Query(new { Batch = 1, Code = "abc" }, Cancel));
                 Assert.Equal("composite", read.Label);
             });
     }

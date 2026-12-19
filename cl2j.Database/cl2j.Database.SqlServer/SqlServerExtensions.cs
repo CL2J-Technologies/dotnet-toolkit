@@ -4,15 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace cl2j.Database.SqlServer
 {
-    public static class SqlServer
-    {
-        [Obsolete("Static registration is replaced by dependency injection: call services.AddSqlServerDatabase(o => o.ConnectionString = ...) instead, which also validates the configuration when the host starts and lets several configurations coexist. This member is kept until the next major version.")]
-        public static void Register(IIdentifierGenerator? identifierGenerator = null)
-        {
-            CommandBuilderFactory.Register(new SqlServerCommandBuilder(identifierGenerator));
-        }
-    }
-
     /// <summary>
     ///     Dependency injection registration of the SQL Server provider.
     /// </summary>

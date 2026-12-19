@@ -15,13 +15,15 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(PkClusteredRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<PkClusteredRow>().DropTableIfExists(CancellationToken.None);
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(PkClusteredRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<PkClusteredRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
@@ -29,7 +31,8 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_string_key_is_still_a_clustered_primary_key_without_saying_so()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<PkClusteredRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<PkClusteredRow>().CreateTable(TestContext.Current.CancellationToken);
 
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT type_desc FROM sys.indexes WHERE object_id = OBJECT_ID(N'PkClustered') AND is_primary_key = 1";

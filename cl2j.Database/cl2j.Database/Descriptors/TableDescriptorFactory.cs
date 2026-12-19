@@ -22,8 +22,13 @@ namespace cl2j.Database.Descriptors
         ///     <c>NameFormatted</c> for both, and the second would emit the first one's SQL. Not
         ///     reachable while only one provider exists, and wrong SQL rather than an error on the
         ///     day a second one is added. See issue #29.
+        ///
+        ///     <para>
+        ///     The formatter is held weakly: it is the command builder of a database, and one the
+        ///     application drops is collected, with its descriptors. See issue #201.
+        ///     </para>
         /// </summary>
-        private static readonly ConcurrentDictionary<(Type Type, IDatabaseFormatter Formatter), TableDescriptor> TableDescriptors = [];
+        private static readonly ConditionalWeakTable<IDatabaseFormatter, ConcurrentDictionary<Type, TableDescriptor>> TableDescriptors = new();
 
         public static TableDescriptor Create(Type type, IDatabaseFormatter formatter)
         {
@@ -32,7 +37,8 @@ namespace cl2j.Database.Descriptors
             //the result away whenever an entry already existed — 12 µs a call against 0.003 µs for
             //a lookup that hits. The dictionary was preventing a duplicate being stored, not the
             //work it exists to avoid.
-            return TableDescriptors.GetOrAdd((type, formatter), key => InternalCreate(key.Type, key.Formatter));
+            return TableDescriptors.GetValue(formatter, static _ => new())
+                .GetOrAdd(type, static (key, asking) => InternalCreate(key, asking), formatter);
         }
 
         //The one place the handler of a column is chosen, and with it the type the column stores. A

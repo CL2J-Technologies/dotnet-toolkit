@@ -20,14 +20,16 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(ReaderParityRow), CancellationToken.None);
-            await connection.CreateTable<ReaderParityRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<ReaderParityRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<ReaderParityRow>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(ReaderParityRow), CancellationToken.None);
+            var session = fixture.Database.Use(connection);
+            await session.Table<ReaderParityRow>().DropTableIfExists(CancellationToken.None);
             GC.SuppressFinalize(this);
         }
 
@@ -35,8 +37,9 @@ namespace cl2j.Database.IntegrationTests
         public async Task Both_readers_give_the_same_entities_from_the_driver()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             var moment = new DateTimeOffset(2026, 9, 6, 14, 30, 15, TimeSpan.Zero);
-            await connection.Insert(new ReaderParityRow
+            await session.Table<ReaderParityRow>().Insert(new ReaderParityRow
             {
                 Label = "full",
                 Small = 200, SmallStrict = 201, SmallMaybe = 202,
@@ -47,7 +50,7 @@ namespace cl2j.Database.IntegrationTests
                 Amount = 12.34m, Reference = Guid.NewGuid(), Flag = true, Big = 5_000_000_000L,
                 Values = [1, 2, 3],
             });
-            await connection.Insert(new ReaderParityRow
+            await session.Table<ReaderParityRow>().Insert(new ReaderParityRow
             {
                 Small = 1, SmallStrict = 2,
                 Rate = 0.25f, RateStrict = 0.5f,
@@ -55,13 +58,13 @@ namespace cl2j.Database.IntegrationTests
                 Level = ParityLevel.Low, LevelStrict = ParityLevel.High,
             });
 
-            var descriptor = TableDescriptorFactory.Create(typeof(ReaderParityRow), Database.CommandBuilders.CommandBuilderFactory.GetCommandBuilder(connection).DatabaseFormatter);
+            var descriptor = TableDescriptorFactory.Create(typeof(ReaderParityRow), fixture.CommandBuilder.DatabaseFormatter);
             var generatedReader = DbReaderExtensions.GetRowReader<ReaderParityRow>(descriptor);
             Assert.True(generatedReader.IsGenerated);
 
             var generated = await ReadAll(connection, generatedReader);
             var runtime = await ReadAll(connection, RuntimeRowReader.Create<ReaderParityRow>(descriptor));
-            var facade = await connection.Query<ReaderParityRow>();
+            var facade = await session.Table<ReaderParityRow>().Query();
 
             Assert.Equal(2, generated.Count);
             Assert.Equal(2, runtime.Count);
@@ -82,10 +85,10 @@ namespace cl2j.Database.IntegrationTests
             Assert.Null(generated[1].Values);
         }
 
-        private static async Task<List<ReaderParityRow>> ReadAll(DbConnection connection, DbRowReader<ReaderParityRow> reader)
+        private async Task<List<ReaderParityRow>> ReadAll(DbConnection connection, DbRowReader<ReaderParityRow> reader)
         {
             await using var command = connection.CreateCommand();
-            command.CommandText = TestSql.Quote(connection, "SELECT * FROM [ReaderParity] ORDER BY [Id]");
+            command.CommandText = TestSql.Quote(fixture, "SELECT * FROM [ReaderParity] ORDER BY [Id]");
             await using var data = await command.ExecuteReaderAsync();
             var ordinals = reader.GetOrdinals(data);
             var rows = new List<ReaderParityRow>();

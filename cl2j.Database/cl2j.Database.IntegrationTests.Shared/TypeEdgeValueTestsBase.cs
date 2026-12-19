@@ -57,28 +57,29 @@ namespace cl2j.Database.IntegrationTests
         protected async Task<(T ReadByInsert, T ReadByBulk)> BothWays<T>(T row) where T : class, new()
         {
             await using var connection = await Fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(T), CancellationToken.None);
-            await connection.CreateTable<T>();
+            var session = Fixture.Database.Use(connection);
+            await session.Table<T>().DropTableIfExists(CancellationToken.None);
+            await session.Table<T>().CreateTable();
             T inserted;
             try
             {
-                var id = await connection.Insert<T, int>(row);
-                inserted = (await connection.QueryKey<T>(id))!;
+                var id = await session.Table<T>().Insert<int>(row);
+                inserted = (await session.Table<T>().QueryKey(id))!;
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(T), CancellationToken.None);
+                await session.Table<T>().DropTableIfExists(CancellationToken.None);
             }
 
-            await connection.CreateTable<T>();
+            await session.Table<T>().CreateTable();
             try
             {
-                await connection.BulkInsert(new[] { row });
-                return (inserted, Assert.Single(await connection.Query<T>()));
+                await session.Table<T>().BulkInsert(new[] { row });
+                return (inserted, Assert.Single(await session.Table<T>().Query()));
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(T), CancellationToken.None);
+                await session.Table<T>().DropTableIfExists(CancellationToken.None);
             }
         }
 
@@ -122,16 +123,17 @@ namespace cl2j.Database.IntegrationTests
         public async Task A_decimal_over_the_declared_precision_is_refused_by_the_server()
         {
             await using var connection = await Fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(EdgeRow), CancellationToken.None);
-            await connection.CreateTable<EdgeRow>();
+            var session = Fixture.Database.Use(connection);
+            await session.Table<EdgeRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<EdgeRow>().CreateTable();
             try
             {
                 //decimal(18,2) holds 16 integer digits.
-                await Assert.ThrowsAnyAsync<Exception>(() => connection.Insert(new EdgeRow { Money = 12345678901234567m }));
+                await Assert.ThrowsAnyAsync<Exception>(() => session.Table<EdgeRow>().Insert(new EdgeRow { Money = 12345678901234567m }));
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(EdgeRow), CancellationToken.None);
+                await session.Table<EdgeRow>().DropTableIfExists(CancellationToken.None);
             }
         }
 
@@ -269,17 +271,18 @@ namespace cl2j.Database.IntegrationTests
 
             //SQL Server's float has no NaN and no infinity.
             await using var connection = await Fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(EdgeRow), CancellationToken.None);
-            await connection.CreateTable<EdgeRow>();
+            var session = Fixture.Database.Use(connection);
+            await session.Table<EdgeRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<EdgeRow>().CreateTable();
             try
             {
-                await Assert.ThrowsAnyAsync<Exception>(() => connection.Insert(new EdgeRow { Precise = value }));
-                await Assert.ThrowsAnyAsync<Exception>(() => connection.BulkInsert(new[] { new EdgeRow { Precise = value } }));
-                Assert.Empty(await connection.Query<EdgeRow>());
+                await Assert.ThrowsAnyAsync<Exception>(() => session.Table<EdgeRow>().Insert(new EdgeRow { Precise = value }));
+                await Assert.ThrowsAnyAsync<Exception>(() => session.Table<EdgeRow>().BulkInsert(new[] { new EdgeRow { Precise = value } }));
+                Assert.Empty(await session.Table<EdgeRow>().Query());
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(EdgeRow), CancellationToken.None);
+                await session.Table<EdgeRow>().DropTableIfExists(CancellationToken.None);
             }
         }
 
@@ -301,18 +304,19 @@ namespace cl2j.Database.IntegrationTests
             //SQL Server's time is a time of day: 00:00:00 to 23:59:59.9999999. A longer duration
             //has no representation, so it must fail rather than wrap around.
             await using var connection = await Fixture.OpenAsync();
-            await connection.DropTableIfExists(typeof(EdgeRow), CancellationToken.None);
-            await connection.CreateTable<EdgeRow>();
+            var session = Fixture.Database.Use(connection);
+            await session.Table<EdgeRow>().DropTableIfExists(CancellationToken.None);
+            await session.Table<EdgeRow>().CreateTable();
             try
             {
-                await Assert.ThrowsAnyAsync<Exception>(() => connection.Insert(new EdgeRow { Elapsed = TimeSpan.FromHours(25) }));
-                await Assert.ThrowsAnyAsync<Exception>(() => connection.Insert(new EdgeRow { Elapsed = TimeSpan.FromSeconds(-1) }));
-                await Assert.ThrowsAnyAsync<Exception>(() => connection.BulkInsert(new[] { new EdgeRow { Elapsed = TimeSpan.FromHours(25) } }));
-                Assert.Empty(await connection.Query<EdgeRow>());
+                await Assert.ThrowsAnyAsync<Exception>(() => session.Table<EdgeRow>().Insert(new EdgeRow { Elapsed = TimeSpan.FromHours(25) }));
+                await Assert.ThrowsAnyAsync<Exception>(() => session.Table<EdgeRow>().Insert(new EdgeRow { Elapsed = TimeSpan.FromSeconds(-1) }));
+                await Assert.ThrowsAnyAsync<Exception>(() => session.Table<EdgeRow>().BulkInsert(new[] { new EdgeRow { Elapsed = TimeSpan.FromHours(25) } }));
+                Assert.Empty(await session.Table<EdgeRow>().Query());
             }
             finally
             {
-                await connection.DropTableIfExists(typeof(EdgeRow), CancellationToken.None);
+                await session.Table<EdgeRow>().DropTableIfExists(CancellationToken.None);
             }
         }
 

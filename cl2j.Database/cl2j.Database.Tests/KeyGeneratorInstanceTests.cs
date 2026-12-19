@@ -1,13 +1,12 @@
 using cl2j.Database.CommandBuilders;
-using cl2j.Database.DataAnnotations;
 using cl2j.Database.Databases;
+using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using cl2j.Database.Keys;
 using cl2j.Database.SqlServer;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -39,11 +38,10 @@ namespace cl2j.Database.Tests
             return services.BuildServiceProvider();
         }
 
-        private static RecordingDbConnection Connect(ICommandBuilder builder)
+        private static SingleConnectionDatabase Connect(ICommandBuilder builder)
         {
             var connection = new RecordingDbConnection { ParameterFactory = () => new SqlParameter() };
-            DatabaseConnectionContext.Attach(connection, new DatabaseContext(builder, new DatabaseOptions(), NullLogger.Instance));
-            return connection;
+            return new SingleConnectionDatabase(builder, connection);
         }
 
         private static IKeyGenerator GeneratorOf(Type type, ICommandBuilder builder)
@@ -58,14 +56,14 @@ namespace cl2j.Database.Tests
                 .Entity<KgConfiguredA>(e => e.Key(o => o.Id).Generated<KgActivatedGenerator>())
                 .Entity<KgConfiguredB>(e => e.Key(o => o.Id).Generated<KgActivatedGenerator>()));
             var builder = provider.GetRequiredService<ICommandBuilder>();
-            var connection = Connect(builder);
+            var database = Connect(builder);
             var first = new KgConfiguredA();
             var second = new KgConfiguredA();
             var third = new KgConfiguredB();
 
-            await connection.Insert(first, Token);
-            await connection.Insert(second, Token);
-            await connection.Insert(third, Token);
+            await database.Table<KgConfiguredA>().Insert(first, Token);
+            await database.Table<KgConfiguredA>().Insert(second, Token);
+            await database.Table<KgConfiguredB>().Insert(third, Token);
 
             Assert.Same(GeneratorOf(typeof(KgConfiguredA), builder), GeneratorOf(typeof(KgConfiguredB), builder));
             Assert.Equal([1L, 2L, 3L], [first.Id, second.Id, third.Id]);
@@ -92,11 +90,11 @@ namespace cl2j.Database.Tests
 
             //The container is gone: the database keeps the instance it resolved.
             provider.Dispose();
-            var connection = Connect(builder);
+            var database = Connect(builder);
             var first = new KgConfiguredA();
             var second = new KgConfiguredB();
-            await connection.Insert(first, Token);
-            await connection.Insert(second, Token);
+            await database.Table<KgConfiguredA>().Insert(first, Token);
+            await database.Table<KgConfiguredB>().Insert(second, Token);
 
             Assert.Equal(1, made);
             Assert.Equal([1L, 2L], [first.Id, second.Id]);
@@ -133,14 +131,14 @@ namespace cl2j.Database.Tests
         {
             using var provider = Container();
             var builder = provider.GetRequiredService<ICommandBuilder>();
-            var connection = Connect(builder);
+            var database = Connect(builder);
             var first = new KgAttributeA();
             var second = new KgAttributeA();
             var third = new KgAttributeB();
 
-            await connection.Insert(first, Token);
-            await connection.Insert(second, Token);
-            await connection.Insert(third, Token);
+            await database.Table<KgAttributeA>().Insert(first, Token);
+            await database.Table<KgAttributeA>().Insert(second, Token);
+            await database.Table<KgAttributeB>().Insert(third, Token);
 
             Assert.Same(GeneratorOf(typeof(KgAttributeA), builder), GeneratorOf(typeof(KgAttributeB), builder));
             Assert.Equal([1L, 2L, 3L], [first.Id, second.Id, third.Id]);

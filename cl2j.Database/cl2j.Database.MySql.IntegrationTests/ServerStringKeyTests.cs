@@ -58,8 +58,8 @@ namespace cl2j.Database.MySql.IntegrationTests
             var bulk = new Voucher { Id = "mine", Position = 3 };
 
             await database.Table<Voucher>().Insert(inserted, Token);
-            await using var connection = await database.CreateConnection();
-            var returned = await connection.Insert<Voucher, string>(asked);
+            await using var session = await database.OpenSession(Token);
+            var returned = await session.Table<Voucher>().Insert<string>(asked, Token);
             await database.Table<Voucher>().BulkInsert([bulk], Token);
 
             Assert.Equal(["mine", "mine", "mine"], new[] { inserted.Id, asked.Id, bulk.Id });
