@@ -9,7 +9,7 @@ namespace cl2j.Tooling.Tests
     ///     guess, so it is what these tests are about.
     ///
     ///     <para>
-    ///     TourDuChapeau stores its article titles, slugs, summaries and bodies in this.
+    ///     An application stores its article titles, slugs, summaries and bodies in this.
     ///     </para>
     /// </summary>
     public class LocalizedTests
