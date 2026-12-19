@@ -228,9 +228,12 @@ so on for `GetTableExistsStatement`, `GetDropTableStatement`, `GetCreateTableSta
 - **Override the member that takes the `TableDescriptor`.** It serves the default table and any other one.
 - Take every name from the descriptor (`table.NameFormatted`, `table.Name`, `table.Schema`, the
   columns), never from the type, and return it as `TextStatement.TableDescriptor`.
+- **Read the descriptor, never write to it.** It is cached and shared by every call on the database, so its
+  properties are `init` and `Columns` and `Keys` are read-only lists. To describe another table, build a new
+  `TableDescriptor` (and `ColumnDescriptor`) with an object initializer.
 - Keep the parameter names the base uses: the core binds by name. The parameter of a column is
   `FormatParameterName(column.ParameterName)`, not `column.Name`.
-- Calling one with `null` or `default` binds to this member and fails when it reads the table: there is no table
+- Calling one with `null` or `default` binds to this member and throws `ArgumentNullException`: there is no table
   to describe.
 
 ### 2.4 Registration and the `IDatabase` class

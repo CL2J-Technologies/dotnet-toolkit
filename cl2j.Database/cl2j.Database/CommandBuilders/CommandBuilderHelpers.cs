@@ -275,7 +275,7 @@ namespace cl2j.Database.CommandBuilders
             return $"{declared[..length]}_{digest}";
         }
 
-        private static string GetColumnWhereClause(List<ColumnDescriptor> columns, IDatabaseFormatter formatter)
+        private static string GetColumnWhereClause(IReadOnlyList<ColumnDescriptor> columns, IDatabaseFormatter formatter)
         {
             var sb = new StringBuilder();
             foreach (var column in columns)

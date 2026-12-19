@@ -121,7 +121,7 @@ namespace cl2j.Database.Helpers
             if (!tableDescriptor.HasTypeHandler)
                 return null;
 
-            return Array.ConvertAll(columnNames, object? (name) => tableDescriptor.Columns.Find(c => c.Name == name)?.TypeHandler);
+            return Array.ConvertAll(columnNames, object? (name) => tableDescriptor.Columns.FirstOrDefault(c => c.Name == name)?.TypeHandler);
         }
 
         /// <summary>

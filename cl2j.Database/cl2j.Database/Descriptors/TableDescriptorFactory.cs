@@ -310,7 +310,7 @@ namespace cl2j.Database.Descriptors
             if (keys.Count > 1)
             {
                 foreach (var key in keys)
-                    key.IsPartOfCompositeKey = true;
+                    key.BelongsToACompositeKey();
             }
 
             //Last, so that a type mapper sees the whole column, its key included.
@@ -322,7 +322,7 @@ namespace cl2j.Database.Descriptors
                 if (conventions?.DefaultStringLength is { } length && NeedsALength(column) && configuration?.Find(column.Property.Name)?.Length is null)
                 {
                     column.Length = length;
-                    column.ColumnAttribute = Conventional(column.ColumnAttribute, column.ColumnAttribute.Name, length);
+                    column.Redeclare(Conventional(column.ColumnAttribute, column.ColumnAttribute.Name, length));
                 }
             }
 
@@ -348,8 +348,8 @@ namespace cl2j.Database.Descriptors
                 //another one, as a mapped table is, so the foreign keys of its attributes are renamed
                 //there and two databases on one server can each have one.
                 DeclaredName = ownName,
-                Keys = keys,
-                Columns = columnsDescriptors,
+                Keys = keys.AsReadOnly(),
+                Columns = columnsDescriptors.AsReadOnly(),
                 IsConfiguredInCode = configuration is not null,
                 IsChangedByConvention = changedByConvention
             };

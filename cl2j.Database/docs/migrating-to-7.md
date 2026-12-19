@@ -749,6 +749,7 @@ This section is for an application that derives a command builder, implements `I
 | `BaseDatabase(options, logger)` and `SqlServerDatabase(connectionString, options, logger)` (and the MySQL and PostgreSQL ones) | `BaseDatabase(commandBuilder, options, logger)` and the four-argument constructors. |
 | `public abstract Task<DbConnection> CreateConnection()` and `Attach(connection)` on `BaseDatabase` | `protected abstract Task<DbConnection> CreateConnection()`, which returns the connection: there is nothing to attach. |
 | `ColumnDescriptor.ColumnAtribute` | `ColumnDescriptor.ColumnAttribute` |
+| The settable properties of `TableDescriptor` (`Name`, `NameFormatted`, `Schema`, `Columns`, `Keys`) and of `ColumnDescriptor` (`Name`, `NameFormatted`, `Property`, `ColumnAttribute`, `IsPartOfCompositeKey`), and `Columns` and `Keys` as `List<ColumnDescriptor>` | The properties are `init`, and `Columns` and `Keys` are `IReadOnlyList<ColumnDescriptor>` that cannot be cast back to a `List`. A descriptor is cached and shared by every call on the database: a builder reads the one it receives and never writes to it. To describe something else, build a new `TableDescriptor` or `ColumnDescriptor` with an object initializer. |
 
 A provider that changed a statement by overriding the `Type` method overrides the table method:
 

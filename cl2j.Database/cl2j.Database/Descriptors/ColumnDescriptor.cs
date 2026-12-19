@@ -7,8 +7,8 @@ namespace cl2j.Database.Descriptors
 {
     public class ColumnDescriptor
     {
-        public string Name { get; set; } = null!;
-        public string NameFormatted { get; set; } = null!;
+        public string Name { get; init; } = null!;
+        public string NameFormatted { get; init; } = null!;
 
         private string? parameterName;
 
@@ -34,9 +34,23 @@ namespace cl2j.Database.Descriptors
         /// <summary>Set when a naming convention gave <see cref="Name"/> and it differs from the property's.</summary>
         internal bool NamedByConvention { get; set; }
 
-        public PropertyInfo Property { get; set; } = null!;
+        public PropertyInfo Property { get; init; } = null!;
 
-        public ColumnAttribute ColumnAttribute { get; set; } = null!;
+        private ColumnAttribute columnAttribute = null!;
+
+        /// <summary>
+        ///     The settings as declared, on the attribute or in code. Set when the descriptor is made;
+        ///     a descriptor is shared once it is cached, and is never written to.
+        /// </summary>
+        public ColumnAttribute ColumnAttribute
+        {
+            get => columnAttribute;
+            init => columnAttribute = value;
+        }
+
+        //While the factory builds the table: the key a convention chose, or a length it gave, is
+        //written here before the descriptor is cached.
+        internal void Redeclare(ColumnAttribute attribute) => columnAttribute = attribute;
 
         /// <summary>
         ///     The column type named for the column, written as given, length and precision included;
@@ -135,7 +149,16 @@ namespace cl2j.Database.Descriptors
         ///     (identity, a Guid default) only makes sense for a table with a single key column. Set
         ///     once, by <see cref="TableDescriptorFactory"/>.
         /// </summary>
-        public bool IsPartOfCompositeKey { get; set; }
+        public bool IsPartOfCompositeKey
+        {
+            get => isPartOfCompositeKey;
+            init => isPartOfCompositeKey = value;
+        }
+
+        private bool isPartOfCompositeKey;
+
+        //While the factory builds the table, once its keys are known.
+        internal void BelongsToACompositeKey() => isPartOfCompositeKey = true;
 
         /// <summary>
         ///     The handler of this column on the database it was described for: the one registered

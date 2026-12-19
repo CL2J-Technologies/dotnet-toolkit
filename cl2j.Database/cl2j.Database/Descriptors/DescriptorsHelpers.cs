@@ -61,7 +61,7 @@ namespace cl2j.Database.Descriptors
                         Json = column.ColumnAttribute.Json,
                         IsKey = true
                     };
-                    column.ColumnAttribute = attr;
+                    column.Redeclare(attr);
                     column.IsKey = true;
                     list.Add(column);
                 }
