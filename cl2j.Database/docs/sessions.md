@@ -3,9 +3,45 @@
 A session is **one connection, held for several operations**, with or without a transaction. It has the table
 operations and the raw SQL operations of the database (`Table<T>()`, `Query`, `QuerySingle`, `QueryStream`,
 `Execute`, `Sql(...)`) and every one of them runs on that connection, and in that transaction when there is one.
-You do not pass the transaction on each call, as you do on a [`DbConnection`](transactions.md): the session
-carries it.
+You do not pass the transaction on each call: the session carries it. The examples use two entities:
 
+<!-- compiled: Sessions0 -->
+```cs
+public sealed class OrderKeys : KeyGenerator<string>
+{
+    private readonly PrefixedStringKeyGenerator prefixed = new("ord_");
+
+    public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
+}
+
+[Table("Order")]
+public sealed class Order
+{
+    [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(OrderKeys))]
+    public string Id { get; set; } = string.Empty;
+
+    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    public decimal Total { get; set; }
+}
+
+[Table("Customer")]
+public sealed class Customer
+{
+    [Column(Name = "Id", IsKey = true, Length = 36)]
+    public string Id { get; set; } = string.Empty;
+
+    [Column(Name = "Balance", Length = 18, Decimals = 2)]
+    public decimal Balance { get; set; }
+}
+```
+
+<!-- compiled: Sessions6 -->
+```cs
+await database.Table<Order>().CreateTableIfRequired();
+await database.Table<Customer>().CreateTableIfRequired();
+```
+
+<!-- compiled: Sessions1 -->
 ```cs
 await using var session = await database.BeginTransaction();
 
@@ -28,6 +64,7 @@ it, and what rolls back a transaction that was not committed.
 | `database.BeginTransaction(isolationLevel)` | Opened from the pool by the database | Begun on it, at the level asked for (`Unspecified` by default) | Rolls the transaction back if `Commit` or `Rollback` was not called, then closes the connection. |
 | `database.Use(connection, transaction)` | **Yours**, opened by you or by another library | Yours, or none | **Releases the session only**: marks it disposed. Nothing is closed, committed or rolled back. |
 
+<!-- compiled: Sessions2 -->
 ```cs
 await using (var session = await database.OpenSession())            // no transaction
 {
@@ -54,7 +91,7 @@ await using (var session = await database.BeginTransaction(IsolationLevel.Serial
   rethrown; a cancellation by the caller is rethrown and not logged
   (`A_failure_to_open_a_session_is_logged_at_the_exception_level_and_rethrown`,
   `A_failure_to_begin_the_transaction_closes_the_connection_and_is_logged`,
-  `A_cancelled_BeginTransaction_closes_the_connection_and_logs_nothing`).
+  `A_BeginTransaction_cancelled_once_the_connection_is_made_closes_it_and_logs_nothing`).
 
 Proven by `DatabaseSessionTests` (`OpenSession_holds_an_open_connection_without_a_transaction_and_closes_it_when_disposed`,
 `BeginTransaction_begins_a_transaction_at_the_isolation_level_asked_for`,
@@ -78,7 +115,9 @@ session opens one connection and runs every operation on it. So:
 
 - Several operations on a session **reuse one connection** instead of paying one pooled open per call. The
   structure shows it: one open for the session, against one open per call on `IDatabase`, so N operations cost
-  one open instead of N. No time is quoted here because none was measured.
+  one open instead of N. **No time is quoted here because none was measured**: the only figure for a single-row
+  `Insert` on a database, 2.08 ms with its pooled open included ([benchmark tables](../../benchmarks/README.md#insert-one-row)),
+  does not say how much of it the open is.
 - Several writes can **succeed or fail together** (`BeginTransaction`), which `IDatabase` cannot offer.
 - The session **holds its connection** until it is disposed, so keep it for the span of one piece of work,
   not for the life of a service, and do not leave it waiting on something slow: the pool has a limit.
@@ -98,6 +137,7 @@ Whoever opened the connection closes it.
   further use); the owner of the connection commits the transaction, rolls it back or closes the connection, when
   and how it chooses.
 
+<!-- compiled: Sessions3 -->
 ```cs
 await using var owner = await database.OpenSession();
 var connection = owner.Connection;                                   // or the connection another library opened
@@ -105,6 +145,7 @@ await using var transaction = await connection.BeginTransactionAsync();
 
 await using (var session = database.Use(connection, transaction))
 {
+    var order = new Order { Id = await session.Table<Order>().NewKey<string>(), Total = 10m };
     await session.Table<Order>().Insert(order);
 }                                                                    // nothing committed, nothing closed
 
@@ -124,7 +165,7 @@ and `Use` sees that it is no longer the connection's. **On PostgreSQL** a commit
 [table below](#when-another-library-closes-the-connection-or-ends-the-transaction).
 
 Proven by `A_use_session_never_closes_commits_or_rolls_back_what_it_was_given`, `Disposing_a_use_session_only_marks_it_disposed`,
-`Use_does_not_attach_the_database_to_the_connection` and the three `Use_refuses_...` tests
+`Use_leaves_the_connection_open_after_dispose_and_does_not_attach_the_database_to_it` and the three `Use_refuses_...` tests
 (`DatabaseSessionTests`; `Use_refuses_a_transaction_that_has_already_ended` uses a double that clears `Connection`, as
 SQL Server and MySQL do, so it proves the refusal for those, not for PostgreSQL, which
 `A_transaction_committed_behind_a_use_session_gives_a_DatabaseException` covers), and by `Use_runs_in_the_transaction_the_caller_opened_which_the_caller_then_commits`,
@@ -192,13 +233,15 @@ session does not guard against it.
 `Connection` and `Transaction` are the session's own, so another library that works on a `DbConnection` and an
 optional `DbTransaction` can take part in the same transaction:
 
+<!-- compiled: Sessions4 -->
 ```cs
 await using var session = await database.BeginTransaction();
+var order = new Order { Id = await session.Table<Order>().NewKey<string>(), Total = 10m };
 await session.Table<Order>().Insert(order);
 
 await using var command = session.Connection.CreateCommand();
 command.Transaction = session.Transaction;                           // the same transaction
-command.CommandText = "UPDATE [Stock] SET [Quantity] = [Quantity] - 1 WHERE [Id] = 7";
+command.CommandText = "UPDATE [Customer] SET [Balance] = [Balance] - 10 WHERE [Id] = 'c-7'";
 await command.ExecuteNonQueryAsync();
 
 await session.Commit();                                              // both writes commit together
@@ -216,12 +259,16 @@ await session.Commit();                                              // both wri
 works inside them. A framework opened it, a unit of work began the transaction, and you want `Table<T>()`, the
 raw SQL and `Sql(...)` on that same connection, in that transaction:
 
+<!-- compiled: Sessions5 -->
 ```cs
-public async Task Save(DbConnection connection, DbTransaction transaction, Order order)
+public sealed class OrderWriter(IDatabase database)
 {
-    await using var session = database.Use(connection, transaction);   // releases the session only
-    await session.Table<Order>().Insert(order);
-}                                                                      // the caller commits
+    public async Task Save(DbConnection connection, DbTransaction transaction, Order order)
+    {
+        await using var session = database.Use(connection, transaction);   // releases the session only
+        await session.Table<Order>().Insert(order);
+    }                                                                      // the caller commits
+}
 ```
 
 Pass a connection that is open, and a transaction begun on it (or `null`). The database whose `Use` you call
@@ -231,20 +278,11 @@ A bulk insert of a session, `Use` included, waits with the `BulkInsertTimeout` o
 whatever opened the connection. While it writes, `Commit` and `Rollback` of a session on that connection are
 refused: see [Bulk insert](bulk-insert.md#using-the-connection-while-it-is-written).
 
-## A database without a command builder
+## Implementing the interfaces yourself
 
-A database built without a command builder (the legacy constructors of the providers' databases) cannot run
-sessions: `OpenSession`, `BeginTransaction`, `Use` throw `InvalidOperationException` naming its
-type, and so does an operation of a `Sql(...)` statement (`Query`, `Execute`, ...; the failure is logged). The only alternative would be to look the builder up from the connection, which is what a session is
-designed never to do. Databases registered through dependency injection (`AddSqlServerDatabase`, and the MySQL
-and PostgreSQL siblings) have one.
-
-A class that implemented `IDatabase` before sessions existed keeps compiling: the session members have default
-implementations that throw `NotSupportedException` naming the type. `BaseDatabase` implements them.
-
-Proven by `A_database_built_without_a_command_builder_refuses_sessions_naming_its_type`,
-`A_database_built_without_a_command_builder_refuses_Sql_naming_its_type_and_logs_it` and
-`The_default_session_members_of_IDatabase_throw_NotSupportedException_naming_the_type`.
+`BaseDatabase` implements `IDatabase`, and every provider database derives from it. A class that implements
+`IDatabase` or `IDatabaseSession` itself (a decorator, a fake) implements all their members: see
+[Testing and fakes](migrating-to-7.md#8-testing-and-fakes).
 
 ## Logging
 
@@ -261,7 +299,7 @@ and `The_trace_and_the_failures_of_a_use_session_go_to_the_logger_and_levels_of_
 
 - No nested transactions or savepoints; use the `DbTransaction` of `session.Transaction` directly.
 - No ambient `TransactionScope` support.
-- A session's raw SQL and `Sql(...)` take no `DbTransaction` argument: the session's own is used.
+- A session's raw SQL, `Sql(...)` and table views take no `DbTransaction` argument: the session's own is used.
 
 See also [Queries](queries.md#on-a-session) and [Interpolated SQL](queries.md#interpolated-sql-sql),
 [Transactions](transactions.md).

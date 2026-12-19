@@ -63,165 +63,10 @@ namespace cl2j.Database.Tests.DocumentationSamples
     }
 
     /// <summary>
-    ///     The code of the pages <c>sessions.md</c> and <c>queries.md</c> (the sections on sessions, on
-    ///     <c>Sql(...)</c> and on <c>AnsiString</c>), written as the pages show it. The samples of
-    ///     <c>bulk-insert.md</c> are run against a server, by the <c>DocumentationSamplesTests</c> of the
-    ///     PostgreSQL integration tests.
-    ///     It is only compiled: a sample the library no longer accepts stops the build. <see cref="DocumentationSamplesTests"/>
-    ///     runs what needs no server. Keep the pages and <see cref="SamplePages"/> in step: a sample changed
-    ///     in a page is changed here, and the other way round.
-    /// </summary>
-    public static class SamplePages
-    {
-        #region sessions.md, compiled
-
-        //The opening sample.
-        public static async Task Opening(IDatabase database, Customer customer)
-        {
-            await using var session = await database.BeginTransaction();
-
-            var order = new Order { Id = await session.Table<Order>().NewKey<string>(), Total = 10m };
-            await session.Table<Order>().Insert(order);
-            await session.Table<Customer>().UpdateColumn(customer, "Balance", customer.Balance - 10m);
-            var paid = await session.Sql($"SELECT * FROM [Order] WHERE [Total] >= {5m}").Query<Order>();
-            Assert.NotNull(paid);
-
-            await session.Commit();
-        }
-
-        //Three ways to get one.
-        public static async Task ThreeWays(IDatabase database, Order order, string id)
-        {
-            await using (var session = await database.OpenSession())            // no transaction
-            {
-                var customers = await session.Table<Customer>().Query();
-                var again = await session.Table<Customer>().QueryKey(id);        // same connection as the line above
-                Assert.NotNull(customers);
-                Assert.NotNull(again);
-            }
-
-            await using (var session = await database.BeginTransaction(IsolationLevel.Serializable))
-            {
-                await session.Table<Order>().Insert(order);
-                await session.Rollback();                                        // or Commit(); neither is needed to dispose
-            }
-        }
-
-        //Ownership.
-        public static async Task Ownership(IDatabase database, Order order)
-        {
-            await using var owner = await database.OpenSession();
-            var connection = owner.Connection;                                   // or the connection another library opened
-            await using var transaction = await connection.BeginTransactionAsync();
-
-            await using (var session = database.Use(connection, transaction))
-            {
-                await session.Table<Order>().Insert(order);
-            }                                                                    // nothing committed, nothing closed
-
-            await transaction.CommitAsync();                                     // the owner commits
-        }
-
-        //Handing the connection to another library.
-        public static async Task HandingOver(IDatabase database, Order order)
-        {
-            await using var session = await database.BeginTransaction();
-            await session.Table<Order>().Insert(order);
-
-            await using var command = session.Connection.CreateCommand();
-            command.Transaction = session.Transaction;                           // the same transaction
-            command.CommandText = "UPDATE [Stock] SET [Quantity] = [Quantity] - 1 WHERE [Id] = 7";
-            await command.ExecuteNonQueryAsync();
-
-            await session.Commit();                                              // both writes commit together
-        }
-
-        //Use, the other way.
-        public static async Task Save(IDatabase database, DbConnection connection, DbTransaction transaction, Order order)
-        {
-            await using var session = database.Use(connection, transaction);   // releases the session only
-            await session.Table<Order>().Insert(order);
-        }                                                                      // the caller commits
-
-        #endregion
-
-        #region queries.md, compiled
-
-        public static async Task RawSqlOnASession(IDatabase database)
-        {
-            await using var session = await database.BeginTransaction();
-
-            var cheap = await session.Query<Product>("SELECT * FROM [Product] WHERE [Price] < @max", new { max = 20m });
-            var one = await session.QuerySingle<Product>("SELECT TOP 1 * FROM [Product] WHERE [Name] = @n", new { n = "x" });
-            int raised = await session.Execute("UPDATE [Product] SET [Price] = [Price] * 1.1 WHERE [Price] < @max", new { max = 20m });
-            await foreach (var product in session.QueryStream<Product>("SELECT * FROM [Product] ORDER BY [Name]"))
-                Console.WriteLine(product.Name);
-            Assert.NotNull(cheap);
-            Assert.NotNull(one);
-            Assert.True(raised >= 0);
-
-            await session.Commit();
-        }
-
-        public static async Task InterpolatedSql(IDatabase database, string name, string id)
-        {
-            var min = 20m;
-            var cheap = await database.Sql($"SELECT * FROM [Product] WHERE [Price] < {min} ORDER BY [Name]").Query<Product>();
-            var one = await database.Sql($"SELECT TOP 1 * FROM [Product] WHERE [Name] = {name}").QuerySingle<Product>();
-            int deleted = await database.Sql($"DELETE FROM [Product] WHERE [Price] < {min}").Execute();
-            Assert.NotNull(cheap);
-            Assert.NotNull(one);
-            Assert.True(deleted >= 0);
-
-            await foreach (var product in database.Sql($"SELECT * FROM [Product] WHERE [Price] < {min}").QueryStream<Product>())
-                Console.WriteLine(product.Name);
-
-            await using var session = await database.BeginTransaction();
-            await session.Sql($"UPDATE [Product] SET [Price] = {min} WHERE [Id] = {id}").Execute();   // in the session's transaction
-        }
-
-        public static async Task HolesAreValues(IDatabase database)
-        {
-            var attack = "x'; DROP TABLE [Product]; --";
-            var none = await database.Sql($"SELECT * FROM [Product] WHERE [Name] = {attack}").Query<Product>();   // compared as a value: no row
-            Assert.NotNull(none);
-
-            var term = "tea";
-            var like = await database.Sql($"SELECT * FROM [Product] WHERE [Name] LIKE {"%" + term + "%"}").Query<Product>();
-            Assert.NotNull(like);
-        }
-
-        public static async Task OptionalFilter(IDatabase database)
-        {
-            int? maxPrice = null;                                       // or a value
-            var rows = await database.Sql($"SELECT * FROM [Product] WHERE ({maxPrice} IS NULL OR [Price] <= {maxPrice})").Query<Product>();
-            Assert.NotNull(rows);
-        }
-
-        public static async Task AnsiStrings(IDatabase database, string code, string label)
-        {
-            var part = await database.Query<Part>("SELECT * FROM [Part] WHERE [Code] = @code", new { code = new AnsiString(code) });
-            var same = await database.Sql($"SELECT * FROM [Part] WHERE [Code] = {new AnsiString(code)}").QuerySingle<Part>();
-            await database.Execute("UPDATE [Part] SET [Label] = @label WHERE [Code] = @code", new { label, code = new AnsiString(code, 20) });
-            Assert.NotNull(part);
-            Assert.NotNull(same);
-        }
-
-        public static async Task AnsiOptionalFilter(IDatabase database)
-        {
-            AnsiString? code = null;
-            var rows = await database.Sql($"SELECT * FROM [Part] WHERE ({code} IS NULL OR [Code] = {code})").Query<Part>();
-            Assert.NotNull(rows);
-        }
-
-        #endregion
-    }
-
-    /// <summary>
-    ///     What the samples of <see cref="SamplePages"/> do where a server is not needed: the text and
-    ///     parameters a <c>Sql(...)</c> sample renders to, the holes the pages say are refused or accepted,
-    ///     and a <c>Use</c> session over a connection that talks to nothing. The round trips the pages cite
-    ///     are in the tests they name.
+    ///     What the samples of <c>queries.md</c> and <c>sessions.md</c> do where a server is not needed: the
+    ///     text and parameters a <c>Sql(...)</c> sample renders to, the holes the pages say are refused or
+    ///     accepted, and a <c>Use</c> session over a connection that talks to nothing. The samples themselves
+    ///     run against SQL Server, in <c>PageSamplesRunTests</c> of the integration tests.
     /// </summary>
     public class DocumentationSamplesTests
     {
@@ -990,16 +835,6 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             }
         }
 
-        [Fact]
-        public void Every_sample_is_shown_by_the_page_once()
-        {
-            var shown = Snippets().Where(s => s.Marker is { } m && m.StartsWith("compiled: ", StringComparison.Ordinal))
-                .Select(s => s.Marker!["compiled: ".Length..]).ToList();
-
-            Assert.Empty(SampleSource().Keys.Except(shown));
-            Assert.Equal(shown.Count, shown.Distinct().Count());
-        }
-
         private sealed record Snippet(int Line, string? Marker, string[] Code);
 
         private static string ProjectFolder()
@@ -1486,3 +1321,556 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
         #endregion
     }
 }
+
+namespace cl2j.Database.Tests.DocumentationSamples.Pages
+{
+    using System.Reflection;
+    using System.Text.RegularExpressions;
+    using Microsoft.Extensions.DependencyInjection;
+
+    /// <summary>
+    ///     Checks every page of the Database documentation against the code that runs it. A C# fence of a page
+    ///     is preceded by <c>&lt;!-- compiled: Name --&gt;</c>; the tests hold the same text between
+    ///     <c>//sample: Name</c> and <c>//end sample</c>, compiled with the library. Most samples are in the
+    ///     generated region at the end of the SQL Server integration tests (a method per statement sample,
+    ///     run there in the order of the page), the others are written by hand next to the tests that run
+    ///     them, in this file or in the PostgreSQL and MySQL integration tests.
+    ///     A sample that cannot run without a server says so in its marker: <c>Name, not run: reason</c>.
+    /// </summary>
+    public class PageSamplesTests
+    {
+        private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+        private sealed record Fence(string Page, int Line, string Name, string? NotRun, string[] Code);
+
+        private static readonly string[] Integration =
+        [
+            "cl2j.Database.IntegrationTests", "cl2j.Database.PostgreSql.IntegrationTests", "cl2j.Database.DerivedMySql.IntegrationTests", "cl2j.Database.MySql.IntegrationTests"
+        ];
+
+        private static string DatabaseFolder()
+        {
+            for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            {
+                if (File.Exists(Path.Combine(directory.FullName, "cl2j.Database.Tests", "cl2j.Database.Tests.csproj")))
+                    return directory.FullName;
+            }
+
+            throw new DirectoryNotFoundException($"No cl2j.Database folder above {AppContext.BaseDirectory}.");
+        }
+
+        private static string[] Lines(string path) => File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+        private static string[] Normalize(IEnumerable<string> lines) => lines.Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+
+        private static IEnumerable<string> PageFiles()
+        {
+            var folder = DatabaseFolder();
+            yield return Path.Combine(folder, "README.md");
+            foreach (var file in Directory.GetFiles(Path.Combine(folder, "docs"), "*.md", SearchOption.AllDirectories))
+                yield return file;
+            foreach (var provider in new[] { "MySql", "PostgreSql", "SqlServer" })
+                yield return Path.Combine(folder, $"cl2j.Database.{provider}", "README.md");
+        }
+
+        private static bool IsGuide(string file) => Path.GetFileName(file) == "migrating-to-7.md";
+
+        private static string Relative(string file) => Path.GetRelativePath(DatabaseFolder(), file).Replace('\\', '/');
+
+        //Every C# fence of the pages, the guide excluded: a fence with no marker has a null Name.
+        private static List<Fence> Fences(bool guide)
+        {
+            var found = new List<Fence>();
+            foreach (var file in PageFiles().Where(f => IsGuide(f) == guide))
+            {
+                var lines = Lines(file);
+                for (var i = 0; i < lines.Length; i++)
+                {
+                    var tag = lines[i].Trim();
+                    if (tag is not ("```cs" or "```csharp"))
+                        continue;
+
+                    var before = i - 1;
+                    while (before >= 0 && lines[before].Trim().Length == 0)
+                        before--;
+                    var match = before >= 0 ? Regex.Match(lines[before].Trim(), @"^<!-- compiled: (\w+)(?:, not run: (.+))? -->$") : Match.Empty;
+                    var start = i + 1;
+                    var code = new List<string>();
+                    for (i++; lines[i].Trim() != "```"; i++)
+                        code.Add(lines[i]);
+                    found.Add(new Fence(Relative(file), start, match.Success ? match.Groups[1].Value : "", match.Success && match.Groups[2].Success ? match.Groups[2].Value : null,
+                        Normalize(code.Where(l => !Regex.IsMatch(l.Trim(), @"^using\s+[\w.]+;$")))));
+                }
+            }
+
+            return found;
+        }
+
+        //The lines between //sample: Name and //end sample, in the tests that hold samples.
+        private static Dictionary<string, string[]> Samples()
+        {
+            var folder = DatabaseFolder();
+            var files = new[] { Path.Combine(folder, "cl2j.Database.Tests", "DocumentationSamplesTests.cs") }
+                .Concat(Integration.Select(p => Path.Combine(folder, p, "DocumentationSamplesTests.cs")).Where(File.Exists));
+            var samples = new Dictionary<string, string[]>();
+            foreach (var file in files)
+            {
+                string? name = null;
+                var code = new List<string>();
+                foreach (var line in Lines(file))
+                {
+                    var text = line.Trim();
+                    if (text.StartsWith("//sample: ", StringComparison.Ordinal) && name is null)
+                    {
+                        name = text["//sample: ".Length..];
+                        code.Clear();
+                    }
+                    else if (text == "//end sample" && name is not null)
+                    {
+                        samples.Add(name, Normalize(code.Where(l => !Regex.IsMatch(l.Trim(), @"^using\s+[\w.]+;$"))));
+                        name = null;
+                    }
+                    else if (name is not null)
+                    {
+                        code.Add(line);
+                    }
+                }
+            }
+
+            return samples;
+        }
+
+        [Fact]
+        public void Every_C_sharp_fence_of_a_page_is_compiled_and_has_its_marker()
+        {
+            var unmarked = Fences(guide: false).Where(f => f.Name.Length == 0).Select(f => $"{f.Page}:{f.Line}").ToList();
+
+            Assert.Empty(unmarked);
+        }
+
+        [Fact]
+        public void Every_fence_of_a_page_has_the_lines_of_its_sample()
+        {
+            var samples = Samples();
+            var fences = Fences(guide: false);
+
+            Assert.NotEmpty(fences);
+            foreach (var fence in fences)
+            {
+                Assert.True(samples.TryGetValue(fence.Name, out var expected), $"{fence.Page}:{fence.Line} names the sample '{fence.Name}', which the tests do not have.");
+                Assert.True(expected!.SequenceEqual(fence.Code), $"The fence '{fence.Name}' ({fence.Page}:{fence.Line}) differs from its sample.\nPage:\n{string.Join('\n', fence.Code)}\nSample:\n{string.Join('\n', expected!)}");
+            }
+        }
+
+        [Fact]
+        public void Every_sample_is_shown_by_one_fence_of_one_page()
+        {
+            var shown = Fences(guide: false).Select(f => f.Name).ToList();
+            var guideShown = Lines(Path.Combine(DatabaseFolder(), "docs", "migrating-to-7.md"))
+                .Select(l => Regex.Match(l.Trim(), @"^<!-- compiled: (\w+) -->$")).Where(m => m.Success).Select(m => m.Groups[1].Value);
+
+            var all = shown.Concat(guideShown).ToList();
+
+            Assert.Empty(Samples().Keys.Except(all));
+            Assert.Equal(all.Count, all.Distinct().Count());
+        }
+
+        //The registrations of the other providers are only compiled against the SQL Server tests of the pages, so they are
+        //run here: a registration builds nothing and reaches no server.
+        [Fact]
+        public async Task The_registration_samples_of_the_pages_that_name_another_provider_run()
+        {
+            var samples = typeof(PageSamplesTests).Assembly.GetTypes()
+                .Where(t => t.Namespace is not null && t.Namespace.StartsWith("cl2j.Database.Tests.DocumentationSamples.Pages.", StringComparison.Ordinal) && t is { IsAbstract: true, IsSealed: true, Name: "Samples" })
+                .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                .ToList();
+
+            foreach (var method in samples)
+            {
+                var arguments = method.GetParameters()
+                    .Select(p => p.ParameterType == typeof(IServiceCollection) ? new ServiceCollection() : (object)"Server=a;Database=x")
+                    .ToArray();
+                await (Task)method.Invoke(null, arguments)!;
+            }
+
+            Assert.NotEmpty(samples);
+        }
+
+        //The names 6.x had and 7.0 removed, as patterns: a page names none of them, except on a line that says <!-- changed in 7.0 -->.
+        [Theory]
+        [InlineData(@"\bKeyType\b")]
+        [InlineData(@"\bKeyPrefix\b")]
+        [InlineData(@"\bIIdentifierGenerator\b")]
+        [InlineData(@"\bIdentifierGenerator\b")]
+        [InlineData(@"GuidIdentifierGenerator")]
+        [InlineData(@"UseDatabase")]
+        [InlineData(@"CommandBuilderFactory")]
+        [InlineData(@"ConnectionExtensions")]
+        [InlineData(@"DatabaseTableExtensions")]
+        [InlineData(@"ColumnAtribute")]
+        [InlineData(@"IsSuppliedByTheServer")]
+        [InlineData(@"CreateDataTable")]
+        [InlineData(@"GetDatabaseOptions")]
+        [InlineData(@"AutoGeneratedKey")]
+        [InlineData(@"SelfGeneratedKey")]
+        [InlineData(@"\bGenerateKey\b")]
+        [InlineData(@"Register\(\)")]
+        [InlineData(@"\.CreateConnection\(")]
+        [InlineData(@"\bAttach\(")]
+        [InlineData(@"(?<![A-Za-z])DatabaseTable<")]
+        [InlineData(@"Insert<T\w*, ?T\w*>")]
+        public void No_page_but_the_guide_uses_a_removed_name(string removed)
+        {
+            var offenders = new List<string>();
+            foreach (var file in PageFiles().Where(f => !IsGuide(f)))
+            {
+                var lines = Lines(file);
+                for (var i = 0; i < lines.Length; i++)
+                {
+                    if (Regex.IsMatch(lines[i], removed) && !lines[i].Contains("<!-- changed in 7.0 -->", StringComparison.Ordinal))
+                        offenders.Add($"{Relative(file)}:{i + 1}");
+                }
+            }
+
+            Assert.Empty(offenders);
+        }
+    }
+}
+
+//<generated pages>
+#pragma warning disable CS1998, CS0219, CS0168, IDE0059, IDE0051, CA1822, CA1812, CA1852, CS8321, CS0162, CA1861, CA2007, xUnit1051, CS0618
+namespace cl2j.Database.Tests.DocumentationSamples.Pages.Readme
+{
+    using System.Data;
+    using System.Data.Common;
+    using System.Text.Json;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Logging;
+    using Microsoft.Extensions.Options;
+    using cl2j.Database.CommandBuilders;
+    using cl2j.Database.Configuration;
+    using cl2j.Database.DataAnnotations;
+    using cl2j.Database.Databases;
+    using cl2j.Database.Descriptors;
+    using cl2j.Database.Exceptions;
+    using cl2j.Database.Helpers;
+    using cl2j.Database.Keys;
+    using cl2j.Database.MySql;
+    using cl2j.Database.PostgreSql;
+    using cl2j.Database.SqlServer;
+    using cl2j.Database.TypeHandlers;
+
+    public static class Samples
+    {
+        public static async Task Readme5(IServiceCollection services, string connectionString)
+        {
+            //sample: Readme5
+            services.AddSqlServerDatabase("orders", o => o.ConnectionString = connectionString);
+            services.AddPostgreSqlDatabase("reporting", o =>
+            {
+                o.ConnectionString = connectionString;
+                o.BulkInsertTimeout = TimeSpan.FromMinutes(10);
+            });
+            //end sample
+        }
+
+    }
+}
+
+namespace cl2j.Database.Tests.DocumentationSamples.Pages.Extending
+{
+    using System.Data;
+    using System.Data.Common;
+    using System.Text.Json;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Logging;
+    using Microsoft.Extensions.Options;
+    using cl2j.Database.CommandBuilders;
+    using cl2j.Database.Configuration;
+    using cl2j.Database.DataAnnotations;
+    using cl2j.Database.Databases;
+    using cl2j.Database.Descriptors;
+    using cl2j.Database.Exceptions;
+    using cl2j.Database.Helpers;
+    using cl2j.Database.Keys;
+    using cl2j.Database.MySql;
+    using cl2j.Database.PostgreSql;
+    using cl2j.Database.SqlServer;
+    using cl2j.Database.TypeHandlers;
+
+    //sample: Extending20
+    public class JsonAsLongTextCommandBuilder : MySqlCommandBuilder
+    {
+        // A column type: what MariaDB makes of json, which has no JSON type of its own.
+        protected override string GetJsonColumnType(ColumnAttribute attribute)
+            => attribute.Length <= 0 ? "longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin" : base.GetJsonColumnType(attribute);
+    }
+    //end sample
+
+    public static class Samples
+    {
+    }
+}
+
+namespace cl2j.Database.Tests.DocumentationSamples.Pages.GettingStarted
+{
+    using System.Data;
+    using System.Data.Common;
+    using System.Text.Json;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Logging;
+    using Microsoft.Extensions.Options;
+    using cl2j.Database.CommandBuilders;
+    using cl2j.Database.Configuration;
+    using cl2j.Database.DataAnnotations;
+    using cl2j.Database.Databases;
+    using cl2j.Database.Descriptors;
+    using cl2j.Database.Exceptions;
+    using cl2j.Database.Helpers;
+    using cl2j.Database.Keys;
+    using cl2j.Database.MySql;
+    using cl2j.Database.PostgreSql;
+    using cl2j.Database.SqlServer;
+    using cl2j.Database.TypeHandlers;
+
+    public static class Samples
+    {
+        public static async Task GettingStarted3(IServiceCollection services, string connectionString)
+        {
+            //sample: GettingStarted3
+            services.AddSqlServerDatabase("orders", o => o.ConnectionString = connectionString);
+            services.AddPostgreSqlDatabase("reporting", o => o.ConnectionString = connectionString);
+            //end sample
+        }
+
+    }
+}
+
+namespace cl2j.Database.Tests.DocumentationSamples.Pages.ProvidersImplementingAProvider
+{
+    using System.Data;
+    using System.Data.Common;
+    using System.Text.Json;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Logging;
+    using Microsoft.Extensions.Options;
+    using cl2j.Database.CommandBuilders;
+    using cl2j.Database.Configuration;
+    using cl2j.Database.DataAnnotations;
+    using cl2j.Database.Databases;
+    using cl2j.Database.Descriptors;
+    using cl2j.Database.Exceptions;
+    using cl2j.Database.Helpers;
+    using cl2j.Database.Keys;
+    using cl2j.Database.MySql;
+    using cl2j.Database.PostgreSql;
+    using cl2j.Database.SqlServer;
+    using cl2j.Database.TypeHandlers;
+
+    //sample: ProvidersImplementingAProvider1
+    public class DerivedMySqlCommandBuilder : MySqlCommandBuilder
+    {
+        public DerivedMySqlCommandBuilder()
+        {
+        }
+    
+        // A statement: name the storage engine, for a server whose default one has no transactions.
+        public override TextStatement GetCreateTableStatement(TableDescriptor table)
+        {
+            var statement = base.GetCreateTableStatement(table);
+            statement.Text += " ENGINE=InnoDB";
+            return statement;
+        }
+    
+        // A column type: what MariaDB makes of json, which has no JSON type of its own.
+        protected override string GetJsonColumnType(ColumnAttribute attribute)
+            => attribute.Length <= 0 ? "longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin" : base.GetJsonColumnType(attribute);
+    
+        // A key rule: the server numbers a short key too.
+        protected override bool IsServerSuppliedType(Type storedType)
+            => storedType == typeof(short) || base.IsServerSuppliedType(storedType);
+    }
+    //end sample
+
+    //sample: ProvidersImplementingAProvider4
+    // The command builder of the provider (derived from the MySQL one here, to be complete)
+    public class FlagsCommandBuilder : MySqlCommandBuilder
+    {
+        protected override TypeMapper CreateTypeMapper(TypeMapper builtIn) => new NumericFlags(builtIn);
+    }
+    
+    internal sealed class NumericFlags(TypeMapper inner) : DelegatingTypeMapper(inner)
+    {
+        private static readonly NumericFlagHandler Flag = new();
+    
+        // The built-in mapper first, so a handler registered for bool wins.
+        public override TypeHandler? GetHandler(ColumnDescriptor column)
+            => base.GetHandler(column)
+                ?? ((Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType) == typeof(bool) ? Flag : null);
+    }
+    
+    internal sealed class NumericFlagHandler : TypeHandler<bool, int>
+    {
+        public override int ToStored(bool value) => value ? 1 : 0;
+    
+        public override bool FromStored(int value) => value != 0;
+    
+        public override string? GetColumnType(ColumnDescriptor column) => "number(1)";
+    }
+    //end sample
+
+    public static class Samples
+    {
+    }
+}
+
+namespace cl2j.Database.Tests.DocumentationSamples.Pages.ProvidersMysql
+{
+    using System.Data;
+    using System.Data.Common;
+    using System.Text.Json;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Logging;
+    using Microsoft.Extensions.Options;
+    using cl2j.Database.CommandBuilders;
+    using cl2j.Database.Configuration;
+    using cl2j.Database.DataAnnotations;
+    using cl2j.Database.Databases;
+    using cl2j.Database.Descriptors;
+    using cl2j.Database.Exceptions;
+    using cl2j.Database.Helpers;
+    using cl2j.Database.Keys;
+    using cl2j.Database.MySql;
+    using cl2j.Database.PostgreSql;
+    using cl2j.Database.SqlServer;
+    using cl2j.Database.TypeHandlers;
+
+    //sample: ProvidersMysql2
+    [Table("BinaryKeyed")]
+    public class BinaryKeyed
+    {
+        [Column(Name = "Id", TypeName = "binary(16)", IsKey = true, KeySource = KeySource.Caller)]
+        public Guid Id { get; set; }
+    }
+    //end sample
+
+    public static class Samples
+    {
+        public static async Task ProvidersMysql1(IServiceCollection services, string connectionString)
+        {
+            //sample: ProvidersMysql1
+            services.AddMySqlDatabase(o => o.ConnectionString = connectionString);   // "Server=...;Database=app;User ID=...;Password=..."
+            //end sample
+        }
+
+    }
+}
+
+namespace cl2j.Database.Tests.DocumentationSamples.Pages.ProvidersPostgresql
+{
+    using System.Data;
+    using System.Data.Common;
+    using System.Text.Json;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Logging;
+    using Microsoft.Extensions.Options;
+    using cl2j.Database.CommandBuilders;
+    using cl2j.Database.Configuration;
+    using cl2j.Database.DataAnnotations;
+    using cl2j.Database.Databases;
+    using cl2j.Database.Descriptors;
+    using cl2j.Database.Exceptions;
+    using cl2j.Database.Helpers;
+    using cl2j.Database.Keys;
+    using cl2j.Database.MySql;
+    using cl2j.Database.PostgreSql;
+    using cl2j.Database.SqlServer;
+    using cl2j.Database.TypeHandlers;
+
+    public static class Samples
+    {
+        public static async Task ProvidersPostgresql1(IServiceCollection services, string connectionString)
+        {
+            //sample: ProvidersPostgresql1
+            services.AddPostgreSqlDatabase(o => o.ConnectionString = connectionString);   // "Host=...;Database=...;Username=...;Password=..."
+            //end sample
+        }
+
+    }
+}
+
+namespace cl2j.Database.Tests.DocumentationSamples.Pages.ReadmeMySql
+{
+    using System.Data;
+    using System.Data.Common;
+    using System.Text.Json;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Logging;
+    using Microsoft.Extensions.Options;
+    using cl2j.Database.CommandBuilders;
+    using cl2j.Database.Configuration;
+    using cl2j.Database.DataAnnotations;
+    using cl2j.Database.Databases;
+    using cl2j.Database.Descriptors;
+    using cl2j.Database.Exceptions;
+    using cl2j.Database.Helpers;
+    using cl2j.Database.Keys;
+    using cl2j.Database.MySql;
+    using cl2j.Database.PostgreSql;
+    using cl2j.Database.SqlServer;
+    using cl2j.Database.TypeHandlers;
+
+    public static class Samples
+    {
+        public static async Task ReadmeMySql1(IServiceCollection services)
+        {
+            //sample: ReadmeMySql1
+            services.AddMySqlDatabase(o => o.ConnectionString = "Server=...;Database=app;User ID=...;Password=...");
+            //end sample
+        }
+
+    }
+}
+
+namespace cl2j.Database.Tests.DocumentationSamples.Pages.ReadmePostgreSql
+{
+    using System.Data;
+    using System.Data.Common;
+    using System.Text.Json;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Logging;
+    using Microsoft.Extensions.Options;
+    using cl2j.Database.CommandBuilders;
+    using cl2j.Database.Configuration;
+    using cl2j.Database.DataAnnotations;
+    using cl2j.Database.Databases;
+    using cl2j.Database.Descriptors;
+    using cl2j.Database.Exceptions;
+    using cl2j.Database.Helpers;
+    using cl2j.Database.Keys;
+    using cl2j.Database.MySql;
+    using cl2j.Database.PostgreSql;
+    using cl2j.Database.SqlServer;
+    using cl2j.Database.TypeHandlers;
+
+    public static class Samples
+    {
+        public static async Task ReadmePostgreSql1(IServiceCollection services)
+        {
+            //sample: ReadmePostgreSql1
+            services.AddPostgreSqlDatabase(o => o.ConnectionString = "Host=...;Database=app;Username=...;Password=...");
+            //end sample
+        }
+
+    }
+}
+
+//</generated pages>

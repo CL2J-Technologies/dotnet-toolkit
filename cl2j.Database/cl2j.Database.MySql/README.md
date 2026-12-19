@@ -3,6 +3,7 @@
 The MySQL provider for [cl2j.Database](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/README.md),
 on MySqlConnector 3.0. Requires MySQL 8.0.13 or later.
 
+<!-- compiled: ReadmeMySql1 -->
 ```csharp
 services.AddMySqlDatabase(o => o.ConnectionString = "Server=...;Database=app;User ID=...;Password=...");
 ```

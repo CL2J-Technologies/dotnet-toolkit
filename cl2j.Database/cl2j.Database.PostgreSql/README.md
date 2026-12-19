@@ -7,6 +7,7 @@ on Npgsql 11, with binary `COPY` for bulk inserts. Requires PostgreSQL 13 or lat
 dotnet add package cl2j.Database.PostgreSql
 ```
 
+<!-- compiled: ReadmePostgreSql1 -->
 ```csharp
 services.AddPostgreSqlDatabase(o => o.ConnectionString = "Host=...;Database=app;Username=...;Password=...");
 ```

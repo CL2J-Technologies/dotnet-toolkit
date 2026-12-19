@@ -33,12 +33,19 @@ column.
 `string` and `char` columns are non-Unicode. A character outside the column collation (Windows-1252 by default)
 is stored as `?` or a look-alike, **with no error**. Declare a Unicode column when you need it:
 
+<!-- compiled: TypeMapping1 -->
 ```cs
-[Column(Name = "Name", TypeName = "nvarchar(100)")]
-public string Name { get; set; } = null!;
+[Table("Person")]
+public class Person
+{
+    public int Id { get; set; }
 
-[Column(Name = "Initial", TypeName = "nchar(1)")]
-public char Initial { get; set; }
+    [Column(Name = "Name", TypeName = "nvarchar(100)")]
+    public string Name { get; set; } = null!;
+
+    [Column(Name = "Initial", TypeName = "nchar(1)")]
+    public char Initial { get; set; }
+}
 ```
 
 Parameters follow the column: with `TypeName = "nvarchar(...)"` the value is sent as `nvarchar`, so nothing

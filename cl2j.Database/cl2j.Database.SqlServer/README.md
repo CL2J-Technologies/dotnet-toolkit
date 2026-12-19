@@ -6,6 +6,7 @@ The SQL Server provider of [cl2j.Database](https://github.com/CL2J-Technologies/
 dotnet add package cl2j.Database.SqlServer
 ```
 
+<!-- compiled: ReadmeSqlServer1 -->
 ```cs
 services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);
 ```

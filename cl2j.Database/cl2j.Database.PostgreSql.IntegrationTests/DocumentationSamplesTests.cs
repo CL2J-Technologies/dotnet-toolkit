@@ -4,9 +4,11 @@ using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
+using cl2j.Database.TypeHandlers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using NpgsqlTypes;
 using Xunit;
 
 namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
@@ -15,6 +17,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
     //and the registration of implementing-a-provider.md that is given the service provider. A sample
     //changed in a page is changed here, and the other way round.
 
+    //sample: Extending22
     [Table("AcmeNotes")]
     public class Note
     {
@@ -28,14 +31,6 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
         public static IDatabaseBuilder AddAcmeDatabase(this IServiceCollection services, Action<DatabaseOptions> configure)
             => services.AddDatabaseProvider(null, configure,
                 () => new AcmeCommandBuilder(),
-                (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
-    }
-
-    public static class AcmeRegistrationFromServices
-    {
-        public static IDatabaseBuilder AddAcmeDatabaseFromServices(this IServiceCollection services, string? name, Action<DatabaseOptions> configure)
-            => services.AddDatabaseProvider(name, configure,
-                _ => new AcmeCommandBuilder(),
                 (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
     }
 
@@ -112,9 +107,131 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
                 await own.CommitAsync(cancellationToken);
         }
     }
+    //end sample
+
+    //sample: ProvidersImplementingAProvider3
+    public static class AcmeRegistrationFromServices
+    {
+        public static IDatabaseBuilder AddAcmeDatabaseFromServices(this IServiceCollection services, string? name, Action<DatabaseOptions> configure)
+            => services.AddDatabaseProvider(name, configure,
+                _ => new AcmeCommandBuilder(),
+                (options, commandBuilder, logger) => new AcmeDatabase(options.ConnectionString!, options, logger, commandBuilder));
+    }
+    //end sample
+
+    //The type handlers of the sample "A provider-specific column type" of extending.md, as the page shows them.
+
+    //sample: Extending5
+    public sealed record Payload(string Json);
+
+    public sealed record Tags(params string[] Values)
+    {
+        public override string ToString() => string.Join(',', Values);
+    }
+
+    public readonly record struct Location(double X, double Y);
+
+    // jsonb: a column type and a parameter type.
+    public sealed class PayloadHandler : TypeHandler<Payload, string>
+    {
+        public override string ToStored(Payload value) => value.Json;
+
+        public override Payload FromStored(string value) => new(value);
+
+        public override string? GetColumnType(ColumnDescriptor column) => "jsonb";
+
+        public override void PrepareParameter(DbParameter parameter, ColumnDescriptor column)
+            => ((NpgsqlParameter)parameter).NpgsqlDbType = NpgsqlDbType.Jsonb;
+    }
+
+    // An array: Npgsql types a string[] by itself, so the column type is enough.
+    public sealed class TagsHandler : TypeHandler<Tags, string[]>
+    {
+        public override string[] ToStored(Tags value) => value.Values;
+
+        public override Tags FromStored(string[] value) => new(value);
+
+        public override string? GetColumnType(ColumnDescriptor column) => "text[]";
+    }
+
+    // A spatial type, stored as a type only the driver knows.
+    public sealed class LocationHandler : TypeHandler<Location, NpgsqlPoint>
+    {
+        public override NpgsqlPoint ToStored(Location value) => new(value.X, value.Y);
+
+        public override Location FromStored(NpgsqlPoint value) => new(value.X, value.Y);
+
+        public override string? GetColumnType(ColumnDescriptor column) => "point";
+
+        public override Location Read(DbDataReader reader, int ordinal) => FromStored(reader.GetFieldValue<NpgsqlPoint>(ordinal));
+    }
+
+    [Table("Places")]
+    public class Place
+    {
+        public int Id { get; set; }
+
+        public Payload Data { get; set; } = null!;
+
+        public Tags Tags { get; set; } = null!;
+
+        public Location At { get; set; }
+    }
+    //end sample
+
+    public static class PlaceSamples
+    {
+        public static async Task Run(IServiceCollection services, string connectionString)
+        {
+            //sample: Extending6
+            services.AddPostgreSqlDatabase(o => o.ConnectionString = connectionString)
+                .AddTypeHandler(new PayloadHandler())
+                .AddTypeHandler(new TagsHandler())
+                .AddTypeHandler(new LocationHandler());
+
+            await using var provider = services.BuildServiceProvider();
+            var places = provider.GetRequiredService<IDatabase>().Table<Place>();
+
+            await places.DropTableIfExists();
+            await places.CreateTable();
+
+            await places.Insert(new Place { Data = new Payload("{\"stars\": 5}"), Tags = new Tags("food", "open"), At = new Location(45.5, -73.6) });
+            await places.BulkInsert([new Place { Data = new Payload("{}"), Tags = new Tags("closed"), At = new Location(1, 2) }]);
+
+            var found = (await places.Query(new { Tags = new Tags("food", "open") })).Single();
+            Console.WriteLine($"{found.Data.Json} {found.Tags} {found.At.X}");        // {"stars": 5} food,open 45.5
+            Console.WriteLine((await places.Query()).Count);                          // 2
+            //end sample
+        }
+    }
+
+    //The engine program of extending.md, as the page shows it.
+    public static class EngineSamples
+    {
+        public static async Task Run(IServiceCollection services, string connectionString)
+        {
+            //sample: Extending23
+            services.AddAcmeDatabase(o => o.ConnectionString = connectionString);
+
+            await using var provider = services.BuildServiceProvider();
+            var notes = provider.GetRequiredService<IDatabase>().Table<Note>();
+
+            await notes.DropTableIfExists();
+            await notes.CreateTable();
+
+            var note = new Note { Text = "first" };
+            await notes.Insert(note);
+            await notes.BulkInsert([new Note { Text = "second" }]);
+
+            var all = await notes.Query();
+            Console.WriteLine($"{note.Id} {all.Count}");        // 1 2
+            //end sample
+        }
+    }
 
     //The entity and the two samples of bulk-insert.md, written as the page shows them.
 
+    //sample: BulkInsert0
     [Table("Reading")]
     public sealed class Reading
     {
@@ -126,25 +243,30 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
         [Column(Name = "Value")]
         public int Value { get; set; }
     }
+    //end sample
 
     public static class BulkInsertSamples
     {
         public static async Task StreamedBulkInsert(IDatabase database)
         {
+            //sample: BulkInsert1
             await using var session = await database.OpenSession();
 
             var rows = Enumerable.Range(0, 100_000)
                 .Select(i => new Reading { Sensor = "s" + (i % 10), Value = i });   // lazy: one object at a time
 
             await session.Table<Reading>().BulkInsert(rows);
+            //end sample
         }
 
         public static async Task ReadTheSourceFirst(IDatabase database)
         {
+            //sample: BulkInsert2
             await using var session = await database.OpenSession();
 
             var readings = await session.Table<Reading>().Query();                    // read first, then write
             await session.Table<Reading>("ReadingStaging").BulkInsert(readings);
+            //end sample
         }
     }
 
@@ -208,27 +330,43 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
             await session.Table<Note>().DropTableIfExists(CancellationToken.None);
+            await session.Table<Place>().DropTableIfExists(CancellationToken.None);
         }
 
         [Fact]
         public async Task The_provider_of_the_sample_creates_inserts_bulk_inserts_and_reads()
         {
-            var services = new ServiceCollection();
-            services.AddAcmeDatabase(o => o.ConnectionString = fixture.ConnectionString);
+            var output = new StringWriter();
+            var console = Console.Out;
+            Console.SetOut(output);
+            try
+            {
+                await EngineSamples.Run(new ServiceCollection(), fixture.ConnectionString);
+            }
+            finally
+            {
+                Console.SetOut(console);
+            }
 
-            await using var provider = services.BuildServiceProvider();
-            var database = provider.GetRequiredService<IDatabase>();
-            await using var session = await database.OpenSession(Token);
+            Assert.Equal("1 2", output.ToString().Trim());
+        }
 
-            await session.Table<Note>().DropTableIfExists(Token);
-            await session.Table<Note>().CreateTable(Token);
+        [Fact]
+        public async Task The_handlers_of_the_page_store_a_jsonb_an_array_and_a_point()
+        {
+            var output = new StringWriter();
+            var console = Console.Out;
+            Console.SetOut(output);
+            try
+            {
+                await PlaceSamples.Run(new ServiceCollection(), fixture.ConnectionString);
+            }
+            finally
+            {
+                Console.SetOut(console);
+            }
 
-            var note = new Note { Text = "first" };
-            await session.Table<Note>().Insert(note, Token);
-            await session.Table<Note>().BulkInsert([new Note { Text = "second" }], Token);
-
-            var notes = await session.Table<Note>().Query((object?)null, Token);
-            Assert.Equal("1 2", $"{note.Id} {notes.Count}");
+            Assert.Equal(["{\"stars\": 5} food,open 45.5", "2"], output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
 
         private static IEnumerable<Note> Failing()
@@ -264,6 +402,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
 //The sample "Conventions" of model-configuration.md, as the page shows it.
 namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
 {
+    //sample: ModelConfiguration16
     public class CustomerOrder
     {
         public int Code { get; set; }
@@ -272,16 +411,21 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
 
         public string? DeliveryNote { get; set; }
     }
+    //end sample
 
     public static class ConventionSamples
     {
-        public static IDatabaseBuilder AddShopDatabase(this IServiceCollection services, string connectionString)
-            => services.AddPostgreSqlDatabase(o => o.ConnectionString = connectionString)
+        public static void AddShopDatabase(this IServiceCollection services, string connectionString)
+        {
+            //sample: ModelConfiguration17
+            services.AddPostgreSqlDatabase(o => o.ConnectionString = connectionString)
                 .Conventions(c => c
                     .TableName(type => NamingConventions.SnakeCase(type.Name))
                     .ColumnName(property => NamingConventions.SnakeCase(property.Name))
                     .Key(property => property.Name == "Code")
                     .DefaultStringLength(80));
+            //end sample
+        }
     }
 
     [Collection(PostgreSqlGroup.Name)]
