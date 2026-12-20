@@ -104,22 +104,27 @@ namespace cl2j.Database.Descriptors
         {
             var attribute = column.ColumnAttribute;
             var name = NameOf(column.Property);
+            var prefixed = PrefixedGenerator(attribute, name);
 
             switch (attribute.KeySource)
             {
-                case KeySource.Default when attribute.KeyGenerator is null:
+                case KeySource.Default when attribute.KeyGenerator is null && prefixed is null:
                     column.KeySource = !composite && IsServerType(column, formatter) ? KeySource.Server : KeySource.Caller;
                     break;
 
                 case KeySource.Default:
                 case KeySource.Generator:
                     column.KeySource = KeySource.Generator;
-                    column.KeyGenerator = CreateGenerator(attribute.KeyGenerator ?? throw new DatabaseException($"{name}: KeySource = Generator needs a KeyGenerator."), column, formatter, code);
+                    column.KeyGenerator = prefixed is not null
+                        ? Serve(prefixed, typeof(PrefixedStringKeyGenerator), column)
+                        : CreateGenerator(attribute.KeyGenerator ?? throw new DatabaseException($"{name}: KeySource = Generator needs a KeyGenerator or a KeyPrefix."), column, formatter, code);
                     break;
 
                 case KeySource.Caller:
                     column.KeySource = KeySource.Caller;
-                    column.KeyGenerator = attribute.KeyGenerator is null ? null : CreateGenerator(attribute.KeyGenerator, column, formatter, code);
+                    column.KeyGenerator = prefixed is not null
+                        ? Serve(prefixed, typeof(PrefixedStringKeyGenerator), column)
+                        : attribute.KeyGenerator is null ? null : CreateGenerator(attribute.KeyGenerator, column, formatter, code);
                     break;
 
                 case KeySource.Server:
@@ -158,9 +163,38 @@ namespace cl2j.Database.Descriptors
                 ? code.KeyGenerator ?? ((RelationalCommandBuilder)formatter).ConfiguredKeyGenerators![type]
                 : AttributeGenerator(type, formatter, name);
 
+            return Serve(generator, type, column);
+        }
+
+        //The generator the attribute's KeyPrefix and KeyOrdering declare, null when it declares none.
+        //What cannot go with a prefix, or an ordering without one, is refused here.
+        private static PrefixedStringKeyGenerator? PrefixedGenerator(ColumnAttribute attribute, string name)
+        {
+            if (attribute.KeyPrefix is null)
+                return attribute.KeyOrdering == KeyOrdering.TimeOrdered
+                    ? null
+                    : throw new DatabaseException($"{name}: KeyOrdering says how the digits after a KeyPrefix are made, and there is no KeyPrefix.");
+            if (attribute.KeyGenerator is not null)
+                throw new DatabaseException($"{name}: KeyPrefix and KeyGenerator both say what makes the key: declare one.");
+            if (attribute.KeySource == KeySource.Server)
+                throw new DatabaseException($"{name}: a key the server supplies takes no KeyPrefix.");
+            if (!Enum.IsDefined(attribute.KeyOrdering))
+                throw new DatabaseException($"{name}: {(int)attribute.KeyOrdering} is not a KeyOrdering.");
+
+            return new PrefixedStringKeyGenerator(attribute.KeyPrefix, attribute.KeyOrdering);
+        }
+
+        //A generator the column can use: it makes the type of the property, or the one its handler
+        //stores, and a prefixed key fits the length of the column, whoever declared it.
+        private static IKeyGenerator Serve(IKeyGenerator generator, Type type, ColumnDescriptor column)
+        {
+            var name = NameOf(column.Property);
             var property = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
             if (generator.KeyType != property && generator.KeyType != column.TypeHandler?.StoredType)
                 throw new DatabaseException($"{name}: the KeyGenerator '{type.Name}' makes a '{generator.KeyType.Name}', which is neither a '{property.Name}' nor what a type handler stores one as.");
+
+            if (generator is PrefixedStringKeyGenerator prefixed && column.Length > 0 && prefixed.KeyLength > column.Length)
+                throw new DatabaseException($"{name}: a key of the prefix '{prefixed.Prefix}' and 32 digits is {prefixed.KeyLength} characters, which does not fit the Length of {column.Length}. Raise the Length, or shorten the prefix.");
 
             return generator;
         }
@@ -228,7 +262,9 @@ namespace cl2j.Database.Descriptors
             Default = attribute.Default,
             IsKey = attribute.IsKey,
             KeySource = attribute.KeySource,
-            KeyGenerator = attribute.KeyGenerator
+            KeyGenerator = attribute.KeyGenerator,
+            KeyPrefix = attribute.KeyPrefix,
+            KeyOrdering = attribute.KeyOrdering
         };
 
         private static TableDescriptor InternalCreate(Type type, IDatabaseFormatter formatter)
@@ -279,7 +315,7 @@ namespace cl2j.Database.Descriptors
                     Default = NullIfEmpty(attribute.Default),
                     ForeignKey = code?.ForeignKey ?? (foreignKey is null ? null : new ColumnForeignKey(foreignKey.Name, foreignKey.ReferenceTable, foreignKey.ReferenceField, foreignKey.ReferenceSchema)),
                     ForeignKeyNamedInCode = code?.ForeignKey is not null,
-                    IsKey = attribute.IsKey || attribute.KeySource != KeySource.Default || attribute.KeyGenerator is not null
+                    IsKey = attribute.IsKey || attribute.KeySource != KeySource.Default || attribute.KeyGenerator is not null || attribute.KeyPrefix is not null
                 });
             }
 

@@ -18,21 +18,22 @@ namespace cl2j.Database.Tests
             .Where(p => p.CanWrite)
             .ToArray();
 
-        private static ColumnDescriptor Column(string property)
-            => TableDescriptorFactory.Create(typeof(RaRow), new TestProviderCommandBuilder().DatabaseFormatter)
+        private static ColumnDescriptor Column(string property, Type? type = null)
+            => TableDescriptorFactory.Create(type ?? typeof(RaRow), new TestProviderCommandBuilder().DatabaseFormatter)
                 .Columns.Single(c => c.Property.Name == property);
 
         [Theory]
-        [InlineData(nameof(RaRow.Code))]
-        [InlineData(nameof(RaRow.Payload))]
-        public void Every_member_of_the_attribute_is_carried_by_the_resolved_attribute(string property)
+        [InlineData(typeof(RaRow), nameof(RaRow.Code))]
+        [InlineData(typeof(RaRow), nameof(RaRow.Payload))]
+        [InlineData(typeof(RaPrefixedRow), nameof(RaPrefixedRow.Id))]
+        public void Every_member_of_the_attribute_is_carried_by_the_resolved_attribute(Type type, string property)
         {
-            var column = Column(property);
+            var column = Column(property, type);
             var declared = column.Property.GetCustomAttribute<ColumnAttribute>()!;
 
             var resolved = column.ResolvedAttribute;
 
-            Assert.Equal(10, Members.Length);
+            Assert.Equal(12, Members.Length);
             Assert.All(Members, member => Assert.Equal(member.GetValue(declared), member.GetValue(resolved)));
         }
 
@@ -48,6 +49,13 @@ namespace cl2j.Database.Tests
         public sealed class RaKeyGenerator : KeyGenerator<string>
         {
             public override string NewKey(ColumnDescriptor column) => "ra";
+        }
+
+        [Table("RaPrefixedRow")]
+        private sealed class RaPrefixedRow
+        {
+            [Column(Name = "Id", Length = 40, KeyPrefix = "ra_", KeyOrdering = KeyOrdering.Random)]
+            public string Id { get; set; } = "";
         }
 
         [Table("RaRow")]

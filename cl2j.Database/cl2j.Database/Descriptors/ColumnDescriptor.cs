@@ -140,7 +140,9 @@ namespace cl2j.Database.Descriptors
             Json = Json,
             Default = Default ?? string.Empty,
             KeySource = ColumnAttribute.KeySource,
-            KeyGenerator = ColumnAttribute.KeyGenerator
+            KeyGenerator = ColumnAttribute.KeyGenerator,
+            KeyPrefix = ColumnAttribute.KeyPrefix,
+            KeyOrdering = ColumnAttribute.KeyOrdering
         };
 
         /// <summary>

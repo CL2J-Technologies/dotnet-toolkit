@@ -1259,6 +1259,30 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
     }
     //end sample
 
+    //sample: KeysPrefix1
+    [Table("PrefixedInvoice")]
+    public sealed class PrefixedInvoice
+    {
+        // The digits after the prefix are in the order the keys were made.
+        [Column(Name = "Id", KeyPrefix = "inv_", Length = 36)]
+        public string Id { get; set; } = null!;
+
+        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        public decimal Total { get; set; }
+    }
+
+    [Table("PrefixedReceipt")]
+    public sealed class PrefixedReceipt
+    {
+        // Random digits, as 6.x made them.
+        [Column(Name = "Id", KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
+        public string Id { get; set; } = null!;
+
+        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        public decimal Total { get; set; }
+    }
+    //end sample
+
     //sample: Keys11
     [Table("CallerWithGenerator")]
     public sealed class CallerWithGeneratorRow
@@ -1374,6 +1398,15 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             var order = new PrefixedOrder { Total = 10m };
             await database.Table<PrefixedOrder>().Insert(order);
             // order.Id == "ord_" + 32 hexadecimal characters, e.g. "ord_018f4c3a9b0d7c2e8a1f5d6b7c8e9f01"
+            //end sample
+        }
+
+        public static void KeysPrefix2(IServiceCollection services, string connectionString)
+        {
+            //sample: KeysPrefix2
+            services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+                .Entity<PrefixedInvoice>(e => e.Key(x => x.Id).Prefixed("inv_"))
+                .Entity<PrefixedReceipt>(e => e.Key(x => x.Id).Prefixed("rcp_", KeyOrdering.Random));
             //end sample
         }
 

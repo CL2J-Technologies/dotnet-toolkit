@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Transactions;
+using cl2j.Database.Configuration;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Databases;
 using Microsoft.Extensions.Configuration;
@@ -432,6 +433,18 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
         public decimal Weight { get; set; }
     }
 
+    [Table("Parcel")]
+    public sealed class Parcel
+    {
+        //sample: PrefixedKeyOnTheAttribute
+        [Column(Name = "Id", KeyPrefix = "prc_", KeyOrdering = KeyOrdering.Random, Length = 40)]
+        public string Id { get; set; } = null!;
+        //end sample
+
+        [Column(Name = "Weight", Length = 10, Decimals = 2)]
+        public decimal Weight { get; set; }
+    }
+
     public sealed class InvoiceKeys : KeyGenerator<string>
     {
         private readonly PrefixedStringKeyGenerator prefixed = new("inv_");
@@ -623,7 +636,7 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
         {
             //sample: GeneratedKeyInCode
             services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
-                .Entity<Order>(e => e.Key(x => x.Id).Generated(new PrefixedStringKeyGenerator("ord_")));
+                .Entity<Order>(e => e.Key(x => x.Id).Prefixed("ord_", KeyOrdering.Random));
             //end sample
         }
 
@@ -1093,7 +1106,7 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
         #region Keys
 
         [Fact]
-        public async Task The_prefixed_key_in_code_makes_a_prefix_and_a_version_7_guid_in_N_form()
+        public async Task The_prefixed_key_in_code_makes_the_prefix_and_a_random_guid_in_N_form_as_6x_did()
         {
             var services = new ServiceCollection();
             MigrationPages.GeneratedKeyInCode(services, "Server=a;Database=x");
@@ -1101,7 +1114,19 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
 
             var key = await provider.GetRequiredService<IDatabase>().Table<Order>().NewKey<string>(Token);
 
-            AssertPrefixedVersion7("ord_", key);
+            AssertPrefixedRandom("ord_", key);
+        }
+
+        [Fact]
+        public async Task The_prefix_on_the_attribute_generates_on_insert_with_the_random_digits_it_asks_for()
+        {
+            var connection = new RecordingDbConnection();
+            var database = new SingleConnectionDatabase(new MigrationBuilder(), connection);
+            var parcel = new Parcel { Id = "set-before", Weight = 3m };
+
+            await database.Table<Parcel>().Insert(parcel, Token);
+
+            AssertPrefixedRandom("prc_", parcel.Id);
         }
 
         [Fact]
@@ -1158,9 +1183,17 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             var column = typeof(ColumnAttribute);
 
             Assert.Null(column.GetProperty("Key"));
-            Assert.Null(column.GetProperty("KeyPrefix"));
+            //KeyPrefix is back in 7.0, as a generated string key: PrefixedKeyTests.
             Assert.Null(typeof(IDatabase).Assembly.GetType("cl2j.Database.DataAnnotations.KeyType"));
             Assert.Null(typeof(IDatabase).Assembly.GetType("cl2j.Database.CommandBuilders.IIdentifierGenerator"));
+        }
+
+        private static void AssertPrefixedRandom(string prefix, string key)
+        {
+            Assert.StartsWith(prefix, key, StringComparison.Ordinal);
+            var digits = key[prefix.Length..];
+            Assert.Matches("^[0-9a-f]{32}$", digits);
+            Assert.Equal('4', digits[12]);
         }
 
         private static void AssertPrefixedVersion7(string prefix, string key)
@@ -1569,7 +1602,6 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
         //The names 6.x had and 7.0 removed, as patterns: a page names none of them, except on a line that says <!-- changed in 7.0 -->.
         [Theory]
         [InlineData(@"\bKeyType\b")]
-        [InlineData(@"\bKeyPrefix\b")]
         [InlineData(@"\bIIdentifierGenerator\b")]
         [InlineData(@"\bIdentifierGenerator\b")]
         [InlineData(@"GuidIdentifierGenerator")]
