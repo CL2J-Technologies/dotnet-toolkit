@@ -331,7 +331,7 @@ namespace cl2j.Database
 
             await using var cmd = context.CreateCommand(sql);
             if (param is not null)
-                cmd.CreateObjectParameters(param, false, commandBuilder);
+                cmd.CreateObjectParameters(param, null, commandBuilder);
             var result = await cmd.ExecuteNonQueryAsync(cancellationToken);
             return result;
         }
@@ -340,8 +340,9 @@ namespace cl2j.Database
 
         #region Query
 
-        //isFilter: the statement is the library's, written from the properties of param.
-        internal static async Task<List<T>> ReadRows<T>(OperationContext context, string sql, object? param, bool isFilter, CancellationToken cancellationToken)
+        //filtered: the table the statement is written for, when it is the library's, written from the
+        //properties of param; null for raw SQL.
+        internal static async Task<List<T>> ReadRows<T>(OperationContext context, string sql, object? param, TableDescriptor? filtered, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(sql);
 
@@ -352,15 +353,15 @@ namespace cl2j.Database
 
             await using var cmd = context.CreateCommand(sql);
             if (param is not null)
-                cmd.CreateObjectParameters(param, isFilter, commandBuilder);
+                cmd.CreateObjectParameters(param, filtered, commandBuilder);
             await using var reader = await cmd.ExecuteReaderAsync(ReadBehavior, cancellationToken);
 
             var results = await reader.Read<T>(tableDescriptor);
             return results;
         }
 
-        //isFilter: as in ReadRows.
-        internal static async IAsyncEnumerable<T> StreamRows<T>(OperationContext context, string sql, object? param, bool isFilter, [EnumeratorCancellation] CancellationToken cancellationToken)
+        //filtered: as in ReadRows.
+        internal static async IAsyncEnumerable<T> StreamRows<T>(OperationContext context, string sql, object? param, TableDescriptor? filtered, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(sql);
 
@@ -372,7 +373,7 @@ namespace cl2j.Database
             //Disposed in reverse order when the enumeration ends, however it ends.
             await using var cmd = context.CreateCommand(sql);
             if (param is not null)
-                cmd.CreateObjectParameters(param, isFilter, commandBuilder);
+                cmd.CreateObjectParameters(param, filtered, commandBuilder);
 
             //Default access, not SequentialAccess: a row reader resolves each column's ordinal by name,
             //reads the columns in the order of the type (not of the result set), and checks IsDBNull
@@ -429,7 +430,7 @@ namespace cl2j.Database
 
             await using var cmd = context.CreateCommand(sql);
             if (param is not null)
-                cmd.CreateObjectParameters(param, false, commandBuilder);
+                cmd.CreateObjectParameters(param, null, commandBuilder);
             await using var reader = await cmd.ExecuteReaderAsync(ReadSingleBehavior, cancellationToken);
 
             return await reader.ReadSingle<T>(tableDescriptor);
@@ -443,7 +444,7 @@ namespace cl2j.Database
             var statement = view.For(commandBuilder).SelectBy(param.GetType());
 
             await using var cmd = context.CreateCommand(statement.Text);
-            cmd.CreateObjectParameters(param, true, commandBuilder);
+            cmd.CreateObjectParameters(param, statement.TableDescriptor, commandBuilder);
 
             await using var reader = await cmd.ExecuteReaderAsync(ReadSingleBehavior, cancellationToken);
 
@@ -547,12 +548,14 @@ namespace cl2j.Database
             CreateKeyParameters(command, t!, tableDescriptor, commandBuilder);
         }
 
-        //A filter fills a statement written with the parameter names of its columns. Raw SQL was
-        //written by the caller, with the names of the properties. A Sql(...) statement was rendered
+        //A filter fills a statement written with the parameter names of its columns, and each of its
+        //properties is bound as the column of the table it filters on, when it names one: that column
+        //knows its type, its length and its handler, which the property of an anonymous object does
+        //not. Raw SQL was written by the caller, with the names of the properties. A Sql(...) statement was rendered
         //with the names of its parameters, each bound with the column its hole has (the one a
         //property of the same type has in a parameter object), so that a handler converts and
         //prepares it, and a null is declared from the type of its hole.
-        private static void CreateObjectParameters(this DbCommand command, object param, bool isFilter, ICommandBuilder commandBuilder)
+        private static void CreateObjectParameters(this DbCommand command, object param, TableDescriptor? filtered, ICommandBuilder commandBuilder)
         {
             if (param is RenderedSql rendered)
             {
@@ -563,7 +566,25 @@ namespace cl2j.Database
 
             var tableDescriptor = TableDescriptorFactory.Create(param.GetType(), commandBuilder.DatabaseFormatter);
             foreach (var column in tableDescriptor.Columns)
-                command.CreateParameter(column, column.Property.GetValue(param, null), isFilter ? column.ParameterName : column.ObjectParameterName, commandBuilder);
+            {
+                var value = column.Property.GetValue(param, null);
+                if (filtered is null)
+                    command.CreateParameter(column, value, column.ObjectParameterName, commandBuilder);
+                else if (filtered.Columns.FirstOrDefault(c => c.Name == column.Name) is { } filteredColumn)
+                    BindFiltered(command, commandBuilder, column.ParameterName, filteredColumn, value);
+                else
+                    command.CreateParameter(column, value, column.ParameterName, commandBuilder);
+            }
+        }
+
+        //The value of a filter, bound as the column it is compared with. Not as a value to write:
+        //nothing here is the default of a column.
+        private static void BindFiltered(DbCommand command, ICommandBuilder commandBuilder, string name, ColumnDescriptor column, object? value)
+        {
+            if (column.Json)
+                Bind(command, commandBuilder, name, column, ToJsonString(value), DbType.String);
+            else
+                Bind(command, commandBuilder, name, column, value);
         }
 
         private static void CreateKeyParameters<T>(this DbCommand command, T t, TableDescriptor tableDescriptor, ICommandBuilder commandBuilder)

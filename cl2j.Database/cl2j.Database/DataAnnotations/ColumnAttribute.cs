@@ -75,5 +75,23 @@ namespace cl2j.Database.DataAnnotations
         ///     serves operations from several threads at once: it must be thread-safe.
         /// </summary>
         public Type? KeyGenerator { get; set; }
+
+        /// <summary>
+        ///     The key is a string made of this prefix and 32 hexadecimal digits, generated: a
+        ///     <see cref="PrefixedStringKeyGenerator"/>, which is what 6.x made for a prefix. Setting it
+        ///     makes the column a key, generated unless <see cref="KeySource"/> is
+        ///     <see cref="Keys.KeySource.Caller"/>, where it only serves <c>NewKey</c>. An empty prefix
+        ///     gives the 32 digits alone. The prefix and the digits have to fit <see cref="Length"/>
+        ///     (checked when the table is described). It cannot be declared with
+        ///     <see cref="KeyGenerator"/>, with <see cref="Keys.KeySource.Server"/>, or on a key that is
+        ///     not a string. <see cref="KeyOrdering"/> says how the digits are made.
+        /// </summary>
+        public string? KeyPrefix { get; set; }
+
+        /// <summary>
+        ///     How the digits after <see cref="KeyPrefix"/> are made: in time order (the default), or at
+        ///     random as 6.x made them. Declaring it without a <see cref="KeyPrefix"/> is refused.
+        /// </summary>
+        public KeyOrdering KeyOrdering { get; set; }
     }
 }

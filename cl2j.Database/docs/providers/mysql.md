@@ -22,6 +22,16 @@ validates the options when the host starts, and has a named overload for several
 factory of a [derived command builder](implementing-a-provider.md#registering-it). See
 [Getting started](../getting-started.md#3-wire-it-up).
 
+Options that come from the configuration of the application are set with the `IServiceProvider`: the lambda takes it
+first. It runs once, when the options of that database are first needed (at host start, where they are validated, else
+when the database is first resolved), so a value bound after the registration is read. A named overload takes it the same way, and so does the one that
+registers a derived command builder.
+
+<!-- compiled: ProvidersMysql3 -->
+```csharp
+services.AddMySqlDatabase((provider, o) => o.ConnectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("Orders"));
+```
+
 A type with no schema lives in the database of the connection (`DATABASE()`): MySQL calls a database
 what SQL Server calls a schema. Names are quoted with backticks.
 

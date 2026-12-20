@@ -298,7 +298,7 @@ and `The_trace_and_the_failures_of_a_use_session_go_to_the_logger_and_levels_of_
 ## Limits
 
 - No nested transactions or savepoints; use the `DbTransaction` of `session.Transaction` directly.
-- No ambient `TransactionScope` support.
+- No library support for an ambient `TransactionScope` on a session, which has its own transaction. The calls made on `IDatabase` inside a scope do run in it: see [Transactions](transactions.md#limits).
 - A session's raw SQL, `Sql(...)` and table views take no `DbTransaction` argument: the session's own is used.
 
 See also [Queries](queries.md#on-a-session) and [Interpolated SQL](queries.md#interpolated-sql-sql),

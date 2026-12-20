@@ -74,7 +74,7 @@ namespace cl2j.Database.Databases
             try
             {
                 var sw = Stopwatch.StartNew();
-                var list = await ConnectionExtensions.ReadRows<T>(Context, sql, param, false, cancellationToken);
+                var list = await ConnectionExtensions.ReadRows<T>(Context, sql, param, null, cancellationToken);
                 Context.Trace($"Query<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
                 return list;
             }
@@ -99,7 +99,7 @@ namespace cl2j.Database.Databases
         }
 
         public IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
-            => DatabaseStream.Logged(ConnectionExtensions.StreamRows<T>(Context, sql, param, false, cancellationToken), ex => Log(ex, $"QueryStream<{typeof(T).Name}>", sql, param), cancellationToken);
+            => DatabaseStream.Logged(ConnectionExtensions.StreamRows<T>(Context, sql, param, null, cancellationToken), ex => Log(ex, $"QueryStream<{typeof(T).Name}>", sql, param), cancellationToken);
 
         public async Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default)
         {

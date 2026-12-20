@@ -168,8 +168,8 @@ namespace cl2j.Database.Tests
 
             await ConnectionExtensions.Execute(context, Sql, new { Id = 3 }, Token);
             await ConnectionExtensions.ReadRow<Parcel>(context, Sql, new { Id = 3 }, Token);
-            await ConnectionExtensions.ReadRows<Parcel>(context, Sql, null, false, Token);
-            await Drain(ConnectionExtensions.StreamRows<Parcel>(context, Sql, new { Id = 3 }, false, Token));
+            await ConnectionExtensions.ReadRows<Parcel>(context, Sql, null, null, Token);
+            await Drain(ConnectionExtensions.StreamRows<Parcel>(context, Sql, new { Id = 3 }, null, Token));
 
             Assert.Equal(4, connection.Commands.Count);
             Assert.All(connection.Commands, command => Assert.Same(transaction, command.Transaction));
