@@ -33,8 +33,25 @@ Build after each step: the compiler lists what is left.
 | Every package targets `net10.0` only. | An application on .NET 8 or 9 (out of support since 2026-11-10) stays on 6.x. |
 | `cl2j.Database` no longer depends on `Microsoft.Extensions.Hosting.Abstractions`. Only `UseDatabase(IHost)` used it, and that is removed. | A project that used the `IHost` types through this package references `Microsoft.Extensions.Hosting` itself. |
 | `cl2j.Database` depends on `Microsoft.Extensions.Logging` 11.x, up from 10.x. | Keep the application's own `Microsoft.Extensions.*` packages at 11 or later: NuGet reports a package downgrade otherwise. |
+| Every `cl2j.*` package moves to 7.0 together. | `cl2j.Database` 7.0 needs `cl2j.Tooling` 7.0 or later, and each provider package needs `cl2j.Database` 7.0. A project that moves only `cl2j.Database*` and keeps another `cl2j.*` package at 6.x (`cl2j.Tooling` pinned directly, for one) fails restore with `NU1605`, a package downgrade. Move every `cl2j.*` reference of the solution in one change, and read the `NU1605` messages for the dependencies the other packages of the family need in turn. |
+| Dependabot opens one pull request for each package. | Each one fails restore with `NU1605` for the same reason, since no package of the family can move alone. Group the family in `.github/dependabot.yml`, shown below. |
+| `Microsoft.Data.SqlClient` 8 needs `System.Security.Cryptography.Pkcs` 10.0.15 or later. | A project that pins an older `System.Security.Cryptography.Pkcs` (to lift a vulnerability of the 6.x driver, for instance) fails restore with `NU1605`: remove the pin, or raise it to 10.0.15 or later. |
 | The three drivers move to a new major. | See [Drivers](#9-drivers). |
 | `cl2j.Database.PostgreSql` now has a package page of its own, like the SQL Server and MySQL ones. | Nothing. |
+
+A Dependabot group that moves the family in one pull request:
+
+```yaml
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      cl2j:
+        patterns:
+          - "cl2j.*"
+```
 
 ## 2. Wiring
 
@@ -50,15 +67,18 @@ Build after each step: the compiler lists what is left.
 | `CommandBuilderFactory.Register`, `GetCommandBuilder` | The type is gone. A database owns its command builder. |
 | `ConnectionExtensions.Logger`, `ConnectionExtensions.DatabaseOptions`, `connection.GetDatabaseOptions()` (the static `DatabaseConnectionContext`) | Gone. The options and the logger are those of the database: `DatabaseOptions` of its registration, the `cl2j.Database` category of the container's `ILoggerFactory`. |
 
+The most common 6.x wiring used all four, in this order:
+
 <!-- 6.x, text only -->
 ```csharp
-services.AddDatabase(o => o.ConnectionString = connectionString);
-services.AddSingleton<IDatabase>(sp => new SqlServerDatabase(connectionString, options, logger));
-SqlServer.Register();
-host.UseDatabase();
+SqlServer.Register();                                                                  // the static registration of the provider
+builder.Services.AddDatabase(o => o.ConnectionString = connectionString);              // the options
+builder.Services.AddSingleton<IDatabase>(sp => new SqlServerDatabase(connectionString, options, logger));   // the database, by hand
+var app = builder.Build();
+app.UseDatabase();                                                                     // reads the registry
 ```
 
-7.0, one call:
+7.0, one call that replaces the four, and nothing to do after the host is built:
 
 <!-- compiled: Wiring -->
 ```csharp
@@ -104,6 +124,18 @@ public sealed class ReportService(IDatabase primary, [FromKeyedServices("replica
 
 A name can be used once, and a named registration does not provide the unnamed `IDatabase`. Each database keeps
 its own options (`IOptionsMonitor<DatabaseOptions>.Get("replica")`), logger and command builder.
+
+### A host that never uses a database
+
+The options are validated when the host starts, and a registration with no `ConnectionString`, named or not, stops the host with an
+`OptionsValidationException` that names the database. 6.x failed at the first query, so a test host that never touched a
+database started anyway; in 7.0 it needs a placeholder, which nothing connects to until a query runs. Set it after the
+registration, and the connection string of the real one wins when there is one:
+
+<!-- compiled: PlaceholderConnectionString -->
+```csharp
+services.PostConfigure<DatabaseOptions>("orders", o => o.ConnectionString ??= "Server=localhost;Database=unused");
+```
 
 ### Options that come from the configuration
 
@@ -262,6 +294,8 @@ attribute at all:
 
 <!-- compiled: GeneratedKeyInCode -->
 ```csharp
+using cl2j.Database.Keys;
+
 services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
     .Entity<Order>(e => e.Key(x => x.Id).Generated(new PrefixedStringKeyGenerator("ord_")));
 ```
@@ -271,6 +305,9 @@ services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
 
 <!-- compiled: ShipmentKeys -->
 ```csharp
+using cl2j.Database.Descriptors;
+using cl2j.Database.Keys;
+
 public sealed class ShipmentKeys : KeyGenerator<string>
 {
     private readonly PrefixedStringKeyGenerator prefixed = new("shp_");
@@ -317,6 +354,9 @@ var invoice = new Invoice { Id = await database.NewKey<Invoice>() };
 
 <!-- compiled: CallerKey -->
 ```csharp
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Keys;
+
 [Column(Name = "Id", KeySource = KeySource.Caller, KeyGenerator = typeof(InvoiceKeys), Length = 40)]
 public string Id { get; set; } = null!;
 ```
@@ -355,6 +395,9 @@ type of the key, and name it on the attribute or in code:
 
 <!-- compiled: SnowflakeKeys -->
 ```csharp
+using cl2j.Database.Descriptors;
+using cl2j.Database.Keys;
+
 public sealed class SnowflakeKeys : KeyGenerator<long>
 {
     private long last;
@@ -432,6 +475,20 @@ await transaction.Commit();
 ```
 
 Disposing a transaction session without `Commit` rolls back.
+
+**An ambient `TransactionScope` still works.** The calls made on `IDatabase` inside it, `Table<T>()` and raw SQL, run in the
+transaction of the scope, and are rolled back when the scope is disposed without `Complete`. The library does
+nothing for it: the driver enlists the connection each call opens. Create the scope with
+`TransactionScopeAsyncFlowOption.Enabled`, or an `await` loses it. A `BulkInsert` inside a scope is the exception:
+see [Bulk insert](bulk-insert.md#failures-and-cancellation).
+
+<!-- compiled: AmbientScope -->
+```csharp
+using var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
+await database.Table<Order>().Insert(order);
+await database.Execute("UPDATE [Customer] SET [Balance] = [Balance] - @total WHERE [Id] = @customerId", new { total = order.Total, customerId });
+scope.Complete();
+```
 
 <!-- compiled: UseAConnection -->
 ```csharp
@@ -612,7 +669,8 @@ from the reader it is given ([Writing or extending a provider](#10-writing-or-ex
 
 ## 8. Testing and fakes
 
-A class that implements `IDatabase` or `IDatabaseSession` itself, a decorator or a fake, has two things to do in 7.0.
+A class that implements `IDatabase` or `IDatabaseSession` itself, a decorator or a fake, has two things to do in 7.0. A fake
+made with `DispatchProxy` has them only if its callers use them: see the second one.
 
 **Add the token to the raw-SQL members.** `Execute`, `Query<T>` and `QuerySingle<T>` of `IDatabase` take a
 `CancellationToken cancellationToken = default` as their last parameter: a class that implements `IDatabase` declares it
@@ -621,6 +679,10 @@ and forwards it (the sample below does).
 **Implement `Table<T>()` and `Table<T>(name, schema)`.** In 6.x a fake answered the entity members of
 `IDatabase` (`Insert<T>`, `Query<T>`, ...). Those are gone, and the table operations are on the view, so a fake answers
 `Table<T>()` with a fake view. `IDatabaseTable<T>` is an interface: nothing about the real database is needed.
+This is required of a class that implements `IDatabase`, which does not compile without the two members. A fake made
+with `DispatchProxy`, as below, has no member to implement: it answers a `Table<T>()` call only if its callers make
+one, and a fake whose callers never use a table operation (raw SQL only, or no database call at all) has nothing to add
+for 7.0.
 
 <!-- compiled: FakeOrderTable -->
 ```csharp

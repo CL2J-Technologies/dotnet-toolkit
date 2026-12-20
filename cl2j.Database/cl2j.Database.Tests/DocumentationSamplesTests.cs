@@ -1,8 +1,10 @@
 using System.Data;
 using System.Data.Common;
+using System.Transactions;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Databases;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -566,6 +568,13 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             //end sample
         }
 
+        public static void PlaceholderConnectionString(IServiceCollection services)
+        {
+            //sample: PlaceholderConnectionString
+            services.PostConfigure<DatabaseOptions>("orders", o => o.ConnectionString ??= "Server=localhost;Database=unused");
+            //end sample
+        }
+
         public static SqlServerDatabase HandBuilt(string connectionString, DatabaseOptions options, ILogger logger)
         {
             //sample: HandBuilt
@@ -656,6 +665,16 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             await transaction.Table<Order>().Insert(order);
             await transaction.Execute("UPDATE [Customer] SET [Balance] = [Balance] - @total WHERE [Id] = @customerId", new { total = order.Total, customerId });
             await transaction.Commit();
+            //end sample
+        }
+
+        public static async Task AmbientScope(IDatabase database, Order order, string customerId)
+        {
+            //sample: AmbientScope
+            using var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
+            await database.Table<Order>().Insert(order);
+            await database.Execute("UPDATE [Customer] SET [Balance] = [Balance] - @total WHERE [Id] = @customerId", new { total = order.Total, customerId });
+            scope.Complete();
             //end sample
         }
 
@@ -885,7 +904,8 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
                 var code = new List<string>();
                 for (i++; lines[i].Trim() != "```"; i++)
                     code.Add(lines[i]);
-                found.Add(new Snippet(i + 1, marker, Normalize(code)));
+                //A using directive is for the reader: the sample has the usings of its file.
+                found.Add(new Snippet(i + 1, marker, Normalize(code.Where(l => !Regex.IsMatch(l.Trim(), @"^using\s+[\w.]+;$")))));
             }
 
             return found;
@@ -962,6 +982,22 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             configuration["ConnectionStrings:Replica"] = "Server=b;Database=x";
             using var later = services.BuildServiceProvider();
             Assert.Equal("Server=b;Database=x", later.GetRequiredService<IOptionsMonitor<DatabaseOptions>>().Get("replica").ConnectionString);
+        }
+
+        [Fact]
+        public async Task A_named_database_with_no_connection_string_stops_the_host_unless_it_has_a_placeholder()
+        {
+            using var stopped = new HostBuilder().ConfigureServices(s => s.AddSqlServerDatabase("orders", _ => { })).Build();
+            await Assert.ThrowsAsync<OptionsValidationException>(() => stopped.StartAsync(Token));
+
+            using var host = new HostBuilder().ConfigureServices(s =>
+            {
+                s.AddSqlServerDatabase("orders", _ => { });
+                MigrationPages.PlaceholderConnectionString(s);
+            }).Build();
+            await host.StartAsync(Token);
+            Assert.NotNull(host.Services.GetRequiredKeyedService<IDatabase>("orders"));
+            await host.StopAsync(Token);
         }
 
         [Fact]
