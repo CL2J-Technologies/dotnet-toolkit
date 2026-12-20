@@ -105,6 +105,27 @@ public sealed class ReportService(IDatabase primary, [FromKeyedServices("replica
 A name can be used once, and a named registration does not provide the unnamed `IDatabase`. Each database keeps
 its own options (`IOptionsMonitor<DatabaseOptions>.Get("replica")`), logger and command builder.
 
+### Options that come from the configuration
+
+A registration that has to read the configuration of the application, such as a replica whose connection string
+may or may not be set, does not have to decide when it is called: a lambda that takes the `IServiceProvider` first
+sets the options with the services of the application. It runs once for each database, when its options are first
+needed: at host start, where they are validated, else when the database is first resolved. Every provider has it, named
+and unnamed.
+
+Options are validated at start and a connection string is required, so a replica that is not configured reads the
+primary's:
+
+<!-- compiled: ReplicaFromConfiguration -->
+```csharp
+services.AddSqlServerDatabase((provider, o) => o.ConnectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("Primary"));
+services.AddSqlServerDatabase("replica", (provider, o) =>
+{
+    var configuration = provider.GetRequiredService<IConfiguration>();
+    o.ConnectionString = configuration.GetConnectionString("Replica") ?? configuration.GetConnectionString("Primary");
+});
+```
+
 ## 3. Entity calls move to the table view
 
 The entity members of `IDatabase` are removed: `Insert<T>`, `Update<T>`, `Update<T, TValue>`, `DeleteKey<T>`,

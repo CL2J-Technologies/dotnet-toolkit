@@ -2,7 +2,9 @@ using System.Data;
 using System.Data.Common;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Databases;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 using cl2j.Database.Keys;
 
@@ -552,6 +554,18 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             //end sample
         }
 
+        public static void ReplicaFromConfiguration(IServiceCollection services)
+        {
+            //sample: ReplicaFromConfiguration
+            services.AddSqlServerDatabase((provider, o) => o.ConnectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("Primary"));
+            services.AddSqlServerDatabase("replica", (provider, o) =>
+            {
+                var configuration = provider.GetRequiredService<IConfiguration>();
+                o.ConnectionString = configuration.GetConnectionString("Replica") ?? configuration.GetConnectionString("Primary");
+            });
+            //end sample
+        }
+
         public static SqlServerDatabase HandBuilt(string connectionString, DatabaseOptions options, ILogger logger)
         {
             //sample: HandBuilt
@@ -928,6 +942,26 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             Assert.NotSame(primary, replica);
             Assert.IsType<PostgreSqlDatabase>(reporting);
             Assert.NotNull(provider.GetRequiredService<ReportService>());
+        }
+
+        [Fact]
+        public void The_replica_sample_reads_the_configuration_when_the_database_is_resolved()
+        {
+            var services = new ServiceCollection();
+            var configuration = new ConfigurationManager();
+            services.AddSingleton<IConfiguration>(configuration);
+            MigrationPages.ReplicaFromConfiguration(services);
+            configuration["ConnectionStrings:Primary"] = "Server=a;Database=x";
+            using var provider = services.BuildServiceProvider();
+
+            Assert.IsType<SqlServerDatabase>(provider.GetRequiredService<IDatabase>());
+            Assert.IsType<SqlServerDatabase>(provider.GetRequiredKeyedService<IDatabase>("replica"));
+            var options = provider.GetRequiredService<IOptionsMonitor<DatabaseOptions>>();
+            Assert.Equal("Server=a;Database=x", options.Get("replica").ConnectionString);
+
+            configuration["ConnectionStrings:Replica"] = "Server=b;Database=x";
+            using var later = services.BuildServiceProvider();
+            Assert.Equal("Server=b;Database=x", later.GetRequiredService<IOptionsMonitor<DatabaseOptions>>().Get("replica").ConnectionString);
         }
 
         [Fact]
@@ -1778,6 +1812,13 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages.ProvidersMysql
             //end sample
         }
 
+        public static async Task ProvidersMysql3(IServiceCollection services, string connectionString)
+        {
+            //sample: ProvidersMysql3
+            services.AddMySqlDatabase((provider, o) => o.ConnectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("Orders"));
+            //end sample
+        }
+
     }
 }
 
@@ -1809,6 +1850,13 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages.ProvidersPostgresql
         {
             //sample: ProvidersPostgresql1
             services.AddPostgreSqlDatabase(o => o.ConnectionString = connectionString);   // "Host=...;Database=...;Username=...;Password=..."
+            //end sample
+        }
+
+        public static async Task ProvidersPostgresql3(IServiceCollection services, string connectionString)
+        {
+            //sample: ProvidersPostgresql3
+            services.AddPostgreSqlDatabase((provider, o) => o.ConnectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("Orders"));
             //end sample
         }
 

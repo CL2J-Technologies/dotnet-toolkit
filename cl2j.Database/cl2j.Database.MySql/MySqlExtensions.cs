@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,8 @@ namespace cl2j.Database.MySql
         /// <param name="services">The service collection.</param>
         /// <param name="configure">Sets the options. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
         /// <returns>A builder to continue configuring this database.</returns>
+        //The priority keeps a bare null for the options, which both forms could take, meaning this one.
+        [OverloadResolutionPriority(1)]
         public static IDatabaseBuilder AddMySqlDatabase(this IServiceCollection services, Action<DatabaseOptions> configure)
             => services.AddDatabaseProvider(null, configure, () => new MySqlCommandBuilder(), CreateDatabase);
 
@@ -33,10 +36,40 @@ namespace cl2j.Database.MySql
         /// <param name="name">The name of this database. Must be unique among the databases in the container.</param>
         /// <param name="configure">Sets the options. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
         /// <returns>A builder to continue configuring this database.</returns>
+        //The priority keeps a bare null for the options, which both forms could take, meaning this one.
+        [OverloadResolutionPriority(1)]
         public static IDatabaseBuilder AddMySqlDatabase(this IServiceCollection services, string name, Action<DatabaseOptions> configure)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             return services.AddDatabaseProvider(name, configure, () => new MySqlCommandBuilder(), CreateDatabase);
+        }
+
+        /// <summary>
+        ///     <see cref="AddMySqlDatabase(IServiceCollection, Action{DatabaseOptions})"/> with options set
+        ///     with the <see cref="IServiceProvider"/>, for a value that is read when the database is first
+        ///     needed and not when it is registered: a connection string of the configuration of the
+        ///     application, for instance. <paramref name="configure"/> is called once, when the options are
+        ///     first needed: when the host validates them at start, else when the database is first resolved.
+        /// </summary>
+        /// <param name="services">The service collection.</param>
+        /// <param name="configure">Sets the options, with the service provider of the application. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
+        /// <returns>A builder to continue configuring this database.</returns>
+        public static IDatabaseBuilder AddMySqlDatabase(this IServiceCollection services, Action<IServiceProvider, DatabaseOptions> configure)
+            => services.AddDatabaseProvider(null, configure, _ => new MySqlCommandBuilder(), CreateDatabase);
+
+        /// <summary>
+        ///     <see cref="AddMySqlDatabase(IServiceCollection, string, Action{DatabaseOptions})"/> with options
+        ///     set with the <see cref="IServiceProvider"/>: see
+        ///     <see cref="AddMySqlDatabase(IServiceCollection, Action{IServiceProvider, DatabaseOptions})"/>.
+        /// </summary>
+        /// <param name="services">The service collection.</param>
+        /// <param name="name">The name of this database. Must be unique among the databases in the container.</param>
+        /// <param name="configure">Sets the options, with the service provider of the application. <see cref="DatabaseOptions.ConnectionString"/> is required.</param>
+        /// <returns>A builder to continue configuring this database.</returns>
+        public static IDatabaseBuilder AddMySqlDatabase(this IServiceCollection services, string name, Action<IServiceProvider, DatabaseOptions> configure)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            return services.AddDatabaseProvider(name, configure, _ => new MySqlCommandBuilder(), CreateDatabase);
         }
 
         /// <summary>

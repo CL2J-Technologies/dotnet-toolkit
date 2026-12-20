@@ -1762,6 +1762,13 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.ProvidersSql
             //end sample
         }
 
+        public static async Task ProvidersSqlserver3(IServiceCollection services, string connectionString)
+        {
+            //sample: ProvidersSqlserver3
+            services.AddSqlServerDatabase((provider, o) => o.ConnectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("Orders"));
+            //end sample
+        }
+
     }
 }
 

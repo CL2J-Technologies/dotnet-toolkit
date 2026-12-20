@@ -76,6 +76,34 @@ namespace cl2j.Database
             Func<IServiceProvider, ICommandBuilder> commandBuilderFactory,
             Func<DatabaseOptions, ICommandBuilder, ILogger, IDatabase> databaseFactory)
         {
+            ArgumentNullException.ThrowIfNull(configure);
+            return services.AddDatabaseProvider(name, (_, options) => configure(options), commandBuilderFactory, databaseFactory);
+        }
+
+        /// <summary>
+        ///     <see cref="AddDatabaseProvider(IServiceCollection, string?, Action{DatabaseOptions}, Func{IServiceProvider, ICommandBuilder}, Func{DatabaseOptions, ICommandBuilder, ILogger, IDatabase})"/>
+        ///     with options that are set with the <see cref="IServiceProvider"/>: a value of the
+        ///     configuration of the application is read when the options are first needed, not when the
+        ///     database is registered.
+        /// </summary>
+        /// <param name="services">The service collection.</param>
+        /// <param name="name"><c>null</c> for the default database, else the name of this one.</param>
+        /// <param name="configure">
+        ///     Sets the options, with the service provider of the application. Called once, when the options
+        ///     of this database are first needed: when the host validates them at start, else when the
+        ///     database is first resolved. <see cref="DatabaseOptions.ConnectionString"/> is required.
+        /// </param>
+        /// <param name="commandBuilderFactory">Creates the provider's command builder, once, from the service provider, as the form without options of the service provider does.</param>
+        /// <param name="databaseFactory">Creates the provider's database from its options, command builder and logger.</param>
+        /// <returns>A builder to continue configuring this database.</returns>
+        /// <exception cref="InvalidOperationException">A database with the same name is already registered.</exception>
+        public static IDatabaseBuilder AddDatabaseProvider(
+            this IServiceCollection services,
+            string? name,
+            Action<IServiceProvider, DatabaseOptions> configure,
+            Func<IServiceProvider, ICommandBuilder> commandBuilderFactory,
+            Func<DatabaseOptions, ICommandBuilder, ILogger, IDatabase> databaseFactory)
+        {
             ArgumentNullException.ThrowIfNull(services);
             ArgumentNullException.ThrowIfNull(configure);
             ArgumentNullException.ThrowIfNull(commandBuilderFactory);
@@ -95,7 +123,7 @@ namespace cl2j.Database
             services.AddLogging();
 
             var optionsName = name ?? Options.DefaultName;
-            services.AddOptions<DatabaseOptions>(optionsName).Configure(configure).ValidateOnStart();
+            services.AddOptions<DatabaseOptions>(optionsName).Configure<IServiceProvider>((options, provider) => configure(provider, options)).ValidateOnStart();
             services.AddSingleton<IValidateOptions<DatabaseOptions>>(new DatabaseOptionsValidator(optionsName));
 
             //Claimed before anything is put on it, and whether or not this database has something to put.
