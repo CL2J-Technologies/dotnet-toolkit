@@ -152,7 +152,7 @@ namespace cl2j.Database
         #region Private
 
         private Task<List<T>> List(object? filter, CancellationToken cancellationToken)
-            => Run(nameof(Query), c => ConnectionExtensions.ReadRows<T>(c, Select(c, filter), filter, true, cancellationToken), cancellationToken);
+            => Run(nameof(Query), c => ConnectionExtensions.ReadRows<T>(c, Select(c, filter), filter, view.For(c.CommandBuilder).Descriptor, cancellationToken), cancellationToken);
 
         private IAsyncEnumerable<T> Stream(object? filter, CancellationToken cancellationToken)
         {
@@ -163,7 +163,7 @@ namespace cl2j.Database
             return DatabaseStream.Over(owner.OpenConnection, c => Rows(owner.ContextOf(c)), ex => Log(ex, nameof(QueryStream)), cancellationToken);
 
             IAsyncEnumerable<T> Rows(OperationContext c)
-                => ConnectionExtensions.StreamRows<T>(c, Select(c, filter), filter, true, cancellationToken);
+                => ConnectionExtensions.StreamRows<T>(c, Select(c, filter), filter, view.For(c.CommandBuilder).Descriptor, cancellationToken);
         }
 
         private string Select(OperationContext c, object? filter)

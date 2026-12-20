@@ -161,7 +161,7 @@ namespace cl2j.Database.Databases
             {
                 var sw = Stopwatch.StartNew();
                 using var connection = await CreateConnection();
-                var list = await ConnectionExtensions.ReadRows<T>(ContextOf(connection), sql, param, false, cancellationToken);
+                var list = await ConnectionExtensions.ReadRows<T>(ContextOf(connection), sql, param, null, cancellationToken);
                 if (logger.IsEnabled(options.TraceLevel))
                     logger.Log(options.TraceLevel, $"Query<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
 
@@ -176,7 +176,7 @@ namespace cl2j.Database.Databases
         }
 
         public IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
-            => Stream(connection => ConnectionExtensions.StreamRows<T>(ContextOf(connection), sql, param, false, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}", cancellationToken);
+            => Stream(connection => ConnectionExtensions.StreamRows<T>(ContextOf(connection), sql, param, null, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}", cancellationToken);
 
         private IAsyncEnumerable<T> Stream<T>(Func<DbConnection, IAsyncEnumerable<T>> query, string operation, string details, CancellationToken cancellationToken)
             => DatabaseStream.Over(CreateConnection, query, ex => LogFailure(ex, operation, details), cancellationToken);
