@@ -27,9 +27,11 @@ namespace cl2j.Database.Helpers
     internal static class ParameterTyping
     {
         /// <summary>
-        ///     Returns <see cref="DbType.AnsiString"/> for a string bound to a key column,
-        ///     <see cref="DbType.DateTime2"/> for a <see cref="DateTime"/>, and <c>null</c> —
-        ///     meaning leave ADO.NET's inference alone — for everything else.
+        ///     Returns <see cref="DbType.AnsiString"/> for a string bound to a key column that is not
+        ///     declared Unicode, and for a filter value compared with a column declared
+        ///     <c>varchar</c>, <c>char</c> or <c>text</c>; <see cref="DbType.DateTime2"/> for a
+        ///     <see cref="DateTime"/>; and <c>null</c> — meaning leave ADO.NET's inference alone —
+        ///     for everything else.
         ///
         ///     <para>
         ///     <b>The narrowness is the point, and it is not a matter of taste.</b> Free-text
@@ -40,13 +42,31 @@ namespace cl2j.Database.Helpers
         ///     </para>
         ///
         ///     <para>
-        ///     A key is an identifier or a natural code, not prose, so the conversion is safe there
-        ///     and that is where the cost lands anyway — the whole of the "fetch the row with id X"
-        ///     surface. Unicode stays the default everywhere else, which means forgetting to mark a
-        ///     column costs speed, never correctness.
+        ///     A <c>varchar</c> parameter is encoded in the code page of the database, not of the
+        ///     column it goes to. A column may be declared <c>varchar</c> here and have another
+        ///     collation on the server, a UTF-8 one for instance, which holds what that code page
+        ///     does not. So a declared non-Unicode type counts for a filter only, where the gain is an
+        ///     index seek and nothing is stored: a value written by an insert or an update to a column
+        ///     that is no key stays <c>nvarchar</c>, and the server converts it itself.
+        ///     </para>
+        ///
+        ///     <para>
+        ///     What is left: a filter value the code page of the database does not hold can miss rows
+        ///     on a column collated otherwise, as a key already can. A declaration that names its
+        ///     collation (<c>COLLATE</c>) keeps a column that is no key <c>nvarchar</c>.
+        ///     </para>
+        ///
+        ///     <para>
+        ///     Without a declared type, only a key is taken as non-Unicode: it is an identifier or a
+        ///     natural code, not prose, and that is where the cost lands anyway — the whole of the
+        ///     "fetch the row with id X" surface. Unicode stays the default everywhere else, which
+        ///     means forgetting to declare a column costs speed, never correctness.
         ///     </para>
         /// </summary>
-        internal static DbType? DbTypeFor(ColumnDescriptor? column, object? value)
+        /// <param name="column">The column the value is bound as, when there is one.</param>
+        /// <param name="value">The value bound.</param>
+        /// <param name="filter">True when the value is compared with the column and is not written to it.</param>
+        internal static DbType? DbTypeFor(ColumnDescriptor? column, object? value, bool filter = false)
         {
             //A DateTime infers as datetime: 1753 onwards, rounded to 1/300 of a second. The column
             //this library creates for it is datetime2, which holds year 1 and 100 ns, so the
@@ -60,16 +80,39 @@ namespace cl2j.Database.Helpers
                 return null;
 
             //No column means nothing tells us the value is an identifier rather than prose.
-            if (column is null || !column.IsKey)
+            if (column is null)
                 return null;
+
+            var declared = column.DeclaredType;
+            if (filter && DeclaredNonUnicode(declared))
+                return DbType.AnsiString;
 
             //The same binding runs on INSERT and UPDATE, not only on reads, so a key column that
             //is genuinely Unicode would lose its non-ASCII characters on write. The declared
             //column type is where a schema says so, and it wins over the default.
-            if (DeclaredUnicode(column.DeclaredType))
+            if (!column.IsKey || DeclaredUnicode(declared))
                 return null;
 
             return DbType.AnsiString;
+        }
+
+        /// <summary>
+        ///     True when a declared column type is <c>varchar</c>, <c>char</c> or <c>text</c>, sized
+        ///     or not, with no collation of its own. The whole name must match: <c>nvarchar</c>,
+        ///     <c>ntext</c> and <c>citext</c> are other types.
+        /// </summary>
+        private static bool DeclaredNonUnicode(string? typeName)
+        {
+            if (string.IsNullOrWhiteSpace(typeName) || typeName.Contains("COLLATE", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var trimmed = typeName.AsSpan().Trim();
+            var end = trimmed.IndexOfAny('(', ' ');
+            var name = end < 0 ? trimmed : trimmed[..end];
+
+            return name.Equals("varchar", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("char", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("text", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool DeclaredOtherThanDateTime2(string? typeName)

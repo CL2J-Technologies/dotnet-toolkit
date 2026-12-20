@@ -27,9 +27,11 @@ whether it was observed against SQL Server 2022 while writing these docs (**obse
 - **No `LIKE`, `OR`, range or `IN` by example.** Use SQL.
 - **`QueryKeys` batches at 2000 keys**, and an empty list sends nothing. (`QueryKeyBatchesTests`,
   `BulkAndBatchTests`.)
-- **The `varchar` binding of a key does not apply to anonymous-parameter paths.** Cast in the SQL:
-  `WHERE Id = CAST(@id AS varchar(36))`. See
-  [Parameters and the plan cache](parameters-and-plan-cache.md#anonymous-parameters-and-varchar-keys).
+- **Raw SQL has no column to bind from.** A `string` is `nvarchar` even against a `varchar` key. Cast in the SQL:
+  `WHERE Id = CAST(@id AS varchar(36))`, or send an `AnsiString`. Filters of a table view are bound from their
+  column. See [Parameters and the plan cache](parameters-and-plan-cache.md#filters-raw-sql-and-varchar-columns).
+- **A `varchar` filter can miss rows on a column collated otherwise than the database**, when the value holds
+  characters the database's code page does not. Name the `COLLATE` in the `TypeName` of a column that is no key.
 
 ## Writing
 

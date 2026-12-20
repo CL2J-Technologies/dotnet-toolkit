@@ -77,8 +77,8 @@ bool there = await customers.Exists(new { Id = id });
 ```
 
 - The properties of the anonymous object become equality tests, combined with `AND`. Values are
-  parameters. A `string` is sent as `nvarchar`, even against a `varchar` key: see
-  [Anonymous parameters and varchar keys](parameters-and-plan-cache.md#anonymous-parameters-and-varchar-keys).
+  parameters, each bound as the column it names: a `string` on a `varchar` key, or on a column declared `varchar`, is
+  sent as `varchar`. See [Filters, raw SQL and `varchar` columns](parameters-and-plan-cache.md#filters-raw-sql-and-varchar-columns).
 - The property names must match **column names** (the `[Column(Name = ...)]` name when there is one).
 - **There is no `LIKE`, range, `OR` or `IN` in a query by example.** Use SQL for those.
 - **A `null` property matches nothing.** `new { Name = (string?)null }` becomes `= NULL`, which is never
@@ -397,8 +397,8 @@ and `On_a_session_a_failure_is_logged_at_the_exception_level_with_the_text_and_n
 
 A `string` is sent as `nvarchar`. Compared with a `varchar` column, SQL Server converts the **column**, and a
 converted column cannot be seeked: the index is still there, and the query scans it. Nothing fails and the answer is
-correct; the query only gets slower as the table grows. For the key columns of an entity the library already declares
-the parameter `varchar`; raw SQL has no column to read it from, so you say it, with `AnsiString`:
+correct; the query only gets slower as the table grows. For the key columns of an entity, and for filters on columns declared `varchar`, the
+library already declares the parameter `varchar`; raw SQL has no column to read it from, so you say it, with `AnsiString`:
 
 <!-- compiled: Queries13 -->
 ```cs

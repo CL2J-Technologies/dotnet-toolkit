@@ -501,6 +501,26 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
     }
     //end sample
 
+    //sample: SharedLibrary
+    public sealed class OrderReader(IDatabase database)
+    {
+        public Task<List<Order>> All() => database.Table<Order>().Query();
+    }
+
+    public static class OrderingRegistration
+    {
+        public static IDatabaseBuilder AddOrdering(this IDatabaseBuilder builder)
+        {
+            var name = builder.Name;
+            builder.MapTable<Order>("Orders", "sales");
+            builder.Services.AddSingleton(provider => new OrderReader(name is null
+                ? provider.GetRequiredService<IDatabase>()
+                : provider.GetRequiredKeyedService<IDatabase>(name)));
+            return builder;
+        }
+    }
+    //end sample
+
     //sample: DerivedBuilderBulkInsert
     public sealed class TracedSqlServerBuilder : SqlServerCommandBuilder, ICommandBuilder
     {
@@ -566,6 +586,13 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             services.AddSqlServerDatabase(o => o.ConnectionString = primaryConnectionString);
             services.AddSqlServerDatabase("replica", o => o.ConnectionString = replicaConnectionString);
             services.AddPostgreSqlDatabase("reporting", o => o.ConnectionString = reportingConnectionString);
+            //end sample
+        }
+
+        public static void SharedLibraryHost(IServiceCollection services, string connectionString)
+        {
+            //sample: SharedLibraryHost
+            services.AddSqlServerDatabase("orders", o => o.ConnectionString = connectionString).AddOrdering();
             //end sample
         }
 
@@ -957,6 +984,20 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
         #endregion
 
         #region Wiring
+
+        [Fact]
+        public async Task The_shared_library_sample_resolves_the_database_it_was_chained_on()
+        {
+            var services = new ServiceCollection();
+            MigrationPages.SharedLibraryHost(services, "Server=a;Database=x");
+            var unnamed = new ServiceCollection();
+            unnamed.AddSqlServerDatabase(o => o.ConnectionString = "Server=a;Database=x").AddOrdering();
+            await using var provider = services.BuildServiceProvider();
+            await using var other = unnamed.BuildServiceProvider();
+
+            Assert.NotNull(provider.GetRequiredService<OrderReader>());
+            Assert.NotNull(other.GetRequiredService<OrderReader>());
+        }
 
         [Fact]
         public async Task The_wiring_samples_register_a_default_database_and_two_named_ones()

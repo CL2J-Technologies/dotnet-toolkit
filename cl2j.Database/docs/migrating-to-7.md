@@ -125,6 +125,45 @@ public sealed class ReportService(IDatabase primary, [FromKeyedServices("replica
 A name can be used once, and a named registration does not provide the unnamed `IDatabase`. Each database keeps
 its own options (`IOptionsMonitor<DatabaseOptions>.Get("replica")`), logger and command builder.
 
+### A shared library that references no provider package
+
+Such a library references `cl2j.Database` only. It takes `IDatabase` by injection and never chooses a provider: the
+application registers the database, with `AddSqlServerDatabase` or its siblings. What the library configures (table
+names, `Entity<T>`, conventions, type handlers) hangs on `IDatabaseBuilder`, which `cl2j.Database` declares, and
+`builder.Name` says which database to resolve: `null` for the default one, else the key of a named one.
+`AddDatabaseProvider` is for a provider package, not for this.
+
+<!-- compiled: SharedLibrary -->
+```csharp
+public sealed class OrderReader(IDatabase database)
+{
+    public Task<List<Order>> All() => database.Table<Order>().Query();
+}
+
+public static class OrderingRegistration
+{
+    public static IDatabaseBuilder AddOrdering(this IDatabaseBuilder builder)
+    {
+        var name = builder.Name;
+        builder.MapTable<Order>("Orders", "sales");
+        builder.Services.AddSingleton(provider => new OrderReader(name is null
+            ? provider.GetRequiredService<IDatabase>()
+            : provider.GetRequiredKeyedService<IDatabase>(name)));
+        return builder;
+    }
+}
+```
+
+The application, which references the provider, chains it on its registration:
+
+<!-- compiled: SharedLibraryHost -->
+```csharp
+services.AddSqlServerDatabase("orders", o => o.ConnectionString = connectionString).AddOrdering();
+```
+
+A class of the library that always wants one name can ask for it directly, with
+`[FromKeyedServices("orders")] IDatabase database`.
+
 ### A host that never uses a database
 
 The options are validated when the host starts, and a registration with no `ConnectionString`, named or not, stops the host with an
@@ -227,6 +266,11 @@ What is different, besides the call:
   on the view, and `db.Update(x)` returned the entity. Code that kept the result as an `object?` keeps compiling; code
   that cast it (`(int)(await view.Update(x))!`) drops the cast, and a fake of `IDatabaseTable<T>` returns
   `Task<int>` from the three. `UpdateColumn` returns nothing, as before.
+- **A filter value is bound as the column it filters on.** `Query`, `QuerySingle`, `QueryStream` and `Exists` take
+  the type, the length and the type handler of the column the property names, not those of your object. A `string` on a
+  key that is not declared Unicode, or on a column declared `varchar`, `char` or `text`, is sent as `varchar`, so the
+  index is used. What `Insert` and `Update` write to a column that is no key is sent as before. See
+  [Filters, raw SQL and `varchar` columns](parameters-and-plan-cache.md#filters-raw-sql-and-varchar-columns).
 - **`QueryKeys` takes `IEnumerable<object>`.** A `string[]` or a `List<string>` passes as it is; keys that
   are `int`, `long` or `Guid` need `keys.Cast<object>()`.
 - **`BuildSelectStatement` is asynchronous** on the view (it was `Task<string>` on `IDatabase`, but a plain
