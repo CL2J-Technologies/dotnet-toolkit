@@ -803,6 +803,11 @@ Other changes of the provider contract:
   mapper that reads `ColumnAttribute.Length` sees the length given in code. The settings of a column are resolved
   once, when the descriptor is built, and its `ColumnAttribute` can no longer be reassigned to change behaviour: a
   `ColumnDescriptor` made by hand, in a provider test for example, no longer drives it.
+- The `ColumnAttribute` of a described column, and the one a hook such as `GetJsonColumnType` receives, is frozen: writing
+  to one of its settings (`column.ColumnAttribute.Length = 10`) throws `InvalidOperationException`, where 6.x changed
+  every later statement of the database. Read it and keep what you compute in your own state. The attribute on a
+  property, read by reflection, is a new object each time and stays writable. Only the settings `ColumnAttribute`
+  declares are frozen, not those a derived attribute class adds.
 - `GetColumnKeyType` stays: it declares the key of a `CREATE TABLE`. An override of it is now taken as already `NOT NULL`
   for a key the server does not supply: the library adds no `NOT NULL` after its text, so one that wants it writes it.
 - `BulkWrite.HasRows` reads the first item of the source, so it can throw the source's failure.

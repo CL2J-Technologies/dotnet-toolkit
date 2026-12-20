@@ -331,6 +331,13 @@ namespace cl2j.Database.Descriptors
             foreach (var key in keys)
                 ResolveKey(key, keys.Count > 1, formatter, configuration?.Find(key.Property.Name));
 
+            //Nothing writes to an attribute from here on, and the descriptor is shared once cached:
+            //freezing it here, once per table, is the whole cost (issue #231). The attribute of a
+            //property is a new object on every read, so the property's own is never touched; the
+            //shared default is frozen as it is.
+            foreach (var column in columnsDescriptors)
+                column.ColumnAttribute.Freeze();
+
             //MapTable and a table given in code replace both parts: a mapping without a schema does
             //not keep the type's. The two are never given for the same type and database.
             var given = (formatter as RelationalCommandBuilder)?.MappedTable(type) ?? configuration?.Table;

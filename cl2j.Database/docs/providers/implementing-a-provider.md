@@ -233,7 +233,9 @@ so on for `GetTableExistsStatement`, `GetDropTableStatement`, `GetCreateTableSta
   columns), never from the type, and return it as `TextStatement.TableDescriptor`.
 - **Read the descriptor, never write to it.** It is cached and shared by every call on the database, so its
   properties are `init` and `Columns` and `Keys` are read-only lists. To describe another table, build a new
-  `TableDescriptor` (and `ColumnDescriptor`) with an object initializer.
+  `TableDescriptor` (and `ColumnDescriptor`) with an object initializer. The `ColumnAttribute` of a described
+  column (`column.ColumnAttribute`, and the one `GetJsonColumnType` receives) is frozen too: writing to one of
+  its settings throws `InvalidOperationException`.
 - Keep the parameter names the base uses: the core binds by name. The parameter of a column is
   `FormatParameterName(column.ParameterName)`, not `column.Name`.
 - Calling one with `null` or `default` binds to this member and throws `ArgumentNullException`: there is no table
