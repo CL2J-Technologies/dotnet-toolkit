@@ -61,6 +61,6 @@ cancelled `BulkInsert` leaves nothing after the rollback (`BulkInsertStreamingTe
 
 ## Limits
 
-- No ambient `TransactionScope` support is documented or tested.
+- An ambient `TransactionScope` is not something the library manages, and it is not for a session, which has its transaction. The calls made on `IDatabase` inside a scope (`Table<T>()` and raw SQL) run in the scope's transaction, as the driver enlists each connection, and are rolled back when it is not completed: run against the three servers by `AmbientTransactionTestsBase`. A `BulkInsert` inside one is not covered: see [Bulk insert](bulk-insert.md#failures-and-cancellation).
 - No nested transactions or savepoints in the API; use `session.Transaction` directly.
 - A database's own raw SQL methods take neither a transaction nor a cancellation token.

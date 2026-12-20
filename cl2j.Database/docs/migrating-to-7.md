@@ -33,8 +33,25 @@ Build after each step: the compiler lists what is left.
 | Every package targets `net10.0` only. | An application on .NET 8 or 9 (out of support since 2026-11-10) stays on 6.x. |
 | `cl2j.Database` no longer depends on `Microsoft.Extensions.Hosting.Abstractions`. Only `UseDatabase(IHost)` used it, and that is removed. | A project that used the `IHost` types through this package references `Microsoft.Extensions.Hosting` itself. |
 | `cl2j.Database` depends on `Microsoft.Extensions.Logging` 11.x, up from 10.x. | Keep the application's own `Microsoft.Extensions.*` packages at 11 or later: NuGet reports a package downgrade otherwise. |
+| Every `cl2j.*` package moves to 7.0 together. | `cl2j.Database` 7.0 needs `cl2j.Tooling` 7.0 or later, and each provider package needs `cl2j.Database` 7.0. A project that moves only `cl2j.Database*` and keeps another `cl2j.*` package at 6.x (`cl2j.Tooling` pinned directly, for one) fails restore with `NU1605`, a package downgrade. Move every `cl2j.*` reference of the solution in one change, and read the `NU1605` messages for the dependencies the other packages of the family need in turn. |
+| Dependabot opens one pull request for each package. | Each one fails restore with `NU1605` for the same reason, since no package of the family can move alone. Group the family in `.github/dependabot.yml`, shown below. |
+| `Microsoft.Data.SqlClient` 8 needs `System.Security.Cryptography.Pkcs` 10.0.15 or later. | A project that pins an older `System.Security.Cryptography.Pkcs` (to lift a vulnerability of the 6.x driver, for instance) fails restore with `NU1605`: remove the pin, or raise it to 10.0.15 or later. |
 | The three drivers move to a new major. | See [Drivers](#9-drivers). |
 | `cl2j.Database.PostgreSql` now has a package page of its own, like the SQL Server and MySQL ones. | Nothing. |
+
+A Dependabot group that moves the family in one pull request:
+
+```yaml
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      cl2j:
+        patterns:
+          - "cl2j.*"
+```
 
 ## 2. Wiring
 
@@ -50,15 +67,18 @@ Build after each step: the compiler lists what is left.
 | `CommandBuilderFactory.Register`, `GetCommandBuilder` | The type is gone. A database owns its command builder. |
 | `ConnectionExtensions.Logger`, `ConnectionExtensions.DatabaseOptions`, `connection.GetDatabaseOptions()` (the static `DatabaseConnectionContext`) | Gone. The options and the logger are those of the database: `DatabaseOptions` of its registration, the `cl2j.Database` category of the container's `ILoggerFactory`. |
 
+The most common 6.x wiring used all four, in this order:
+
 <!-- 6.x, text only -->
 ```csharp
-services.AddDatabase(o => o.ConnectionString = connectionString);
-services.AddSingleton<IDatabase>(sp => new SqlServerDatabase(connectionString, options, logger));
-SqlServer.Register();
-host.UseDatabase();
+SqlServer.Register();                                                                  // the static registration of the provider
+builder.Services.AddDatabase(o => o.ConnectionString = connectionString);              // the options
+builder.Services.AddSingleton<IDatabase>(sp => new SqlServerDatabase(connectionString, options, logger));   // the database, by hand
+var app = builder.Build();
+app.UseDatabase();                                                                     // reads the registry
 ```
 
-7.0, one call:
+7.0, one call that replaces the four, and nothing to do after the host is built:
 
 <!-- compiled: Wiring -->
 ```csharp
@@ -104,6 +124,40 @@ public sealed class ReportService(IDatabase primary, [FromKeyedServices("replica
 
 A name can be used once, and a named registration does not provide the unnamed `IDatabase`. Each database keeps
 its own options (`IOptionsMonitor<DatabaseOptions>.Get("replica")`), logger and command builder.
+
+### A host that never uses a database
+
+The options are validated when the host starts, and a registration with no `ConnectionString`, named or not, stops the host with an
+`OptionsValidationException` that names the database. 6.x failed at the first query, so a test host that never touched a
+database started anyway; in 7.0 it needs a placeholder, which nothing connects to until a query runs. Set it after the
+registration, and the connection string of the real one wins when there is one:
+
+<!-- compiled: PlaceholderConnectionString -->
+```csharp
+services.PostConfigure<DatabaseOptions>("orders", o => o.ConnectionString ??= "Server=localhost;Database=unused");
+```
+
+### Options that come from the configuration
+
+A registration that has to read the configuration of the application, such as a replica whose connection string
+may or may not be set, does not have to decide when it is called: a lambda that takes the `IServiceProvider` first
+sets the options with the services of the application. It runs once for each database, when its options are first
+needed: at host start, where they are validated, else when the database is first resolved. Every provider has it, named
+and unnamed, and so does the form that registers a derived command builder (`AddSqlServerDatabase<TBuilder>(...)` and
+its MySQL and PostgreSQL equivalents).
+
+Options are validated at start and a connection string is required, so a replica that is not configured reads the
+primary's:
+
+<!-- compiled: ReplicaFromConfiguration -->
+```csharp
+services.AddSqlServerDatabase((provider, o) => o.ConnectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("Primary"));
+services.AddSqlServerDatabase("replica", (provider, o) =>
+{
+    var configuration = provider.GetRequiredService<IConfiguration>();
+    o.ConnectionString = configuration.GetConnectionString("Replica") ?? configuration.GetConnectionString("Primary");
+});
+```
 
 ## 3. Entity calls move to the table view
 
@@ -199,15 +253,16 @@ What stays on `IDatabase` and on a session: the raw-SQL forms `Query<T>(sql, par
 
 ## 4. Keys
 
-`KeyType` and the two `[Column]` members that went with it, `Key` and `KeyPrefix`, are removed. A key now answers
+`KeyType` and the `[Column]` member that went with it, `Key`, are removed. `KeyPrefix` stays, with one change you
+will not see in a compiler: [its keys are time-ordered now](#a-generated-string-key-with-a-prefix). A key now answers
 two separate questions: is the column a key (`IsKey`), and who supplies its value (`KeySource`: the server, a
 key generator, or the caller). [Keys](keys.md) has the whole model; this is the translation.
 
 | 6.x | 7.0 |
 |---|---|
 | `Key = KeyType.Key` | `IsKey = true`. The source follows from the type as before: a single `int`, `long` or `Guid` is supplied by the server, any other single key by the caller, each part of a composite key by the caller. |
-| `Key = KeyType.AutoGeneratedKey`, `KeyPrefix = "ord_"` | A prefixed string key generator: in code, or named on the attribute. |
-| `Key = KeyType.SelfGeneratedKey`, `KeyPrefix = "inv_"` | `KeySource = KeySource.Caller`, with a generator named on the attribute for `NewKey`. See [A key the caller supplies](#a-key-the-caller-supplies) for how the column is read and created. |
+| `Key = KeyType.AutoGeneratedKey`, `KeyPrefix = "ord_"` | Drop `Key = ...` and **keep `KeyPrefix = "ord_"`**: it makes the column a generated key. **Warning: the keys are time-ordered now, not random.** Add `KeyOrdering = KeyOrdering.Random` for the 6.x keys, or accept time-ordered ones, whose first digits after the prefix are not unique. See [A generated string key with a prefix](#a-generated-string-key-with-a-prefix). |
+| `Key = KeyType.SelfGeneratedKey`, `KeyPrefix = "inv_"` | `KeySource = KeySource.Caller`, with `KeyPrefix = "inv_"` kept (the same warning about the ordering), or a generator named on the attribute, for `NewKey`. See [A key the caller supplies](#a-key-the-caller-supplies) for how the column is read and created. |
 | `Key = KeyType.None` | Remove it. An entity with no declared key still takes a property named `Id`. |
 | An `IIdentifierGenerator` given to the registration | One `KeyGenerator<TKey>` for each key that needs one. |
 | `ColumnDescriptor.ColumnAtribute` | `ColumnDescriptor.ColumnAttribute` (the spelling is fixed, with no shim). |
@@ -234,22 +289,51 @@ public string Id { get; set; } = null!;
 public string Id { get; set; } = null!;
 ```
 
-The prefix moves to a generator. There are two ways to give one to a key, and they can be mixed across entities.
+`KeyPrefix` is still on `[Column]` and still makes the key: the prefix and 32 hexadecimal digits, generated by
+`Insert` and `BulkInsert`. Drop `Key = KeyType.AutoGeneratedKey` (`KeyPrefix` alone makes the column a generated
+key) and keep the rest. The prefix and the digits have to fit `Length`, which 6.x never checked: it is now refused when
+the table is described.
 
-**In code**, with the built-in `PrefixedStringKeyGenerator`, on the registration. The property then carries no key
-attribute at all:
+> **Warning: a silent change. An entity that keeps `KeyPrefix = "..."` and adds no `KeyOrdering` now gets
+> time-ordered keys, not random ones.** It compiles, runs and passes a test that only checks the shape, and its keys
+> are made from a version 7 `Guid`. 6.x made them from a random one.
+>
+> - For a like-for-like migration, add `KeyOrdering = KeyOrdering.Random`: the same prefix, the same 32 digits, the
+>   same length, as 6.x made them.
+> - With the default, `KeyOrdering.TimeOrdered`, the first digits after the prefix are **not unique**: they are the
+>   time, so the keys made in the same moment share them. An application that shows the first digits of a key as a
+>   short reference gets duplicates. Check for one before keeping the default.
+
+<!-- compiled: PrefixedKeyOnTheAttribute -->
+```csharp
+using cl2j.Database.Keys;
+
+[Column(Name = "Id", KeyPrefix = "prc_", KeyOrdering = KeyOrdering.Random, Length = 40)]
+public string Id { get; set; } = null!;
+```
+
+**In code**, the same on the registration, which replaces the whole key declaration of the property's attribute (the
+property can then carry no key attribute at all):
 
 <!-- compiled: GeneratedKeyInCode -->
 ```csharp
+using cl2j.Database.Configuration;
+using cl2j.Database.Keys;
+
 services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
-    .Entity<Order>(e => e.Key(x => x.Id).Generated(new PrefixedStringKeyGenerator("ord_")));
+    .Entity<Order>(e => e.Key(x => x.Id).Prefixed("ord_", KeyOrdering.Random));
 ```
 
-**On the attribute**, with `KeyGenerator = typeof(X)`, where `X` is a class of the application that derives from
-`KeyGenerator<string>` and has a public parameterless constructor. It can wrap the built-in generator:
+A `PrefixedStringKeyGenerator` given to `Generated` is the same key. For a prefix chosen at run time, or another
+shape of key, **name a generator on the attribute** with `KeyGenerator = typeof(X)`, where `X` is a class of the
+application that derives from `KeyGenerator<string>` and has a public parameterless constructor. It can wrap the
+built-in generator:
 
 <!-- compiled: ShipmentKeys -->
 ```csharp
+using cl2j.Database.Descriptors;
+using cl2j.Database.Keys;
+
 public sealed class ShipmentKeys : KeyGenerator<string>
 {
     private readonly PrefixedStringKeyGenerator prefixed = new("shp_");
@@ -269,13 +353,14 @@ parameterless constructor, once for each database and generator type; it is neve
 
 What changes in the values:
 
-- **A generated string key is now made from a version 7 `Guid`.** In 6.x a key generated for `AutoGeneratedKey` was
-  the prefix and `Guid.NewGuid().ToString("N")`: a random `Guid`. `PrefixedStringKeyGenerator` writes the same
-  shape, the prefix and 32 hexadecimal digits, from `Guid.CreateVersion7()`, so the length is unchanged and the
-  column `Length` does not move, but the digits are no longer random: their first part is the time the key was made,
-  and the keys sort in the order they were made. A prefixed string key is text on every server, so its new rows now
-  land at the end of the primary key's index. This is about string keys: a `Guid` key is another matter on SQL Server
-  (see [Keys](keys.md)).
+- **A prefixed string key is time-ordered unless you say otherwise.** In 6.x a key generated for
+  `AutoGeneratedKey` was the prefix and `Guid.NewGuid().ToString("N")`: a random `Guid`. With `KeyOrdering.Random`
+  (on the attribute, or `Prefixed("ord_", KeyOrdering.Random)` in code) you get exactly that. Without it, the default
+  `KeyOrdering.TimeOrdered` writes the same shape, the prefix and 32 hexadecimal digits, from `Guid.CreateVersion7()`,
+  so the length is unchanged and the column `Length` does not move, but the digits are no longer random: their first
+  part is the time the key was made, **so they are not unique on their own**, and the keys sort in the order they were
+  made. A prefixed string key is text on every server, so its new rows then land at the end of the primary key's
+  index. This is about string keys: a `Guid` key is another matter on SQL Server (see [Keys](keys.md)).
 - **A generator replaces the value set before the insert**, as `AutoGeneratedKey` did.
 - **A generator that returns `null` throws a `DatabaseException`** naming the generator and the property, where
   a custom `IIdentifierGenerator` returning `null` made `NewKey<T>()` return `null`.
@@ -296,6 +381,9 @@ var invoice = new Invoice { Id = await database.NewKey<Invoice>() };
 
 <!-- compiled: CallerKey -->
 ```csharp
+using cl2j.Database.DataAnnotations;
+using cl2j.Database.Keys;
+
 [Column(Name = "Id", KeySource = KeySource.Caller, KeyGenerator = typeof(InvoiceKeys), Length = 40)]
 public string Id { get; set; } = null!;
 ```
@@ -334,6 +422,9 @@ type of the key, and name it on the attribute or in code:
 
 <!-- compiled: SnowflakeKeys -->
 ```csharp
+using cl2j.Database.Descriptors;
+using cl2j.Database.Keys;
+
 public sealed class SnowflakeKeys : KeyGenerator<long>
 {
     private long last;
@@ -411,6 +502,20 @@ await transaction.Commit();
 ```
 
 Disposing a transaction session without `Commit` rolls back.
+
+**An ambient `TransactionScope` still works.** The calls made on `IDatabase` inside it, `Table<T>()` and raw SQL, run in the
+transaction of the scope, and are rolled back when the scope is disposed without `Complete`. The library does
+nothing for it: the driver enlists the connection each call opens. Create the scope with
+`TransactionScopeAsyncFlowOption.Enabled`, or an `await` loses it. A `BulkInsert` inside a scope is the exception:
+see [Bulk insert](bulk-insert.md#failures-and-cancellation).
+
+<!-- compiled: AmbientScope -->
+```csharp
+using var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
+await database.Table<Order>().Insert(order);
+await database.Execute("UPDATE [Customer] SET [Balance] = [Balance] - @total WHERE [Id] = @customerId", new { total = order.Total, customerId });
+scope.Complete();
+```
 
 <!-- compiled: UseAConnection -->
 ```csharp
@@ -591,7 +696,8 @@ from the reader it is given ([Writing or extending a provider](#10-writing-or-ex
 
 ## 8. Testing and fakes
 
-A class that implements `IDatabase` or `IDatabaseSession` itself, a decorator or a fake, has two things to do in 7.0.
+A class that implements `IDatabase` or `IDatabaseSession` itself, a decorator or a fake, has two things to do in 7.0. A fake
+made with `DispatchProxy` has them only if its callers use them: see the second one.
 
 **Add the token to the raw-SQL members.** `Execute`, `Query<T>` and `QuerySingle<T>` of `IDatabase` take a
 `CancellationToken cancellationToken = default` as their last parameter: a class that implements `IDatabase` declares it
@@ -600,6 +706,10 @@ and forwards it (the sample below does).
 **Implement `Table<T>()` and `Table<T>(name, schema)`.** In 6.x a fake answered the entity members of
 `IDatabase` (`Insert<T>`, `Query<T>`, ...). Those are gone, and the table operations are on the view, so a fake answers
 `Table<T>()` with a fake view. `IDatabaseTable<T>` is an interface: nothing about the real database is needed.
+This is required of a class that implements `IDatabase`, which does not compile without the two members. A fake made
+with `DispatchProxy`, as below, has no member to implement: it answers a `Table<T>()` call only if its callers make
+one, and a fake whose callers never use a table operation (raw SQL only, or no database call at all) has nothing to add
+for 7.0.
 
 <!-- compiled: FakeOrderTable -->
 ```csharp
@@ -738,7 +848,7 @@ This section is for an application that derives a command builder, implements `I
 | `SqlServerCommandBuilder`, `MySqlCommandBuilder` and `PostgreSqlCommandBuilder` were internal and sealed | Public and not sealed: derive one, and register it with `AddSqlServerDatabase<TBuilder>(o => ..., sp => new TBuilder())` (and the MySQL and PostgreSQL equivalents, named or not). The factory must return a new instance for each database; `null` throws a `DatabaseException`. |
 | `GetInsertStatement(Type)` and the ten other `Type`-based statement methods of `RelationalCommandBuilder` and `ICommandBuilder` | Gone from both. A builder that derives from `RelationalCommandBuilder` overrides the `TableDescriptor`-based members, `GetInsertStatement(TableDescriptor)` and so on. A class that implements `ICommandBuilder` itself implements those eleven members in place of the `Type` ones. A call with `typeof(T)` fails to compile; build the descriptor with `TableDescriptorFactory.Create(type, formatter)`. A `null` or `default` argument now binds to the descriptor member: see [Calls that still compile](#calls-that-still-compile). |
 | `RelationalCommandBuilder(IIdentifierGenerator?)`, the provider builder constructors that took one, `ICommandBuilder.IdentifierGenerator` | A protected parameterless constructor, and the public parameterless constructor of each provider builder. |
-| `GuidIdentifierGenerator`, and its static `Default` | Gone with `IIdentifierGenerator`. It made the prefix and `Guid.NewGuid().ToString("N")`: use `PrefixedStringKeyGenerator` for a string key of the same shape (made from a version 7 `Guid`, see [A generated string key with a prefix](#a-generated-string-key-with-a-prefix)), or `GuidV7KeyGenerator` for a `Guid` key. |
+| `GuidIdentifierGenerator`, and its static `Default` | Gone with `IIdentifierGenerator`. It made the prefix and `Guid.NewGuid().ToString("N")`: use `PrefixedStringKeyGenerator` (or `KeyPrefix` on the attribute) with `KeyOrdering.Random` for a string key of the same shape, or leave the ordering to its default for one made from a version 7 `Guid` (see [A generated string key with a prefix](#a-generated-string-key-with-a-prefix)), or `GuidV7KeyGenerator` for a `Guid` key. |
 | `DatabaseConnectionContext` (`GetDatabaseOptions(connection)`, for provider packages) | Gone: a connection carries no context. A provider reads the timeout from `BulkWrite.TimeoutSeconds`, and an application hands a connection of its own to `db.Use(connection, transaction)`. |
 | `WriteBulkAsync(DbConnection, TableDescriptor, IReadOnlyList<ColumnDescriptor>, DataTable, CancellationToken, DbTransaction?)` | `WriteBulkAsync(BulkWrite, CancellationToken)`. `BulkWrite.Rows` is a forward-only `DbDataReader` of stored values. |
 | The ten public `CommandBuilderHelpers.Get...Statement(Type, ...)` statics (`GetInsertStatement(typeof(T), formatter)` and so on), and `CommandBuilderHelpers` itself | Gone: the class is internal. A statement is written by the builder: override `GetInsertStatement(TableDescriptor)` and the others to change one, or call the builder's own member with `TableDescriptorFactory.Create(type, formatter)` for the descriptor. |

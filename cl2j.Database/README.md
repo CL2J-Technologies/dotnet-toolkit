@@ -236,7 +236,7 @@ A key says who supplies its value: `IsKey = true` marks the column, `KeySource` 
 
 If no column declares a key, a column named `Id` is the key. Several key columns make a composite primary key, each with a source of its own, and `Update` and `Delete(entity)` use all of them. `QueryKey` and `DeleteKey` need exactly one key column. `database.Table<T>().NewKey()` returns a new value from the generator of the key before the insert. See [Keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/keys.md) for the defaults by type, typed ids and the rules a provider can change.
 
-A string key a generator makes is a prefix and 32 hexadecimal characters, which has to fit `Length`: `PrefixedStringKeyGenerator("sal_")` gives `sal_` and a version 7 Guid, 36 characters. A short prefix makes an identifier in a log attributable to its table.
+A string key a generator makes is a prefix and 32 hexadecimal characters, which has to fit `Length`: `[Column(KeyPrefix = "sal_")]` (or `Prefixed("sal_")` in code) gives `sal_` and a version 7 Guid, 36 characters. `KeyOrdering = KeyOrdering.Random` makes the digits random instead; with the default, time-ordered digits, the start of a key is not unique. A short prefix makes an identifier in a log attributable to its table.
 
 ## Type mapping (SQL Server)
 

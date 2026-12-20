@@ -90,7 +90,9 @@ namespace cl2j.Database.Configuration
                 Default = Default ?? attribute.Default,
                 IsKey = attribute.IsKey || IsKey || declaresSource,
                 KeySource = declaresSource ? KeySource ?? Keys.KeySource.Default : attribute.KeySource,
-                KeyGenerator = declaresSource ? KeyGeneratorType : attribute.KeyGenerator
+                KeyGenerator = declaresSource ? KeyGeneratorType : attribute.KeyGenerator,
+                KeyPrefix = declaresSource ? null : attribute.KeyPrefix,
+                KeyOrdering = declaresSource ? Keys.KeyOrdering.TimeOrdered : attribute.KeyOrdering
             };
         }
     }

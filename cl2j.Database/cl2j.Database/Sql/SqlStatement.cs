@@ -67,7 +67,7 @@ namespace cl2j.Database
             => target.Run(this, $"Query<{typeof(T).Name}>", async (context, rendered) =>
             {
                 var watch = Stopwatch.StartNew();
-                var rows = await ConnectionExtensions.ReadRows<T>(context, rendered.Text, rendered, false, cancellationToken);
+                var rows = await ConnectionExtensions.ReadRows<T>(context, rendered.Text, rendered, null, cancellationToken);
                 context.Trace($"Sql.Query<{typeof(T).Name}>: {rendered.Text} --> {rows.Count} rows [{watch.ElapsedMilliseconds}ms]");
                 return rows;
             }, cancellationToken);
@@ -89,7 +89,7 @@ namespace cl2j.Database
         ///     session's connection.
         /// </summary>
         public IAsyncEnumerable<T> QueryStream<T>(CancellationToken cancellationToken = default)
-            => target.Stream(this, $"QueryStream<{typeof(T).Name}>", (context, rendered) => ConnectionExtensions.StreamRows<T>(context, rendered.Text, rendered, false, cancellationToken), cancellationToken);
+            => target.Stream(this, $"QueryStream<{typeof(T).Name}>", (context, rendered) => ConnectionExtensions.StreamRows<T>(context, rendered.Text, rendered, null, cancellationToken), cancellationToken);
 
         /// <summary>Runs the statement. Returns the number of rows affected, as the provider reports it.</summary>
         public Task<int> Execute(CancellationToken cancellationToken = default)

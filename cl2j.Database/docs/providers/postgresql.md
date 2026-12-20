@@ -20,6 +20,16 @@ services.AddPostgreSqlDatabase(o => o.ConnectionString = connectionString);   //
 `PostgreSqlDatabase`), validates the options when the host starts, and has a named overload so that several
 configurations can coexist. Every session of the database carries its own options and logger.
 
+Options that come from the configuration of the application are set with the `IServiceProvider`: the lambda takes it
+first. It runs once, when the options of that database are first needed (at host start, where they are validated, else
+when the database is first resolved), so a value bound after the registration is read. A named overload takes it the same way, and so does the one that
+registers a derived command builder.
+
+<!-- compiled: ProvidersPostgresql3 -->
+```csharp
+services.AddPostgreSqlDatabase((provider, o) => o.ConnectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("Orders"));
+```
+
 ## Type mapping
 
 | CLR type | Column | Notes |

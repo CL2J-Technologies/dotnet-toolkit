@@ -21,7 +21,10 @@ ctor public cl2j.Database.Exceptions.DatabaseException(string message)
 ctor public cl2j.Database.Exceptions.DatabaseException(string message, System.Exception inner)
 ctor public cl2j.Database.Keys.GuidV7KeyGenerator()
 ctor public cl2j.Database.Keys.PrefixedStringKeyGenerator(string prefix)
+ctor public cl2j.Database.Keys.PrefixedStringKeyGenerator(string prefix, cl2j.Database.Keys.KeyOrdering ordering)
 ctor public cl2j.Database.SqlInterpolatedStringHandler(int literalLength, int formattedCount)
+enum-value cl2j.Database.Keys.KeyOrdering.Random = 1
+enum-value cl2j.Database.Keys.KeyOrdering.TimeOrdered = 0
 enum-value cl2j.Database.Keys.KeySource.Caller = 3
 enum-value cl2j.Database.Keys.KeySource.Default = 0
 enum-value cl2j.Database.Keys.KeySource.Generator = 2
@@ -162,6 +165,8 @@ method public static TAttribute? cl2j.Database.Helpers.AttributeHelpers.GetAttri
 method public static bool cl2j.Database.Helpers.AttributeHelpers.HasAttribute<TAttribute>(this System.Reflection.PropertyInfo propertyInfo) where TAttribute : class
 method public static byte cl2j.Database.Helpers.DbReaderValues.ToByte(object value)
 method public static char cl2j.Database.Helpers.DbReaderValues.ToChar(object value)
+method public static cl2j.Database.Configuration.KeyBuilder<T, string> cl2j.Database.Configuration.KeyBuilderExtensions.Prefixed<T>(this cl2j.Database.Configuration.KeyBuilder<T, string> key, string prefix, cl2j.Database.Keys.KeyOrdering ordering = cl2j.Database.Keys.KeyOrdering.TimeOrdered) where T : class
+method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddDatabaseProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string? name, System.Action<System.IServiceProvider, cl2j.Database.Databases.DatabaseOptions> configure, System.Func<System.IServiceProvider, cl2j.Database.CommandBuilders.ICommandBuilder> commandBuilderFactory, System.Func<cl2j.Database.Databases.DatabaseOptions, cl2j.Database.CommandBuilders.ICommandBuilder, Microsoft.Extensions.Logging.ILogger, cl2j.Database.Databases.IDatabase> databaseFactory)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddDatabaseProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string? name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, System.Func<System.IServiceProvider, cl2j.Database.CommandBuilders.ICommandBuilder> commandBuilderFactory, System.Func<cl2j.Database.Databases.DatabaseOptions, cl2j.Database.CommandBuilders.ICommandBuilder, Microsoft.Extensions.Logging.ILogger, cl2j.Database.Databases.IDatabase> databaseFactory)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddDatabaseProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string? name, System.Action<cl2j.Database.Databases.DatabaseOptions> configure, System.Func<cl2j.Database.CommandBuilders.ICommandBuilder> commandBuilderFactory, System.Func<cl2j.Database.Databases.DatabaseOptions, cl2j.Database.CommandBuilders.ICommandBuilder, Microsoft.Extensions.Logging.ILogger, cl2j.Database.Databases.IDatabase> databaseFactory)
 method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.DatabaseExtensions.AddTypeHandler(this cl2j.Database.Databases.IDatabaseBuilder builder, cl2j.Database.TypeHandlers.TypeHandler handler)
@@ -251,6 +256,8 @@ property public cl2j.Database.Descriptors.IDatabaseFormatter cl2j.Database.Comma
 property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.BulkWrite.Table { get; }
 property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.TextStatement.TableDescriptor { get; set; }
 property public cl2j.Database.Keys.IKeyGenerator? cl2j.Database.Descriptors.ColumnDescriptor.KeyGenerator { get; }
+property public cl2j.Database.Keys.KeyOrdering cl2j.Database.DataAnnotations.ColumnAttribute.KeyOrdering { get; set; }
+property public cl2j.Database.Keys.KeyOrdering cl2j.Database.Keys.PrefixedStringKeyGenerator.Ordering { get; }
 property public cl2j.Database.Keys.KeySource cl2j.Database.DataAnnotations.ColumnAttribute.KeySource { get; set; }
 property public cl2j.Database.Keys.KeySource? cl2j.Database.Descriptors.ColumnDescriptor.KeySource { get; }
 property public cl2j.Database.TypeHandlers.TypeHandler? cl2j.Database.Descriptors.ColumnDescriptor.TypeHandler { get; }
@@ -282,8 +289,10 @@ property public string cl2j.Database.Descriptors.ColumnForeignKey.ReferenceField
 property public string cl2j.Database.Descriptors.ColumnForeignKey.ReferenceTable { get; init; }
 property public string cl2j.Database.Descriptors.TableDescriptor.Name { get; init; }
 property public string cl2j.Database.Descriptors.TableDescriptor.NameFormatted { get; init; }
+property public string cl2j.Database.Keys.PrefixedStringKeyGenerator.Prefix { get; }
 property public string? cl2j.Database.AnsiString.Value { get; init; }
 property public string? cl2j.Database.DataAnnotations.ColumnAttribute.Default { get; set; }
+property public string? cl2j.Database.DataAnnotations.ColumnAttribute.KeyPrefix { get; set; }
 property public string? cl2j.Database.DataAnnotations.ForeignKeyAttribute.ReferenceSchema { get; }
 property public string? cl2j.Database.DataAnnotations.TableAttribute.Name { get; set; }
 property public string? cl2j.Database.DataAnnotations.TableAttribute.Schema { get; set; }
@@ -313,6 +322,7 @@ type public class cl2j.Database.Descriptors.ColumnDescriptor
 type public class cl2j.Database.Descriptors.TableDescriptor
 type public class cl2j.Database.Descriptors.TableMetaData
 type public class cl2j.Database.Exceptions.DatabaseException : System.Exception, System.Runtime.Serialization.ISerializable
+type public enum cl2j.Database.Keys.KeyOrdering : int
 type public enum cl2j.Database.Keys.KeySource : int
 type public interface cl2j.Database.CommandBuilders.ICommandBuilder
 type public interface cl2j.Database.Databases.IDatabase
@@ -336,6 +346,7 @@ type public sealed class cl2j.Database.Keys.PrefixedStringKeyGenerator : cl2j.Da
 type public sealed class cl2j.Database.SqlStatement
 type public sealed class cl2j.Database.TypeHandlers.TypeHandlerCollection
 type public sealed record cl2j.Database.Descriptors.ColumnForeignKey : System.IEquatable<cl2j.Database.Descriptors.ColumnForeignKey>
+type public static class cl2j.Database.Configuration.KeyBuilderExtensions
 type public static class cl2j.Database.Configuration.NamingConventions
 type public static class cl2j.Database.DatabaseExtensions
 type public static class cl2j.Database.Descriptors.TableDescriptorFactory

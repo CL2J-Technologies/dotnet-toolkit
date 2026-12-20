@@ -185,7 +185,7 @@ A key generator makes the values of one key column, of any type. It is synchrono
 | Generator | Values |
 |---|---|
 | `GuidV7KeyGenerator` | `Guid` version 7: its first bytes are the time it was made, to the millisecond. |
-| `PrefixedStringKeyGenerator(prefix)` | `prefix` + the 32 hexadecimal digits of a version 7 `Guid` (`Guid.ToString("N")`): the prefix length plus 32 characters, which must fit the column's `Length`. |
+| `PrefixedStringKeyGenerator(prefix, ordering)` | `prefix` + the 32 hexadecimal digits of a `Guid` (`Guid.ToString("N")`): the prefix length plus 32 characters, which must fit the column's `Length`. `KeyOrdering.TimeOrdered` (the default) uses a version 7 `Guid`, `KeyOrdering.Random` a random one, as 6.x did. See [A prefixed string key](#a-prefixed-string-key). |
 
 **Performance: version 7 keys and the primary key's index.** Whether rows inserted one after the
 other land next to each other in the primary key's index depends on how the server sorts the column,
@@ -319,8 +319,60 @@ and `EntityConfigurationTests.A_generator_type_that_cannot_be_made_fails_when_th
 
 ### A prefixed string key
 
-`PrefixedStringKeyGenerator` makes `prefix` plus 32 hexadecimal digits. Name it in code, which can give it its
-prefix, or wrap it in a class of your own that the attribute can name:
+A string key that is a prefix plus 32 hexadecimal digits is declared three ways, and they make the same keys:
+`KeyPrefix` on `[Column]`, `Prefixed` on the key of an entity configured in code, and a
+`PrefixedStringKeyGenerator` given to `Generated`. `KeyPrefix` makes the column a generated key. `KeyOrdering`
+says how the digits are made:
+
+| `KeyOrdering` | The digits | Sort order | Any part of a key is unique |
+|---|---|---|---|
+| `TimeOrdered` (the default) | A version 7 `Guid`: the first of them are the time the key was made, to the millisecond. | The order the keys were made. | No: the first digits are shared by the keys of the same millisecond. |
+| `Random` | A random `Guid`, the keys 6.x made. | None. | Yes. |
+
+> **Warning: with `TimeOrdered`, the start of a key is not unique.** The first digits after the prefix are the
+> time, so keys made close together share them. An application that shows the first digits of a key as a short
+> reference gets duplicates. Keep the whole key as the reference, give the short one a column of its own, or use
+> `KeyOrdering.Random`, where every digit is random.
+
+<!-- compiled: KeysPrefix1 -->
+```cs
+[Table("PrefixedInvoice")]
+public sealed class PrefixedInvoice
+{
+    // The digits after the prefix are in the order the keys were made.
+    [Column(Name = "Id", KeyPrefix = "inv_", Length = 36)]
+    public string Id { get; set; } = null!;
+
+    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    public decimal Total { get; set; }
+}
+
+[Table("PrefixedReceipt")]
+public sealed class PrefixedReceipt
+{
+    // Random digits, as 6.x made them.
+    [Column(Name = "Id", KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
+    public string Id { get; set; } = null!;
+
+    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    public decimal Total { get; set; }
+}
+```
+
+The same in code, on the registration. It replaces the whole key declaration of the property's attribute:
+
+<!-- compiled: KeysPrefix2 -->
+```cs
+services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+    .Entity<PrefixedInvoice>(e => e.Key(x => x.Id).Prefixed("inv_"))
+    .Entity<PrefixedReceipt>(e => e.Key(x => x.Id).Prefixed("rcp_", KeyOrdering.Random));
+```
+
+The prefix and the 32 digits have to fit the `Length` of the column, which is checked when the table is described,
+whichever way the prefix is declared. `KeyPrefix` cannot be declared with `KeyGenerator`, with
+`KeySource.Server` or on a key that is not a string, and `KeyOrdering` needs a `KeyPrefix`. With
+`KeySource.Caller`, the prefix only serves `NewKey`. A prefix chosen at run time, or another shape of key, is a
+generator of your own, which can wrap the built-in one and which the attribute can name:
 
 <!-- compiled: Keys9 -->
 ```cs
@@ -352,8 +404,9 @@ await database.Table<PrefixedOrder>().Insert(order);
 
 - The key is the prefix length **plus 32 characters**. That total has to fit `Length` (`"ord_"` + 32 = 36).
 - A prefix makes an identifier in a log attributable to its table.
-- The digits are those of a version 7 `Guid`: the first part is the time the key was made, so keys sort in the
-  order they were made. See the note on the primary key's index above.
+- With `TimeOrdered`, the digits are those of a version 7 `Guid`: the first part is the time the key was made, so
+  keys sort in the order they were made. See the note on the primary key's index above, and the warning that the
+  start of such a key is not unique.
 - **A generated key is always overwritten.** A value you set before `Insert` or `BulkInsert` is replaced. Use a
   caller key with a generator when you need to choose or know the key yourself.
 
