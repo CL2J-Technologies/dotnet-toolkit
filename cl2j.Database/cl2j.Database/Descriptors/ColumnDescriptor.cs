@@ -40,7 +40,9 @@ namespace cl2j.Database.Descriptors
 
         /// <summary>
         ///     The settings as declared, on the attribute or in code. Set when the descriptor is made;
-        ///     a descriptor is shared once it is cached, and is never written to.
+        ///     a descriptor is shared once it is cached, and is never written to: the attribute of a
+        ///     described column is frozen, and writing to one of its settings throws
+        ///     <see cref="InvalidOperationException"/>.
         /// </summary>
         public ColumnAttribute ColumnAttribute
         {
@@ -49,7 +51,8 @@ namespace cl2j.Database.Descriptors
         }
 
         //While the factory builds the table: the key a convention chose, or a length it gave, is
-        //written here before the descriptor is cached.
+        //written here before the descriptor is cached, and the attribute is frozen once the table
+        //is complete (TableDescriptorFactory).
         internal void Redeclare(ColumnAttribute attribute) => columnAttribute = attribute;
 
         /// <summary>
@@ -143,7 +146,7 @@ namespace cl2j.Database.Descriptors
             KeyGenerator = ColumnAttribute.KeyGenerator,
             KeyPrefix = ColumnAttribute.KeyPrefix,
             KeyOrdering = ColumnAttribute.KeyOrdering
-        };
+        }.Freeze();
 
         /// <summary>
         ///     True when this column is one of several key columns of its table. Such a column is
