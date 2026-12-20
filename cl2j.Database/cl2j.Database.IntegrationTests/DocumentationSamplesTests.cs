@@ -1401,7 +1401,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             //end sample
         }
 
-        public static void KeysPrefix2(IServiceCollection services, string connectionString)
+        public static async Task KeysPrefix2(IServiceCollection services, string connectionString)
         {
             //sample: KeysPrefix2
             services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
