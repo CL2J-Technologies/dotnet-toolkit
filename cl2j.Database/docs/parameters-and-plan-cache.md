@@ -11,7 +11,8 @@ index stays usable.
 | Value | Declared as | Why |
 |---|---|---|
 | `string` | `nvarchar(4000)`, or `nvarchar(max)` above 4000 characters | One signature whatever the length. |
-| `string` bound to a **key** column (a key of any source), in the statements the library builds from an entity | `varchar(8000)`, or `varchar(max)` above 8000 characters | An `nvarchar` parameter against a `varchar` key column converts the column and defeats the index (the plan shows `CONVERT_IMPLICIT` on the column, which `ParameterTypingPlanTests` checks; the query scans instead of seeking, so its cost grows with the table). Not applied when the column's `TypeName` is `nvarchar`/`nchar`/`ntext`, and never to non-key columns: free text stays Unicode so nothing is lost. |
+| `string` bound to a **key** column (a key of any source), in the statements the library builds from an entity | `varchar(8000)`, or `varchar(max)` above 8000 characters | An `nvarchar` parameter against a `varchar` key column converts the column and defeats the index (the plan shows `CONVERT_IMPLICIT` on the column, which `ParameterTypingPlanTests` checks; the query scans instead of seeking, so its cost grows with the table). Not applied when the column's `TypeName` is `nvarchar`/`nchar`/`ntext`. |
+| `string` compared by a filter of a table view with a column declared `varchar`, `char` or `text` (by `TypeName`, the type handler or the type mapper), key or not | `varchar(8000)`, or `varchar(max)` above 8000 characters | The same index problem. **Filters only**: an `Insert` or `Update` of a column that is no key stays `nvarchar`, so nothing stored is lost. Not applied when the declaration names a `COLLATE`. |
 | `DateTime` | `datetime2` | The default `datetime` loses precision and range. Not applied when `TypeName` names another type. |
 | `decimal` of scale 18 or less and magnitude below 10^10 | `decimal(38,18)` | One signature for every amount. Any other value keeps the provider's own declaration, so it is never truncated. |
 | a `null` | the type of the property | A bare `NULL` has no type, so a null would otherwise get its own plan. |
@@ -26,19 +27,29 @@ actually caches.
 - A raw `Query<T>(sql, new { ... })` gets the same declarations from the **property types** of the anonymous
   object: a `string` is `nvarchar`, a `DateTime` is `datetime2`.
 
-## Anonymous parameters and varchar keys
+## Filters, raw SQL and `varchar` columns
 
-The `varchar` binding needs to know which column a value belongs to. It is applied to:
+A filter of a table view (`Table<T>().Query(new { ... })`, `QuerySingle`, `QueryStream`, `Exists`) binds each
+value as the column of `T` it names. A `string` is sent as `varchar` when that column is a key that is not declared
+Unicode, or is declared `varchar`, `char` or `text`. The keys of `QueryKey`, `QueryKeys`, `DeleteKey`, `Update` and
+`Delete` are sent as `varchar` too. A column that is no key and has no `TypeName` is compared with an `nvarchar`
+parameter, although SQL Server creates a `string` property as `varchar`: declare its `TypeName` to have its filters
+seek an index.
 
-- `QueryKey`, `QueryKeys` and `DeleteKey` on the view of a table, which bind the key column of `T`;
-- the parameters of `Insert`, `Update` and `Delete` of an entity, which come from the `[Column]` attributes of `T`.
+Values **written** follow a narrower rule: `Insert` and `Update` send a column that is no key as `nvarchar`, even one
+declared `varchar`, and the server converts it. A column can have a collation the class does not name (a UTF-8 one, or
+another code page), while a `varchar` parameter is encoded in the code page of the database: what that page does not
+hold would be stored as `?`.
 
-It is **not** applied to `Query`, `QuerySingle` and `Exists` of a view called with an
-anonymous parameter object such as `new { Id = id }`, nor to raw SQL. An anonymous type carries no `[Column]`, so the
-library cannot know that the column is a `varchar` key, and the string is sent as `nvarchar`. The library does not
-infer it from the key columns of `T` either: the same parameter name may refer to an `nvarchar` column in the SQL you
-wrote, and binding it as ANSI would silently lose non-Latin characters. So the caller decides, in SQL, by casting to
-the column's own type and length, or in the parameter, by sending the string as an [`AnsiString`](queries.md#ansistring-a-varchar-parameter).
+**What is left.** A `varchar` filter value is encoded the same way: on a column collated otherwise than the database, a
+value that the database's code page does not hold can find no row. A key already behaves so, on writes too. For a column
+that is no key, name the collation in `TypeName` (`"varchar(40) COLLATE Cyrillic_General_CI_AS"`) and its filters stay
+`nvarchar`. For a key, `COLLATE` changes nothing: a key holding characters outside the database's code page wants
+`nvarchar`.
+
+Raw SQL is **not** bound from a column: nothing says which column a parameter of your own statement is compared with,
+and the same name may refer to an `nvarchar` one. A `string` is sent as `nvarchar`, so you decide, in SQL, by casting
+to the column's own type and length, or in the parameter, by sending an [`AnsiString`](queries.md#ansistring-a-varchar-parameter).
 
 On SQL Server, comparing a `varchar` column with an `nvarchar` parameter converts the column, so the index seek
 becomes a scan. It is invisible on small tables; on a million-row table a single-row lookup measured about 34,000
@@ -72,9 +83,6 @@ var fast = await database.QuerySingle<Customer>(
 // no cast needed: the key column is known
 var customer = await database.Table<Customer>().QueryKey(id);
 ```
-
-A query by example (`QuerySingle<T>(new { Id = id })`, no SQL) has nothing to cast in: use `QueryKey`, or write the
-SQL with the cast.
 
 Explained in [#43](https://github.com/CL2J-Technologies/dotnet-toolkit/issues/43). Alternatively, declare the key
 column `nvarchar` with `TypeName`.

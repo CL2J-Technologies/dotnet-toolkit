@@ -517,7 +517,7 @@ namespace cl2j.Database
         ///     here, so the provider's <see cref="ICommandBuilder.PrepareParameter"/> sees all of them
         ///     and none can slip past it.
         /// </summary>
-        private static void Bind(DbCommand command, ICommandBuilder commandBuilder, string name, ColumnDescriptor? column, object? value, DbType? dbType = null, Type? valueType = null, bool converted = false)
+        private static void Bind(DbCommand command, ICommandBuilder commandBuilder, string name, ColumnDescriptor? column, object? value, DbType? dbType = null, Type? valueType = null, bool converted = false, bool filter = false)
         {
             //The one place a handled value is converted, before anything declares the parameter from
             //it. Whatever is not an instance of the handler's type passes through: a null, which never
@@ -527,7 +527,7 @@ namespace cl2j.Database
             if (!converted && column?.TypeHandler is { } handler && handler.ClrType.IsInstanceOfType(value))
                 value = handler.ToStoredValue(value!);
 
-            var parameter = ParameterDeclaration.Bind(command, name, column, value, dbType, valueType);
+            var parameter = ParameterDeclaration.Bind(command, name, column, value, dbType, valueType, filter);
             commandBuilder.PrepareParameter(parameter, column);
             //After the provider's own, so that a handler has the last word on its columns.
             column?.TypeHandler?.Prepare(parameter, column);
@@ -584,7 +584,7 @@ namespace cl2j.Database
             if (column.Json)
                 Bind(command, commandBuilder, name, column, ToJsonString(value), DbType.String);
             else
-                Bind(command, commandBuilder, name, column, value);
+                Bind(command, commandBuilder, name, column, value, filter: true);
         }
 
         private static void CreateKeyParameters<T>(this DbCommand command, T t, TableDescriptor tableDescriptor, ICommandBuilder commandBuilder)

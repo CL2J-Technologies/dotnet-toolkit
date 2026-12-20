@@ -59,7 +59,8 @@ namespace cl2j.Database.Helpers
         /// <param name="valueType">The type of a value that comes from no property, such as the
         ///     static type of a hole of <c>Sql(...)</c>: a null of it takes that type. Ignored when
         ///     there is a column.</param>
-        internal static DbParameter Bind(DbCommand command, string name, ColumnDescriptor? column, object? value, DbType? dbType = null, Type? valueType = null)
+        /// <param name="filter">True when the value is compared with its column and is not written to it.</param>
+        internal static DbParameter Bind(DbCommand command, string name, ColumnDescriptor? column, object? value, DbType? dbType = null, Type? valueType = null, bool filter = false)
         {
             //An AnsiString says what the caller wants sent: its text, declared as an ANSI string.
             var ansi = AnsiOf(value, column?.Property.PropertyType ?? valueType);
@@ -81,7 +82,7 @@ namespace cl2j.Database.Helpers
             //An AnsiString is declared as the string it holds, null included.
             var declaredType = ansi is not null ? typeof(string) : column is null ? valueType : Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
 
-            var type = dbType ?? (isEnum ? (DbType?)DbType.Int32 : null) ?? ParameterTyping.DbTypeFor(column, value) ?? (value is null ? NullType(command, column, declaredType) : null);
+            var type = dbType ?? (isEnum ? (DbType?)DbType.Int32 : null) ?? ParameterTyping.DbTypeFor(column, value, filter) ?? (value is null ? NullType(command, column, declaredType, filter) : null);
             if (type is not null)
                 parameter.DbType = type.Value;
 
@@ -128,7 +129,7 @@ namespace cl2j.Database.Helpers
         ///     that a query run with and without a value is one text rather than two. Null when the
         ///     property says nothing useful, which leaves the provider's default in place.
         /// </summary>
-        private static DbType? NullType(DbCommand command, ColumnDescriptor? column, Type? declaredType)
+        private static DbType? NullType(DbCommand command, ColumnDescriptor? column, Type? declaredType, bool filter)
         {
             if (declaredType is null)
                 return null;
@@ -139,7 +140,7 @@ namespace cl2j.Database.Helpers
             //The key rule reads the value, and a null has none: ask it about an empty string of the
             //same column, which is what a value of that property would be.
             if (declaredType == typeof(string))
-                return ParameterTyping.DbTypeFor(column, string.Empty) ?? DbType.String;
+                return ParameterTyping.DbTypeFor(column, string.Empty, filter) ?? DbType.String;
 
             if (declaredType == typeof(byte[]))
                 return DbType.Binary;
