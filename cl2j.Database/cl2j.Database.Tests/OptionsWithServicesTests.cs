@@ -171,6 +171,85 @@ namespace cl2j.Database.Tests
             Assert.Throws<ArgumentNullException>(() => services.AddPostgreSqlDatabase("other", null!));
         }
 
+        private sealed class DerivedSqlServer : SqlServerCommandBuilder;
+
+        private sealed class DerivedMySql : MySqlCommandBuilder;
+
+        private sealed class DerivedPostgreSql : PostgreSqlCommandBuilder;
+
+        private static IDatabaseBuilder AddDerived(IServiceCollection services, string provider, string? name, Action<IServiceProvider, DatabaseOptions> configure) => (provider, name) switch
+        {
+            ("SqlServer", null) => services.AddSqlServerDatabase(configure, _ => new DerivedSqlServer()),
+            ("SqlServer", _) => services.AddSqlServerDatabase(name, configure, _ => new DerivedSqlServer()),
+            ("MySql", null) => services.AddMySqlDatabase(configure, _ => new DerivedMySql()),
+            ("MySql", _) => services.AddMySqlDatabase(name, configure, _ => new DerivedMySql()),
+            (_, null) => services.AddPostgreSqlDatabase(configure, _ => new DerivedPostgreSql()),
+            _ => services.AddPostgreSqlDatabase(name, configure, _ => new DerivedPostgreSql()),
+        };
+
+        public static TheoryData<string, string?> DerivedRegistrations => new()
+        {
+            { "SqlServer", null }, { "SqlServer", "other" },
+            { "MySql", null }, { "MySql", "other" },
+            { "PostgreSql", null }, { "PostgreSql", "other" },
+        };
+
+        [Theory]
+        [MemberData(nameof(DerivedRegistrations))]
+        public void A_derived_builder_is_registered_with_options_set_with_the_service_provider(string provider, string? name)
+        {
+            var services = new ServiceCollection();
+            var configuration = Configuration(services);
+            AddDerived(services, provider, name, (sp, o) => o.ConnectionString = sp.GetRequiredService<IConfiguration>()["Databases:Main"]);
+            configuration["Databases:Main"] = Primary;
+
+            using var serviceProvider = services.BuildServiceProvider();
+            var database = name is null ? serviceProvider.GetRequiredService<IDatabase>() : serviceProvider.GetRequiredKeyedService<IDatabase>(name);
+            var builder = name is null ? serviceProvider.GetRequiredService<ICommandBuilder>() : serviceProvider.GetRequiredKeyedService<ICommandBuilder>(name);
+
+            Assert.NotNull(database);
+            Assert.Equal(provider switch { "SqlServer" => typeof(DerivedSqlServer), "MySql" => typeof(DerivedMySql), _ => typeof(DerivedPostgreSql) }, builder.GetType());
+            Assert.Equal(Primary, serviceProvider.GetRequiredService<IOptionsMonitor<DatabaseOptions>>().Get(name ?? Options.DefaultName).ConnectionString);
+        }
+
+        [Fact]
+        public void A_derived_builder_with_a_null_configure_or_factory_is_refused()
+        {
+            var services = new ServiceCollection();
+            Action<IServiceProvider, DatabaseOptions> configure = (_, _) => { };
+
+            Assert.Equal("configure", Assert.Throws<ArgumentNullException>(() => services.AddSqlServerDatabase(null!, _ => new DerivedSqlServer())).ParamName);
+            Assert.Equal("builder", Assert.Throws<ArgumentNullException>(() => services.AddSqlServerDatabase<DerivedSqlServer>(configure, null!)).ParamName);
+            Assert.Equal("builder", Assert.Throws<ArgumentNullException>(() => services.AddMySqlDatabase<DerivedMySql>("a", configure, null!)).ParamName);
+            Assert.Equal("builder", Assert.Throws<ArgumentNullException>(() => services.AddPostgreSqlDatabase<DerivedPostgreSql>(configure, null!)).ParamName);
+            Assert.Throws<ArgumentException>(() => services.AddMySqlDatabase(" ", configure, _ => new DerivedMySql()));
+            Assert.Throws<ArgumentException>(() => services.AddPostgreSqlDatabase(" ", configure, _ => new DerivedPostgreSql()));
+            Assert.Throws<ArgumentException>(() => services.AddSqlServerDatabase(" ", configure, _ => new DerivedSqlServer()));
+        }
+
+        //What a call written before the overload existed still means: a lambda of one parameter, a method
+        //group and a bare null each bind the Action<DatabaseOptions> form, as before.
+        [Fact]
+        public void A_derived_call_that_never_had_the_service_provider_keeps_its_meaning()
+        {
+            var services = new ServiceCollection();
+            services.AddSqlServerDatabase(o => o.ConnectionString = Primary, _ => new DerivedSqlServer());
+            services.AddSqlServerDatabase("named", Configure, _ => new DerivedSqlServer());
+            var others = new ServiceCollection();
+            others.AddMySqlDatabase(Configure, _ => new DerivedMySql());
+            others.AddPostgreSqlDatabase("named", o => o.ConnectionString = Primary, _ => new DerivedPostgreSql());
+
+            using var provider = services.BuildServiceProvider();
+            using var otherProvider = others.BuildServiceProvider();
+
+            Assert.Equal(Primary, provider.GetRequiredService<IOptionsMonitor<DatabaseOptions>>().CurrentValue.ConnectionString);
+            Assert.Equal(Primary, provider.GetRequiredService<IOptionsMonitor<DatabaseOptions>>().Get("named").ConnectionString);
+            Assert.Equal(Primary, otherProvider.GetRequiredService<IOptionsMonitor<DatabaseOptions>>().CurrentValue.ConnectionString);
+            Assert.Equal(Primary, otherProvider.GetRequiredService<IOptionsMonitor<DatabaseOptions>>().Get("named").ConnectionString);
+            Assert.Throws<ArgumentNullException>(() => services.AddPostgreSqlDatabase("other", null!, _ => new DerivedPostgreSql()));
+            Assert.Throws<ArgumentNullException>(() => services.AddMySqlDatabase(null!, _ => new DerivedMySql()));
+        }
+
         private static void Configure(DatabaseOptions options) => options.ConnectionString = Primary;
 
         private sealed record Marker(string Value);

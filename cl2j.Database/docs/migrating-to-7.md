@@ -143,7 +143,8 @@ A registration that has to read the configuration of the application, such as a 
 may or may not be set, does not have to decide when it is called: a lambda that takes the `IServiceProvider` first
 sets the options with the services of the application. It runs once for each database, when its options are first
 needed: at host start, where they are validated, else when the database is first resolved. Every provider has it, named
-and unnamed.
+and unnamed, and so does the form that registers a derived command builder (`AddSqlServerDatabase<TBuilder>(...)` and
+its MySQL and PostgreSQL equivalents).
 
 Options are validated at start and a connection string is required, so a replica that is not configured reads the
 primary's:
