@@ -199,7 +199,7 @@ cases at 1 and 100 rows), so this table comes from the full run.
 - Against a real server, cl2j.Database is within 4 percent of the hand-written loop for lists from 1 to
   10,000 rows (`Query` ratios 1.04, 1.03 and 1.01, with error bars of a few percent; 1.01, 0.92 and 0.98 in the
   second pass); the round trip dominates. The by-key and insert rows show a fixed allocation cost of 1.17 to 1.43
-  times the hand-written allocations for cl2j.Database, against 1.10 to 1.19 for Dapper. That cost is higher
+  times the hand-written allocations for cl2j.Database. That cost is higher
   than it was in 6.7.0 (1.14 to 1.31): see [7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each).
 - EF Core allocates 5.8 to 13.7 times as much on small reads (list at 1 and 100 rows, by key and insert),
   because a context, a query pipeline and result materialisation are built per call; at 10,000 rows it is 2.1
@@ -207,8 +207,7 @@ cases at 1 and 100 rows), so this table comes from the full run.
   percent on the insert (1.12).
 - Without the network, the mapper itself is at parity with Dapper and hand-written code from about
   100 rows (cl2j.Database and Dapper: 1.03 and 0.96 at 100 rows, 0.98 and 0.95 at 10,000). Only at a single row does
-  cl2j.Database's fixed per-call cost show: 75 ns more than hand-written code (74 ns in the second pass), against
-  125 ns for Dapper. A real round trip of hundreds of microseconds makes it invisible.
+  cl2j.Database's fixed per-call cost show: 75 ns more than hand-written code (74 ns in the second pass). A real round trip of hundreds of microseconds makes it invisible.
 - The default job's `Error` values are a few percent, but the suites are measured one after the
   other and the hand-written baseline itself moves between passes (one-row list read 652 to 686 us, 100 rows 683
   to 746 us, 10,000 rows 4.55 to 4.67 ms, by key 641 to 685 us, over four passes, two of each version), and the same
@@ -490,9 +489,8 @@ given, the passes differ.
 | `BulkInsert`, 1,000,000 rows | 687 MB | 686 MB | none |
 
 For the same calls, the hand-written ADO.NET baseline allocates 0.15 to 0.17 KB more with the 8.0.0 driver
-(List 1 row 5.73 to 5.88 KB, by key 6.55 to 6.70 KB, insert 7.41 to 7.58 KB), Dapper 0.14 to 0.17 KB more, and EF
-Core 0.09 to 0.25 KB more. So about 0.15 KB of each increase above is the driver's, and the library's own share
-is what is left: +0.31 KB (List 1 and 100 rows), +0.55 KB (`QueryStream` 1 row), +0.25 KB (`QuerySingle`),
+(List 1 row 5.73 to 5.88 KB, by key 6.55 to 6.70 KB, insert 7.41 to 7.58 KB). So about 0.15 KB of each increase above is the driver's, and the library's own
+share is what is left: +0.31 KB (List 1 and 100 rows), +0.55 KB (`QueryStream` 1 row), +0.25 KB (`QuerySingle`),
 +0.64 KB (`QueryKey`) and +0.96 to +1.05 KB (Insert).
 
 - **Time per call, end to end: no change is established.** The ratios of the end-to-end cases span 0.88 to 1.09
