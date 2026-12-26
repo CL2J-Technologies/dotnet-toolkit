@@ -116,7 +116,7 @@ session opens one connection and runs every operation on it. So:
 - Several operations on a session **reuse one connection** instead of paying one pooled open per call. The
   structure shows it: one open for the session, against one open per call on `IDatabase`, so N operations cost
   one open instead of N. **No time is quoted here because none was measured**: the only figure for a single-row
-  `Insert` on a database, 2.08 ms with its pooled open included ([benchmark tables](../../benchmarks/README.md#insert-one-row)),
+  `Insert` on a database, 1.74 ms with its pooled open included ([benchmark tables](../../benchmarks/README.md#insert-one-row)),
   does not say how much of it the open is.
 - Several writes can **succeed or fail together** (`BeginTransaction`), which `IDatabase` cannot offer.
 - The session **holds its connection** until it is disposed, so keep it for the span of one piece of work,
