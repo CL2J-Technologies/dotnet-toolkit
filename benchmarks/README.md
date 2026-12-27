@@ -576,8 +576,9 @@ measured, and neither were MySQL and PostgreSQL.
 Each iteration starts from a truncated table and freshly built objects (outside the measurement) and
 checks the row count afterwards, so a partial insert cannot look fast. One operation takes up to
 tens of seconds, so these suites use BenchmarkDotNet's `Monitoring` strategy: one invocation per
-iteration, one warm-up and five iterations. The error bars at 10,000 and 100,000 rows are wide; at a
-million rows they are within 4 percent.
+iteration, one warm-up and five iterations. The error bars are wide at 10,000 and 100,000 rows, and at a
+million rows they range from 3 to 42 percent of the mean from one pass to another (in the two passes below, from 3 percent
+on the hand-written baseline of pass 2 to 42 percent on `BulkInsert` in pass 1).
 
 `BulkInsertBenchmarks` has two hand-written baselines. The first, `SqlBulkCopy` fed from a `DataTable` with the default
 options, is the baseline of every ratio. The second is the same copy with `SqlBulkCopyOptions.UseInternalTransaction`,
@@ -633,7 +634,8 @@ cl2j.Database's mean, and the hand-written baseline of pass 2 has one iteration 
 23.6 ms, which gives its mean of 25.6 ms and its error of 20.8 ms (the medians of the iterations are 22.5 and 23.6 ms
 for the baseline, 25.2 and 23.6 ms for the copy in a transaction, 29.0 and 30.3 ms for `BulkInsert`). At 100,000
 rows the errors (45 to 235 ms) are as large as the differences, so at that size the time column carries little
-information; the allocation column and the million-row lines do.
+information; the allocation column does, and the million-row lines of pass 2 (errors of 3 to 7 percent). In pass 1 they
+carry as little as the others: the errors there are 16 to 42 percent of the mean.
 
 - **A million rows: faster than hand-written `SqlBulkCopy` in three of four passes of 7.0, equal in one.** Pass 2
   gives 1.17 s against 1.51 s (0.78, errors of 84 and 43 ms: clear). The two full-suite passes of 2026-12-26 gave 1.15
