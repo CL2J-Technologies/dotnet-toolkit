@@ -35,30 +35,46 @@ await session.Table<Reading>().BulkInsert(rows);
 
 ## Speed
 
-From [`benchmarks/README.md`](../../benchmarks/README.md#bulk-insert), 6.7.0, SQL Server 2022 in a container, one
-run on one machine (read the numbers as relative; the page has the conditions and the error bars):
+From [`benchmarks/README.md`](../../benchmarks/README.md#bulk-insert), 7.0, SQL Server 2022 in a container, the first
+of two passes of `BulkInsertBenchmarks` on one machine (read the numbers as relative; the page has the conditions and
+the error bars):
 
-| Rows | cl2j.Database `BulkInsert` | Hand-written `SqlBulkCopy` |
-|---:|---:|---:|
-| 10,000 | 25.1 ms, 7.45 MB | 22.9 ms, 7.07 MB |
-| 100,000 | 191 ms, 71.2 MB | 189 ms, 67.4 MB |
-| 1,000,000 | 1.62 s, 687 MB | 1.57 s, 649 MB |
+| Rows | cl2j.Database `BulkInsert` | Hand-written `SqlBulkCopy` | The same, in a transaction |
+|---:|---:|---:|---:|
+| 10,000 | 29.3 ms, 6.91 MB | 22.4 ms, 7.07 MB | 25.1 ms, 7.07 MB |
+| 100,000 | 213 ms, 68.6 MB | 171 ms, 67.4 MB | 166 ms, 67.4 MB |
+| 1,000,000 | 1.57 s, 686 MB | 1.57 s, 649 MB | 1.58 s, 649 MB |
 
-At 10,000 and 100,000 rows the error of the run is as large as the difference, so the million-row line and the
-allocation column carry the information. These figures were measured before the rows were streamed, with a
-`Connection Timeout=300`.
+The second pass: 30.9 ms, 189 ms and 1.17 s for `BulkInsert`, against 25.6 ms, 179 ms and 1.51 s for the hand-written
+copy and 23.9 ms, 192 ms and 1.54 s for the one in a transaction. The hand-written copy builds a `DataTable` first and
+`BulkInsert` streams the rows. The last column has `SqlBulkCopyOptions.UseInternalTransaction`, which `BulkInsert`
+uses when the connection has no transaction: it is the like-for-like baseline.
+
+- **10,000 rows.** 7.0 is slower than the hand-written copy in both passes, and than 6.7.0 was (23.1 and 22.7 ms).
+  A separate probe (a throwaway program, 120 interleaved rounds per variant, not part of the repository) measured
+  why: once warm, about 3 ms more than the hand-written copy, of which about 1.4 ms is reading the rows through a
+  `DbDataReader` instead of a `DataTable`, 1.2 ms the internal transaction, and 0.6 ms the `SELECT @@TRANCOUNT` round
+  trip and the rest. The first calls of a process cost more, about 10 ms in the probe, consistent with JIT tiering (not
+  profiled), and the benchmark, with one warm-up and five iterations, measures those first calls.
+- **100,000 rows.** The errors of the runs (45 to 235 ms) are as large as the differences.
+- **1,000,000 rows.** Equal in the first pass (errors of 665 and 255 ms) and 22 percent faster in the second (1.17 s
+  against 1.51 s, errors of 84 and 43 ms); 1.15 and 1.29 s against 1.52 and 1.49 s in two earlier passes. Faster in
+  three of four passes, equal in one.
+- **What the transaction buys.** A copy that fails or is cancelled writes nothing. In the probe, a copy of 100,000 rows
+  cancelled 10 to 40 ms after it started left 10,000 to 61,000 rows through a `DataTable` with the default options (the
+  6.7.0 path), and none with the internal transaction. A source that throws leaves no row in either case.
 
 **Performance: `BulkInsert` against `Insert` in a loop.** Each `Insert` is a statement and a round trip. The one
-figure the benchmarks hold for it is a single row on a database: 2.08 ms and 9.64 KB, with the pooled open of the
+figure the benchmarks hold for it is a single row on a database: 1.74 ms and 10.85 KB, with the pooled open of the
 connection included ([Insert: one row](../../benchmarks/README.md#insert-one-row)). Ten thousand of them in a loop is
-10,000 × 2.08 ms, about 21 seconds: that is arithmetic from two measured numbers, not a measurement, and a
+10,000 × 1.74 ms, about 17 seconds: that is arithmetic from two measured numbers, not a measurement, and a
 loop on one [session](sessions.md) pays no open per call, by an amount nobody measured. The same 10,000 rows took
-25.1 ms through `BulkInsert` in the table above. No benchmark runs the loop itself, so this page gives no ratio:
+29.3 ms through `BulkInsert` in the table above. No benchmark runs the loop itself, so this page gives no ratio:
 the order of magnitude is the point, and the loop is only worth keeping where a row must be inserted one at a
 time (to read its identity back, for example: `BulkInsert` returns none).
 
-**Performance: memory.** The bytes allocated for each row do not grow with the number of rows: 698 B per row at
-10,000 rows and 696 B at 100,000. Measured with BenchmarkDotNet's `MemoryDiagnoser` on the `BulkInsert` of the
+**Performance: memory.** The bytes allocated for each row do not grow with the number of rows: about 725 B per row at
+10,000 rows and 720 B at 100,000 and at 1,000,000. Measured with BenchmarkDotNet's `MemoryDiagnoser` on the `BulkInsert` of the
 repository's benchmarks (a list of objects with four written columns), against SQL Server in a container, in a
 Release build under WSL. MySQL and PostgreSQL were not measured.
 
