@@ -309,8 +309,14 @@
          references cannot be added; it defaults to the console line written before, so nothing
          changes for a caller that does not set it. The rest of the toolkit changes no signature
          and no result a caller relied on: paths no test could reach were covered or removed, and
-         the French identifiers left in cl2j.FileStorage were translated. -->
-    <Version>6.7.0</Version>
+         the French identifiers left in cl2j.FileStorage were translated.
+
+         7.0.0 is a major bump: cl2j.Smapper loses the misspelled, obsolete
+         `GetReadaleWritableProperties` (use `GetReadableWritableProperties`), and the packages that
+         depend on Microsoft.Extensions.* move from its 10.0 to its 11.0 major. No other signature
+         of the toolkit line changes. The Database family is 7.0.0 in the same release, for its own
+         breaking changes: see cl2j.Database/docs/migrating-to-7.md. -->
+    <Version>7.0.0</Version>
         
   
     <Authors>CL2J Technologies</Authors>
