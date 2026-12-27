@@ -658,7 +658,7 @@ command. 6.x passed a `null` text to the driver as the command text, and the dri
 
 ## 7. Bulk insert
 
-`Table<T>().BulkInsert(items)` is the call, on the database or on a session. Phase 3 of 7.0 changed what happens
+`Table<T>().BulkInsert(items)` is the call, on the database or on a session. 7.0 changes what happens
 inside it. The provider now receives a forward-only reader over the items instead of a `DataTable`, so memory stays
 flat with the row count.
 
@@ -694,8 +694,8 @@ What an application can notice:
   `InvalidOperationException`, across service collections too (many test hosts over one static builder, for
   example). With `Entity<T>` configured it surfaces as an `OptionsValidationException` with the same message.
 
-Bulk insert of an entity whose only column is an identity stores nothing or fails, on three of the four paths, as
-before.
+An entity whose only column is an identity now stores one row per item, with `Insert` and with `BulkInsert`, on the
+three providers. In 6.x most of these calls stored nothing or failed, depending on the provider.
 
 ### The builder's `BulkInsert` takes the options
 
@@ -979,7 +979,8 @@ implement `Table<T>()` ([Testing and fakes](#8-testing-and-fakes)).
   and its exceptions `Database.GetAll<T>` and, for `QuerySingle<T>`, `Database.Get<T>`. They now read `Query<T>(param) -> n [ms]`,
   `Database.Query<T>` and `Database.QuerySingle<T>`, as the entries of `Database.QueryStream<T>`, `Database.Execute` and
   `Database.Table<T>.Operation` already did, and the trace of a session reads the same. A log search or an alert that matches
-  the old text moves to the new.- **A container without an `ILoggerFactory`** now makes the creation of the database throw. In 6.x the database
+  the old text moves to the new.
+- **A container without an `ILoggerFactory`** now makes the creation of the database throw. In 6.x the database
   logged to nothing, or to a bare `ILogger`. Every `Add...Database` call registers the logging services, so this
   only happens when the application removes the factory.
 - **An invalid model fails at host start.** A class configured with `Entity<T>` that cannot be described stops the
