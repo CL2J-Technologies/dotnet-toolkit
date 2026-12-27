@@ -40,7 +40,7 @@ await sales.BulkInsert(manySales);                                      // one S
 # Why cl2j.Database
 
 - **The speed of hand-written ADO.NET.** Reads are within 4 percent of a hand-written loop from one row to 10,000: a list of 10,000 rows takes 4.61 ms and allocates 1,665 KB, and a one-row read allocates 7.00 KB, about 1.2 times what the hand-written code allocates.
-- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.15 s, against 1.52 s for a hand-written `SqlBulkCopy` fed from a `DataTable`; at 10,000 rows it takes 31 ms against 23 ms.
+- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.2 to 1.6 s (1.57 s and 1.17 s in two passes), against 1.5 to 1.6 s for a hand-written `SqlBulkCopy` fed from a `DataTable`; at 10,000 rows it takes 29 ms against 22 ms, or 25 ms for the same hand-written copy in a transaction, which `BulkInsert` has: a copy that fails or is cancelled writes nothing.
 - **The SQL is written for you.** `CreateTable`, `Insert`, `Update`, `Delete`, `QueryKey`, `QueryKeys` (batched) and queries by example come from the class.
 - **JSON columns with one attribute:** `Json = true`.
 - **Extensible per database:** your own property types, another storage rule for a built-in type, provider-specific columns, your own key generator, another engine ([Extending](#extending-cl2jdatabase)).

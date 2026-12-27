@@ -17,7 +17,7 @@ All benchmarks are async, return what they read (so nothing is optimised away), 
 | `ByKeyBenchmarks` | one row by key, parameterized (1,000-row table) | cl2j `QuerySingle` (SQL) and `QueryKey`, Dapper `QuerySingleOrDefaultAsync`, EF Core LINQ and raw SQL |
 | `InsertBenchmarks` | one insert, identity returned | cl2j `Insert<T, int>`, Dapper `ExecuteScalarAsync`, EF Core `Add` + `SaveChangesAsync` |
 | `MappingBenchmarks` | map 1 / 100 / 10,000 rows from an in-memory `DataTableReader`, **no database** | cl2j `Read<T>`, Dapper `Parse<T>` |
-| `BulkInsertBenchmarks` | insert 10,000 / 100,000 / 1,000,000 rows into an empty table | cl2j `BulkInsert`, hand-written `SqlBulkCopy` (baseline), EF Core `AddRange` + `SaveChangesAsync` |
+| `BulkInsertBenchmarks` | insert 10,000 / 100,000 / 1,000,000 rows into an empty table | cl2j `BulkInsert`, hand-written `SqlBulkCopy` (baseline), the same hand-written copy in a transaction (`UseInternalTransaction`), EF Core `AddRange` + `SaveChangesAsync` |
 | `DapperBulkInsertBenchmarks` | insert 10,000 rows | Dapper `ExecuteAsync` over the list in one transaction, hand-written `SqlBulkCopy` |
 
 The mapping suite isolates the library's own overhead, which the network round trip hides in the
@@ -469,6 +469,11 @@ server.
 | `BulkInsert`, 100,000 rows | 184 ms, 1.07 (error 118 ms) | 199 ms, 1.20 (error 134 ms) | 190 ms, 1.18 (error 380 ms) | 205 ms, 1.26 (error 294 ms) |
 | `BulkInsert`, 1,000,000 rows | 1.54 s, 1.05 (error 86 ms) | 1.56 s, 1.08 (error 48 ms) | 1.15 s, 0.76 (error 84 ms) | 1.29 s, 0.87 (error 515 ms) |
 
+The three `BulkInsert` rows come from these four full-suite passes. Two later passes of `BulkInsertBenchmarks` alone, with
+one hand-written case more (see [Bulk insert](#bulk-insert)), measured 7.0 again: 29.3 and 30.9 ms at 10,000 rows
+(ratios 1.31 and 1.24), 213 and 189 ms at 100,000 rows, 1.57 and 1.17 s at 1,000,000 rows (1.01 and 0.78). Those figures
+are in that section and not in this table, and the two sets are not averaged.
+
 Allocations are deterministic, so one value per build is enough where the passes agree. Where two values are
 given, the passes differ.
 
@@ -509,17 +514,33 @@ share is what is left: +0.31 KB (List 1 and 100 rows), +0.55 KB (`QueryStream` 1
 - **`BulkInsert` at 10,000 rows is slower.** **Regression.** 31.4 and 29.1 ms in the two 7.0 passes, 23.1 and 22.7
   ms in the two 6.7.0 passes, with hand-written baselines of 21.4 to 23.6 ms: ratios of 1.38 and 1.36 against 1.01
   and 0.96, about 6 to 8 ms more per call. The first pass alone does not settle it (errors of 10.7 ms for 7.0 and
-  4.3 ms for 6.7.0); in the second the errors are 3.1 and 2.7 ms and the ranges do not overlap. At 100,000 rows the errors
+  4.3 ms for 6.7.0); in the second the errors are 3.1 and 2.7 ms and the ranges do not overlap. Two later passes of
+  `BulkInsertBenchmarks` alone (see [Bulk insert](#bulk-insert)) agree: 29.3 and 30.9 ms. At 100,000 rows the errors
   (118 to 380 ms) are far larger than the difference (ratios 1.18 and 1.26 against 1.07 and 1.20), so nothing is
-  established there. At 1,000,000 rows 7.0 is **faster** by the means: 1.15 and 1.29 s against 1.54 and 1.56 s, 0.76 and 0.87
-  of the baseline against 1.05 and 1.08. That is clear in the first pass (errors of 84 and 86 ms) and only suggestive in
-  the second (error of 515 ms for 7.0). The code
-  differs in two ways that could account for a fixed cost: 6.7.0 wrote a `DataTable` built beforehand with default
-  options, while 7.0 streams the rows through a reader to `SqlBulkCopy`, inside an internal transaction when the
-  connection has none, after one extra `SELECT @@TRANCOUNT` round trip (`SqlServerCommandBuilder.WriteBulkAsync`).
-  The two were not separated, so the cause of the 10,000-row cost is a reading. At a million rows 7.0 shows no
-  generation 1 or generation 2 collection in either pass (counters per 1,000 operations: 43,000 generation 0, against
-  35,000, 12,000 and 1,000 for 6.7.0), which is consistent with the rows never being held at once; peak memory was not measured.
+  established there. At 1,000,000 rows 7.0 is **faster** by the means in these four passes: 1.15 and 1.29 s against 1.54
+  and 1.56 s, 0.76 and 0.87 of the baseline against 1.05 and 1.08. That is clear in the first pass (errors of 84 and 86
+  ms) and only suggestive in the second (error of 515 ms for 7.0). The two later passes give 1.57 s (1.01, no gain, errors
+  of 665 and 255 ms) and 1.17 s (0.78, clear), so the gain is in three of four 7.0 passes and not in one.
+  At a million rows 7.0 shows no generation 1 or generation 2 collection in any pass (counters per 1,000 operations:
+  43,000 generation 0, against 35,000, 12,000 and 1,000 for 6.7.0), which is consistent with the rows never being held
+  at once; peak memory was not measured.
+
+  **Cause of the 10,000-row cost, from a separate probe.** The code differs in two ways: 6.7.0 wrote a `DataTable` built
+  beforehand with default options, while 7.0 streams the rows through a `DbDataReader` to `SqlBulkCopy`, inside an
+  internal transaction when the connection has none, after one extra `SELECT @@TRANCOUNT` round trip
+  (`SqlServerCommandBuilder.WriteBulkAsync`). The benchmark cannot tell them apart, so a throwaway probe program (not in the
+  repository) wrote the same 10,000 rows into the same table with one factor changed at a time, the variants run
+  interleaved in rotating order for 120 rounds after 30 warm-up rounds, in the same container and the same SqlClient as
+  each build. Once warm, 7.0's `BulkInsert` costs about **3.2 ms** more than the hand-written copy at 10,000 rows (6.7.0:
+  0.5 ms more): about 1.4 ms for reading the rows through a `DbDataReader` instead of a `DataTable`, about 1.2 ms for the
+  internal transaction, and about 0.6 ms for the `SELECT @@TRANCOUNT` round trip and the rest. `EnableStreaming` makes no
+  difference. In the first rounds of a new process the gap is larger, about 10 ms in the probe against 0.9 ms for
+  6.7.0. It falls to about 4 ms with tiered compilation switched off and to about 3 ms once the JIT has promoted the
+  code, which is consistent with JIT tiering of the reader path; no profile was taken. This benchmark, with one warm-up
+  and five iterations in a new process, measures those first calls, which is why it reads 6 to 8 ms and not 3. A
+  short-lived process pays them for real; a long-lived one pays about 3 ms per 10,000 rows. The probe ran on one
+  machine and over a loopback connection; the transaction and the `SELECT @@TRANCOUNT` are round trips, so they would
+  cost more on a real network, but the same amount for any number of rows.
 - **The mapping suite is unchanged.** Same allocations to the digit; the 1-row ratio reads 1.26 and 1.41 for 6.7.0
   and 1.36 and 1.35 for 7.0, with 6.7.0's second pass noisy (error 14 ns).
 - **The 7.0 cold start is about 2 ms longer.** **Regression.** See the next table.
@@ -545,7 +566,7 @@ only the two columns of this table.
 
 So, for 7.0 against 6.7.0 on SQL Server: no change in time per call that these runs can resolve, with three
 exceptions that they do show: a fixed allocation cost per call of 0.3 to 1.2 KB, the 10,000-row `BulkInsert`, and
-a cold start about 2 ms longer. A million-row `BulkInsert` is faster. What they cannot show is a difference under
+a cold start about 2 ms longer. A million-row `BulkInsert` is faster in three of the four passes of 7.0 that measured it, and equal in one. What they cannot show is a difference under
 about 10 percent in time; cases that use a handler, a mapper or a table view other than the default were not
 measured, and neither were MySQL and PostgreSQL.
 
@@ -558,6 +579,11 @@ tens of seconds, so these suites use BenchmarkDotNet's `Monitoring` strategy: on
 iteration, one warm-up and five iterations. The error bars at 10,000 and 100,000 rows are wide; at a
 million rows they are within 4 percent.
 
+`BulkInsertBenchmarks` has two hand-written baselines. The first, `SqlBulkCopy` fed from a `DataTable` with the default
+options, is the baseline of every ratio. The second is the same copy with `SqlBulkCopyOptions.UseInternalTransaction`,
+which is what `BulkInsert` uses when the connection has no transaction, so that a copy that fails or is cancelled writes
+nothing. The `DapperBulkInsertBenchmarks` suite has only the first.
+
 Run them with a connection timeout long enough for a million rows (`SqlBulkCopy` and
 `BulkInsert` both use it):
 
@@ -567,38 +593,71 @@ CL2J_BENCH_SQL="...;Connection Timeout=300" dotnet run -c Release --project benc
 
 ### Results (same machine, 7.0)
 
-First of two passes; the second, and the two passes of 6.7.0, are in
-[7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each).
+These come from two passes of `BulkInsertBenchmarks` alone, run on 2026-12-26 after the full-suite passes of
+[7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each), against a SQL Server container of their own, with
+the default job and the default connection timeout (no `SqlBulkCopy` case took more than 2 seconds). Another project's tests
+ran now and then in the same WSL: the CPU samples of the first pass (every 15 seconds) show 6 to 29 percent busy
+on 32 logical cores, the benchmark included. A first attempt at pass 1 ran while those tests were building and running; its hand-written
+baseline was noisy and its million-row case ran 1.5 to 1.9 s, so it was discarded and the pass repeated. The first
+of the two passes is below, the second under it. The Dapper row is from the earlier run of its own suite.
 
 | Method | Rows | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| ADO.NET `SqlBulkCopy` (hand-written) | 10,000 | 22.8 ms | 1.00 | 7.07 MB | 1.00 |
-| cl2j.Database `BulkInsert` | 10,000 | 31.4 ms | 1.38 | 6.92 MB | 0.98 |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 10,000 | 462 ms | 20.3 | 74.7 MB | 10.6 |
+| ADO.NET `SqlBulkCopy` (hand-written) | 10,000 | 22.4 ms | 1.00 | 7.07 MB | 1.00 |
+| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 10,000 | 25.1 ms | 1.12 | 7.07 MB | 1.00 |
+| cl2j.Database `BulkInsert` | 10,000 | 29.3 ms | 1.31 | 6.91 MB | 0.98 |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 10,000 | 494 ms | 22.0 | 74.7 MB | 10.6 |
 | Dapper (`ExecuteAsync` over the list, one transaction) | 10,000 | 6.03 s | 257 | 33.7 MB | 4.8 |
-| ADO.NET `SqlBulkCopy` (hand-written) | 100,000 | 161 ms | 1.00 | 67.4 MB | 1.00 |
-| cl2j.Database `BulkInsert` | 100,000 | 190 ms | 1.18 | 68.7 MB | 1.02 |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 100,000 | 3.40 s | 21.1 | 740 MB | 11.0 |
-| ADO.NET `SqlBulkCopy` (hand-written) | 1,000,000 | 1.52 s | 1.00 | 649 MB | 1.00 |
-| cl2j.Database `BulkInsert` | 1,000,000 | **1.15 s** | 0.76 | 686 MB | 1.06 |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 1,000,000 | 34.2 s | 22.5 | 7,349 MB | 11.3 |
+| ADO.NET `SqlBulkCopy` (hand-written) | 100,000 | 171 ms | 1.00 | 67.4 MB | 1.00 |
+| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 100,000 | 166 ms | 0.99 | 67.4 MB | 1.00 |
+| cl2j.Database `BulkInsert` | 100,000 | 213 ms | 1.26 | 68.6 MB | 1.02 |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 100,000 | 3.41 s | 20.2 | 740 MB | 11.0 |
+| ADO.NET `SqlBulkCopy` (hand-written) | 1,000,000 | 1.57 s | 1.00 | 649 MB | 1.00 |
+| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 1,000,000 | 1.58 s | 1.01 | 649 MB | 1.00 |
+| cl2j.Database `BulkInsert` | 1,000,000 | 1.57 s | 1.01 | 686 MB | 1.06 |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 1,000,000 | 35.8 s | 22.9 | 7,349 MB | 11.3 |
+
+Second pass (mean, ratio to the hand-written baseline of the same pass, error of the mean in brackets; the
+allocations are the same to 0.1 MB):
+
+| Method | 10,000 rows | 100,000 rows | 1,000,000 rows |
+| --- | ---: | ---: | ---: |
+| ADO.NET `SqlBulkCopy` (hand-written) | 25.6 ms, 1.03 (20.8 ms) | 179 ms, 1.01 (78 ms) | 1.51 s, 1.00 (43 ms) |
+| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 23.9 ms, 0.96 (2.2 ms) | 192 ms, 1.09 (110 ms) | 1.54 s, 1.01 (103 ms) |
+| cl2j.Database `BulkInsert` | 30.9 ms, 1.24 (8.5 ms) | 189 ms, 1.07 (235 ms) | **1.17 s**, 0.78 (84 ms) |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 489 ms, 19.7 | 3.36 s, 19.0 | 33.6 s, 22.2 |
 
 The Dapper row comes from its own suite, where the `SqlBulkCopy` baseline measured 24.54 ms (error 25 ms, so a
-noisy baseline); its ratio is against that run. At 10,000 rows the error is 10.7 ms on cl2j.Database's 31.4 ms, and
-at 100,000 rows it is as large as the difference (the cl2j.Database case reads 190 ms with an error of 380 ms), so
-at those sizes the time column carries little information; the allocation column and the million-row lines do.
+noisy baseline); its ratio is against that run. At 10,000 rows the error is 4.1 ms (pass 1) and 8.5 ms (pass 2) on
+cl2j.Database's mean, and the hand-written baseline of pass 2 has one iteration of 35 ms among five that are 22.7 to
+23.6 ms, which gives its mean of 25.6 ms and its error of 20.8 ms (the medians of the iterations are 22.5 and 23.6 ms
+for the baseline, 25.2 and 23.6 ms for the copy in a transaction, 29.0 and 30.3 ms for `BulkInsert`). At 100,000
+rows the errors (45 to 235 ms) are as large as the differences, so at that size the time column carries little
+information; the allocation column and the million-row lines do.
 
-- **A million rows in about 1.15 seconds**, 25 percent less than hand-written `SqlBulkCopy` (1.52 s), from one
-  call on a plain list. In the second pass it was 1.29 s against 1.49 s (0.87), with an error of 515 ms on the
-  cl2j.Database case, so the direction is the same and the size of the gap is not established. 6.7.0 measured 1.54
-  and 1.56 s on the same day, 5 to 8 percent slower than the baseline. What differs is that the hand-written
-  baseline builds a million-row `DataTable` first, and 7.0 streams the rows to `SqlBulkCopy` as it reads them: this
-  run's counters show no generation 1 or generation 2 collection for `BulkInsert`, where the baseline shows
-  16,000 and 1,000 per 1,000 operations. The gap was not profiled, and peak memory was not measured. Allocation is 0.98
-  to 1.06 of the baseline's across the three sizes; it was not profiled.
-- **At 10,000 rows 7.0 is slower than 6.7.0**: 31.4 and 29.1 ms against 23.1 and 22.7 ms (the hand-written
-  baseline was 21.4 to 23.6 ms in the four passes). See [7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each).
-- **EF Core** batches multi-row `INSERT` statements and tracks every entity: 20 to 23 times slower,
+- **A million rows: faster than hand-written `SqlBulkCopy` in three of four passes of 7.0, equal in one.** Pass 2
+  gives 1.17 s against 1.51 s (0.78, errors of 84 and 43 ms: clear). The two full-suite passes of 2026-12-26 gave 1.15
+  and 1.29 s against 1.52 and 1.49 s. Pass 1 gives 1.57 s against 1.57 s (1.01, errors of 665 and 255 ms): its five
+  iterations of `BulkInsert` ran 1.39 to 1.77 s, where pass 2 and the first full-suite pass ran 1.12 to 1.21 s (1.14 to 1.43 s in
+  the second full-suite pass), and why that pass was slower was not found. 6.7.0 measured 1.54 and 1.56 s, 5 to 8
+  percent slower than the baseline. What differs is that the hand-written baseline builds a million-row `DataTable`
+  first, and 7.0 streams the rows to `SqlBulkCopy` as it reads them: the counters of every pass show no generation 1
+  or generation 2 collection for `BulkInsert`, where the baseline shows 16,000 and 1,000 per 1,000 operations. The gap
+  was not profiled, and peak memory was not measured. Allocation is 0.97 to 1.06 of the baseline's across the three
+  sizes; it was not profiled.
+- **At 10,000 rows 7.0 is slower than 6.7.0**: 29.3 and 30.9 ms here, 31.4 and 29.1 ms in the full-suite passes, against
+  23.1 and 22.7 ms for 6.7.0 (the hand-written baseline was 21.4 to 25.6 ms in the six passes). A separate probe
+  measured the cause: see [7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each).
+- **What the transaction buys, and what it costs.** `BulkInsert` gives `SqlBulkCopy` a transaction of its own when the
+  connection has none, so that a copy that fails or is cancelled writes nothing. The hand-written baseline has none,
+  which is why the benchmark has the second hand-written case, with `SqlBulkCopyOptions.UseInternalTransaction`, as the
+  like-for-like baseline (the first stays the baseline of every ratio, so that older figures remain comparable). At
+  10,000 rows it costs 25.1 and 23.9 ms against 22.4 and 25.6 ms without (about 1.2 to 1.4 ms in the probe described in [7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each)); at 100,000
+  and 1,000,000 rows the two are within the errors. What it buys was measured in the probe: a copy of 100,000 rows
+  cancelled 10 to 40 ms after it started left 10,000 to 61,000 rows through a `DataTable` with the default options,
+  which is the 6.7.0 path, and 4,400 to 26,000 rows through a reader with the default options, and no row with the
+  internal transaction. A source that throws leaves no row either way, because the whole copy is one batch.
+- **EF Core** batches multi-row `INSERT` statements and tracks every entity: 19 to 23 times slower,
   and 7.3 GB allocated for a million rows. Its bulk extensions are third-party packages, and some of
   them are commercial.
 - **Dapper** has no bulk API of its own (Dapper Plus is a commercial add-on). Passing a list to

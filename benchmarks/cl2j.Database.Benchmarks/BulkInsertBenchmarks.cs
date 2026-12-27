@@ -86,7 +86,7 @@ public abstract class BulkBenchmarkBase
     /// The hand-written floor: <c>SqlBulkCopy</c> fed from a <c>DataTable</c>, the way it is usually
     /// written by hand.
     /// </summary>
-    protected async Task SqlBulkCopyHandWritten()
+    protected async Task SqlBulkCopyHandWritten(SqlBulkCopyOptions options = SqlBulkCopyOptions.Default)
     {
         var table = new DataTable();
         table.Columns.Add("Name", typeof(string));
@@ -97,7 +97,7 @@ public abstract class BulkBenchmarkBase
             table.Rows.Add(item.Name, item.Balance, item.Active, item.CreatedOn);
 
         await using var connection = await OpenAsync();
-        using var bulkCopy = new SqlBulkCopy(connection) { DestinationTableName = "[Client]", BulkCopyTimeout = connection.ConnectionTimeout };
+        using var bulkCopy = new SqlBulkCopy(connection, options, null) { DestinationTableName = "[Client]", BulkCopyTimeout = connection.ConnectionTimeout };
         foreach (DataColumn column in table.Columns)
             bulkCopy.ColumnMappings.Add(column.ColumnName, column.ColumnName);
         await bulkCopy.WriteToServerAsync(table);
@@ -118,6 +118,11 @@ public class BulkInsertBenchmarks : BulkBenchmarkBase
 
     [Benchmark(Baseline = true, Description = "ADO.NET SqlBulkCopy (hand-written)")]
     public Task AdoNet() => SqlBulkCopyHandWritten();
+
+    // The same copy with a transaction of its own, which is what makes a copy that fails or is
+    // cancelled write nothing. The baseline above has none, so a cancelled copy can leave rows.
+    [Benchmark(Description = "ADO.NET SqlBulkCopy (hand-written, in a transaction)")]
+    public Task AdoNetInTransaction() => SqlBulkCopyHandWritten(SqlBulkCopyOptions.UseInternalTransaction);
 
     [Benchmark(Description = "cl2j.Database BulkInsert")]
     public async Task Cl2j()
