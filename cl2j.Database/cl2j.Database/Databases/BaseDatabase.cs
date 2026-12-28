@@ -1,111 +1,182 @@
-﻿using System.Data.Common;
+﻿using System.Data;
+using System.Data.Common;
 using System.Diagnostics;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Descriptors;
 using Microsoft.Extensions.Logging;
 
 namespace cl2j.Database.Databases
 {
-    public abstract class BaseDatabase(DatabaseOptions options, ILogger logger) : IDatabase
+    public abstract class BaseDatabase : IDatabase, ISqlTarget
     {
-        protected readonly ILogger logger = logger;
+        protected readonly ILogger logger;
 
-        private readonly DatabaseContext? context;
+        private readonly DatabaseOptions options;
+        private readonly DatabaseContext context;
 
         /// <summary>
-        ///     A database that carries its own command builder, options and logger, which is how the
-        ///     dependency injection registrations build it. The connections it opens carry them
-        ///     too (see <see cref="Attach"/>), so the <c>DbConnection</c> extensions called on them
-        ///     use this database's configuration rather than the process-wide static one.
+        ///     A database with its own command builder, options and logger, which its operations, its
+        ///     table views and its sessions run with. The dependency injection registrations build it
+        ///     this way.
         /// </summary>
         protected BaseDatabase(ICommandBuilder commandBuilder, DatabaseOptions options, ILogger logger)
-            : this(options, logger)
         {
             ArgumentNullException.ThrowIfNull(commandBuilder);
+            this.options = options;
+            this.logger = logger;
             context = new DatabaseContext(commandBuilder, options, logger);
         }
 
+        /// <summary>The command builder of this database.</summary>
+        internal ICommandBuilder CommandBuilder => context.CommandBuilder;
+
         /// <summary>
-        ///     Ties this database's command builder, options and logger to a connection it has just
-        ///     created. A provider's <see cref="CreateConnection"/> calls it on the connection it
-        ///     returns. Does nothing for a database built without a command builder, whose
-        ///     connections keep using the static configuration.
+        ///     What an operation runs with on a connection this database opened: its own command
+        ///     builder, options and logger, never ones looked up from the connection.
         /// </summary>
-        protected DbConnection Attach(DbConnection connection)
-        {
-            if (context is not null)
-                DatabaseConnectionContext.Attach(connection, context);
+        internal OperationContext ContextOf(DbConnection connection)
+            => new(connection, null, context.CommandBuilder, context.Options, context.Logger);
 
-            return connection;
+        /// <summary>
+        ///     A new connection to the database, open, which the caller disposes: the provider's part
+        ///     of every operation and session.
+        /// </summary>
+        protected abstract Task<DbConnection> CreateConnection();
+
+        //For the table views of this database.
+        internal Task<DbConnection> OpenConnection() => CreateConnection();
+
+        /// <inheritdoc/>
+        public IDatabaseTable<T> Table<T>() => new DatabaseTable<T>(this, null);
+
+        /// <inheritdoc/>
+        public IDatabaseTable<T> Table<T>(string name, string? schema = null) => new DatabaseTable<T>(this, TableName.Create(name, schema));
+
+        /// <inheritdoc/>
+        public Task<IDatabaseSession> OpenSession(CancellationToken cancellationToken = default)
+            => StartSession(null, nameof(OpenSession), cancellationToken);
+
+        /// <inheritdoc/>
+        public Task<IDatabaseSession> BeginTransaction(IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
+            => StartSession(isolationLevel, nameof(BeginTransaction), cancellationToken);
+
+        /// <inheritdoc/>
+        public IDatabaseSession Use(DbConnection connection, DbTransaction? transaction = null)
+        {
+            ArgumentNullException.ThrowIfNull(connection);
+
+            if (!context.CommandBuilder.Support(connection))
+                throw new ArgumentException($"The command builder of this database, '{context.CommandBuilder.GetType().Name}', does not support a '{connection.GetType().Name}'.", nameof(connection));
+            if (transaction is not null)
+                RequireTransactionOf(connection, transaction);
+
+            return DatabaseSession.Using(this, context, connection, transaction);
         }
 
-        public abstract Task<DbConnection> CreateConnection();
+        /// <inheritdoc/>
+        public SqlStatement Sql(ref SqlInterpolatedStringHandler sql) => SqlStatement.Of(ref sql, this);
 
-        public async Task<string> BuildSelectStatement<T>(string? sqlStatement = null)
+        async Task<TResult> ISqlTarget.Run<TResult>(SqlStatement statement, string operation, Func<OperationContext, RenderedSql, Task<TResult>> work, CancellationToken cancellationToken)
         {
-            using var connection = await CreateConnection();
-            return connection.BuildSelectStatement<T>(sqlStatement);
-        }
-
-        public async Task<List<T>> Query<T>()
-        {
+            RenderedSql? rendered = null;
             try
             {
+                rendered = statement.Render(context.CommandBuilder);
                 using var connection = await CreateConnection();
-                var result = await connection.Query<T>();
-                return result;
+                return await work(ContextOf(connection), rendered);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.Get<{typeof(T).Name}> - Exception thrown\n\tException={ex.Message}");
+                LogFailure(ex, $"Database.Sql.{operation}", RenderedSql.Details(rendered));
                 throw;
             }
         }
 
-        public async Task<List<T>> Query<T>(string sql, object? param = null)
+        IAsyncEnumerable<T> ISqlTarget.Stream<T>(SqlStatement statement, string operation, Func<OperationContext, RenderedSql, IAsyncEnumerable<T>> rows, CancellationToken cancellationToken)
         {
+            //Set when the enumeration starts, by the first step of the stream, whose failure is logged.
+            RenderedSql? rendered = null;
+            return DatabaseStream.Over(
+                () =>
+                {
+                    rendered = statement.Render(context.CommandBuilder);
+                    return CreateConnection();
+                },
+                connection => rows(ContextOf(connection), rendered!),
+                ex => LogFailure(ex, $"Database.Sql.{operation}", RenderedSql.Details(rendered)),
+                cancellationToken);
+        }
+
+        //A provider whose transaction has been disposed may refuse to name its connection.
+        private static void RequireTransactionOf(DbConnection connection, DbTransaction transaction)
+        {
+            const string Message = "The transaction is not one of this connection, or it has already ended.";
+            DbConnection? owner;
+            try
+            {
+                owner = transaction.Connection;
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new ArgumentException(Message, nameof(transaction), ex);
+            }
+
+            if (!ReferenceEquals(owner, connection))
+                throw new ArgumentException(Message, nameof(transaction));
+        }
+
+        private async Task<IDatabaseSession> StartSession(IsolationLevel? isolationLevel, string operation, CancellationToken cancellationToken)
+        {
+            //Before any connection is made: a token already cancelled gets no live session.
+            cancellationToken.ThrowIfCancellationRequested();
+
+            DbConnection? connection = null;
+            try
+            {
+                connection = await CreateConnection();
+
+                //Once, as the session starts: a provider's CreateConnection hands it over open. The
+                //session never opens it again.
+                if (connection.State != ConnectionState.Open)
+                    await connection.OpenAsync(cancellationToken);
+
+                var transaction = isolationLevel is { } level ? await connection.BeginTransactionAsync(level, cancellationToken) : null;
+                return DatabaseSession.Owning(this, context, connection, transaction);
+            }
+            catch (Exception ex)
+            {
+                connection?.Dispose();
+                if (!cancellationToken.IsCancellationRequested)
+                    LogFailure(ex, $"Database.{operation}", string.Empty);
+                throw;
+            }
+        }
+
+        public async Task<List<T>> Query<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(sql);
+            cancellationToken.ThrowIfCancellationRequested();
+
             try
             {
                 var sw = Stopwatch.StartNew();
                 using var connection = await CreateConnection();
-                var list = (await connection.Query<T>(sql, param)).ToList();
+                var list = await ConnectionExtensions.ReadRows<T>(ContextOf(connection), sql, param, null, cancellationToken);
                 if (logger.IsEnabled(options.TraceLevel))
-                    logger.Log(options.TraceLevel, $"GetAll<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
+                    logger.Log(options.TraceLevel, $"Query<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
 
                 return list;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.GetAll<{typeof(T).Name}> - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");
+                    logger.Log(options.ExceptionLevel, ex, $"Database.Query<{typeof(T).Name}> - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");
                 throw;
             }
         }
-
-        public async Task<List<T>> Query<T>(object? param)
-        {
-            try
-            {
-                using var connection = await CreateConnection();
-                var result = await connection.Query<T>(param);
-                return result;
-            }
-            catch (Exception ex)
-            {
-                if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.Get<{typeof(T).Name}> - Exception thrown\n\tparameters={param}\n\tException={ex.Message}");
-                throw;
-            }
-        }
-
-        public IAsyncEnumerable<T> QueryStream<T>(CancellationToken cancellationToken = default)
-            => Stream(connection => connection.QueryStream<T>((object?)null, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", string.Empty, cancellationToken);
 
         public IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
-            => Stream(connection => connection.QueryStream<T>(sql, param, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}", cancellationToken);
-
-        public IAsyncEnumerable<T> QueryStream<T>(object? param, CancellationToken cancellationToken = default)
-            => Stream(connection => connection.QueryStream<T>(param, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tparameters={param}", cancellationToken);
+            => Stream(connection => ConnectionExtensions.StreamRows<T>(ContextOf(connection), sql, param, null, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}", cancellationToken);
 
         private IAsyncEnumerable<T> Stream<T>(Func<DbConnection, IAsyncEnumerable<T>> query, string operation, string details, CancellationToken cancellationToken)
             => DatabaseStream.Over(CreateConnection, query, ex => LogFailure(ex, operation, details), cancellationToken);
@@ -116,147 +187,35 @@ namespace cl2j.Database.Databases
                 logger.Log(options.ExceptionLevel, ex, $"{operation} - Exception thrown{details}\n\tException={ex.Message}");
         }
 
-        public async Task<T?> QuerySingle<T>(string sql, object? param = null)
+        public async Task<T?> QuerySingle<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
         {
+            ArgumentNullException.ThrowIfNull(sql);
+            cancellationToken.ThrowIfCancellationRequested();
+
             try
             {
                 using var connection = await CreateConnection();
-                var t = await connection.QuerySingle<T>(sql, param);
-                return t;
+                return await ConnectionExtensions.ReadRow<T>(ContextOf(connection), sql, param, cancellationToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.Get<{typeof(T).Name}> - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");
+                    logger.Log(options.ExceptionLevel, ex, $"Database.QuerySingle<{typeof(T).Name}> - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");
                 throw;
             }
         }
 
-        public async Task<T?> QuerySingle<T>(object param)
+        public async Task<int> Execute(string sql, object? param = null, CancellationToken cancellationToken = default)
         {
+            ArgumentNullException.ThrowIfNull(sql);
+            cancellationToken.ThrowIfCancellationRequested();
+
             try
             {
                 using var connection = await CreateConnection();
-                var t = await connection.QuerySingle<T>(param);
-                return t;
+                return await ConnectionExtensions.Execute(ContextOf(connection), sql, param, cancellationToken);
             }
-            catch (Exception ex)
-            {
-                if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.Get<{typeof(T).Name}> - Exception thrown\n\tparameters={param}\n\tException={ex.Message}");
-                throw;
-            }
-        }
-
-        public async Task<List<T>> QueryKeys<T>(IEnumerable<string> keys)
-        {
-            try
-            {
-                using var connection = await CreateConnection();
-                var result = await connection.QueryKeys<T>(keys);
-                return result;
-            }
-            catch (Exception ex)
-            {
-                if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.QueryKeys<{typeof(T).Name}> - Exception thrown\n\tException={ex.Message}");
-                throw;
-            }
-        }
-
-        public async Task<bool> Exists<T>(object param)
-        {
-            var t = await QuerySingle<T>(param);
-            return t is not null;
-        }
-
-
-        public async Task<string> NewKey<T>()
-        {
-            try
-            {
-                using var connection = await CreateConnection();
-                return await connection.NewKey<T>();
-            }
-            catch (Exception ex)
-            {
-                if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.NewKey<{typeof(T).Name}> - Exception thrown");
-                throw;
-            }
-        }
-
-
-        public async Task<T> Insert<T>(T t) where T : class
-        {
-            try
-            {
-                using var connection = await CreateConnection();
-                await connection.Insert(t);
-                return t;
-            }
-            catch (Exception ex)
-            {
-                if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.Insert<{typeof(T).Name}> - Exception thrown");
-                throw;
-            }
-        }
-
-        public async Task<T> Update<T>(T t) where T : class
-        {
-            try
-            {
-                using var connection = await CreateConnection();
-                await connection.Update(t);
-                return t;
-            }
-            catch (Exception ex)
-            {
-                if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.Update<{typeof(T).Name}> - Exception thrown");
-                throw;
-            }
-        }
-
-        public async Task Update<T, TValue>(T t, string columnName, TValue value) where T : class
-        {
-            try
-            {
-                using var connection = await CreateConnection();
-                await connection.UpdateColumn(t, columnName, value);
-            }
-            catch (Exception ex)
-            {
-                if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.Update<{typeof(T).Name}> - Exception thrown");
-                throw;
-            }
-        }
-
-        public async Task DeleteKey<T>(object key) where T : class
-        {
-            try
-            {
-                using var connection = await CreateConnection();
-                await connection.DeleteKey<T>(key);
-            }
-            catch (Exception ex)
-            {
-                if (logger.IsEnabled(options.ExceptionLevel))
-                    logger.Log(options.ExceptionLevel, ex, $"Database.DeleteKey<{typeof(T).Name}> - Exception thrown");
-                throw;
-            }
-        }
-
-        public async Task<int> Execute(string sql, object? param = null)
-        {
-            try
-            {
-                using var connection = await CreateConnection();
-                return await connection.Execute(sql, param);
-            }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 if (logger.IsEnabled(options.ExceptionLevel))
                     logger.Log(options.ExceptionLevel, ex, $"Database.Execute - Exception thrown\n\tsql={sql}\n\tparameters={param}\n\tException={ex.Message}");

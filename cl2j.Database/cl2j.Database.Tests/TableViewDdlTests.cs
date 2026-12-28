@@ -78,8 +78,9 @@ namespace cl2j.Database.Tests
             using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
             var database = (RecordingDatabase)provider.GetService(typeof(IDatabase))!;
             var connection = database.Open();
+            var session = database.Use(connection);
 
-            await connection.CreateTable<ParcelNote>();
+            await session.Table<ParcelNote>().CreateTable(TestContext.Current.CancellationToken);
 
             var match = ForeignKey().Match(connection.Commands.Single().CommandText);
             Assert.Equal((await ForeignKeyOf<ParcelNote>("ParcelNotes_eu")).Name, match.Groups[1].Value);

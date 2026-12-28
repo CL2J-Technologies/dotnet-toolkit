@@ -129,7 +129,7 @@ when reading a published `.nuspec`, and it mattered a great deal while versions 
 - All `TestApp`, `Tests`, `Samples`, `Tools` projects
 
 `cl2j.DataStore.Database-deprecated` was listed here, but it sets `IsPackable=true` and has been
-published all along. It is not dead either: cooperius depends on it. The name is the only thing
+published all along. It is not dead either: an application depends on it. The name is the only thing
 deprecated about it.
 
 ## Release Workflow

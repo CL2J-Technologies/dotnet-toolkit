@@ -1,5 +1,10 @@
 using System.Data.Common;
 using cl2j.Database.Benchmarks.Models;
+#if !CL2J_PACKAGE
+using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
+using Microsoft.Extensions.Logging.Abstractions;
+#endif
 using Microsoft.Data.SqlClient;
 
 namespace cl2j.Database.Benchmarks;
@@ -55,6 +60,15 @@ internal static class BenchmarkSettings
         Active = reader.GetBoolean(3),
         CreatedOn = reader.GetFieldValue<DateTimeOffset>(4)
     };
+
+#if !CL2J_PACKAGE
+    private static IDatabase? database;
+
+    /// <summary>
+    /// The database whose sessions the cl2j contenders run on, over the connection each of them opens.
+    /// </summary>
+    public static IDatabase Sessions => database ??= new SqlServerDatabase(GetConnectionString(), new DatabaseOptions(), NullLogger.Instance, new SqlServerCommandBuilder());
+#endif
 
     /// <summary>Connection policy of the end-to-end suites: a pooled connection per operation, for every contender.</summary>
     public static async Task<SqlConnection> OpenAsync()

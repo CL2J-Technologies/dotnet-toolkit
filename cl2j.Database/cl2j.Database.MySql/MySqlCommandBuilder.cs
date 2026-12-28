@@ -1,12 +1,11 @@
 using System.Data;
 using System.Data.Common;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using cl2j.Database.CommandBuilders;
-using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
-using cl2j.Database.Helpers;
 using MySqlConnector;
 
 namespace cl2j.Database.MySql
@@ -22,19 +21,26 @@ namespace cl2j.Database.MySql
     ///     <para>
     ///     Bulk insert has two strategies, chosen by the connection string and both all-or-nothing:
     ///     <see cref="MySqlBulkCopy"/> (<c>LOAD DATA LOCAL INFILE</c>) when it says
-    ///     <c>AllowLoadLocalInfile=true</c>, otherwise multi-row <c>INSERT</c> statements. See
-    ///     <see cref="WriteBulkAsync"/>.
+    ///     <c>AllowLoadLocalInfile=true</c> and not <c>NoBackslashEscapes=true</c>, otherwise multi-row
+    ///     <c>INSERT</c> statements. See <see cref="WriteBulkAsync"/>.
+    ///     </para>
+    ///
+    ///     <para>
+    ///     Derive from it to serve a related engine: override what differs and register the class with
+    ///     <c>services.AddMySqlDatabase&lt;TBuilder&gt;(...)</c>.
     ///     </para>
     /// </summary>
-    internal sealed class MySqlCommandBuilder(IIdentifierGenerator? identifierGenerator) : RelationalCommandBuilder(identifierGenerator)
+    public class MySqlCommandBuilder : RelationalCommandBuilder
     {
         /// <summary>
-        ///     Rows per statement when bulk insert falls back to a multi-row INSERT. MySqlConnector
-        ///     substitutes parameters client-side, so the bound is <c>max_allowed_packet</c> (64 MB by
-        ///     default), not a parameter count.
+        ///     Rows per statement when bulk insert falls back to a multi-row INSERT: 1000 by default,
+        ///     at least 1. MySqlConnector substitutes parameters client-side, so the bound is
+        ///     <c>max_allowed_packet</c> (64 MB by default), not a parameter count: a server with a
+        ///     smaller one, or very wide rows, calls for fewer.
         /// </summary>
-        internal const int InsertBatchRows = 1000;
+        protected virtual int InsertBatchRows => 1000;
 
+        /// <inheritdoc />
         public override bool Support(DbConnection connection)
         {
             return connection is MySqlConnection;
@@ -42,14 +48,17 @@ namespace cl2j.Database.MySql
 
         //What MySqlConnector reads after the @: of ASCII, letters, digits, _ $ and the dot; any
         //other character, except white space in first place.
+        /// <inheritdoc />
         protected override bool IsParameterName(string name)
             => name.Length > 0 && !char.IsWhiteSpace(name[0])
                 && name.All(c => !char.IsAscii(c) || char.IsAsciiLetterOrDigit(c) || c is '_' or '$' or '.');
 
         //MySQL calls a database what SQL Server calls a schema: a type that names no schema lives in
         //the database of the connection.
+        /// <inheritdoc />
         protected override string CurrentSchemaExpression => "DATABASE()";
 
+        /// <inheritdoc />
         protected override string QuoteIdentifier(string name)
         {
             //A backtick inside a name is escaped by doubling it.
@@ -58,21 +67,34 @@ namespace cl2j.Database.MySql
 
         //LAST_INSERT_ID() is a BIGINT UNSIGNED, which MySqlConnector hands back as a ulong; the core
         //converts the identity to the type the caller asked for.
+        /// <inheritdoc />
         protected override string GetIdentityRetrieval(TableDescriptor table, ColumnDescriptor identity)
         {
             return ";SELECT LAST_INSERT_ID()";
         }
 
+        //MySQL has no DEFAULT VALUES: an empty column list and an empty row say the same.
+        /// <inheritdoc />
+        protected override string InsertDefaultsClause => "() VALUES ()";
+
+        /// <inheritdoc />
         protected override string IdentityKeyDeclaration => " AUTO_INCREMENT PRIMARY KEY";
 
+        /// <inheritdoc />
         protected override string GuidKeyDeclaration => " DEFAULT (UUID()) PRIMARY KEY";
 
         //A JSON property without a length is the native json type, which validates on write and
         //normalises the text (key order, whitespace).
+        /// <inheritdoc />
         protected override string GetJsonColumnType(ColumnAttribute attribute)
         {
             return attribute.Length <= 0 ? "json" : $"varchar({attribute.Length})";
         }
+
+        //FormatDecimal takes an attribute, its 6.7 signature: it is given the precision and scale
+        //the column carries, not the ones on the property.
+        private static ColumnAttribute DecimalSettings(ColumnDescriptor column)
+            => new() { Length = column.Length, Decimals = column.Decimals };
 
         /// <summary>
         ///     The SQL Server mapping, translated. The differences that matter to a caller:
@@ -89,42 +111,40 @@ namespace cl2j.Database.MySql
         /// </summary>
         protected override string? MapClrType(Type type, ColumnDescriptor column)
         {
-            var columnAttr = column.ColumnAtribute;
-
             if (type.IsEnum)
                 return "int";
-            if (type == Types.TypeBool)
+            if (type == typeof(bool))
                 return "tinyint(1)";
             //Signed tinyint reads back as sbyte, which would not unbox to byte.
-            if (type == Types.TypeByte)
+            if (type == typeof(byte))
                 return "tinyint unsigned";
-            if (type == Types.TypeShort)
+            if (type == typeof(short))
                 return "smallint";
-            if (type == Types.TypeInt)
+            if (type == typeof(int))
                 return "int";
-            if (type == Types.TypeLong)
+            if (type == typeof(long))
                 return "bigint";
-            if (type == Types.TypeDouble)
+            if (type == typeof(double))
                 return "double";
             //Not float: MySQL sends a FLOAT as text with six significant digits (16777216 reads back as
             //16777200) and refuses float.MaxValue as out of range. A double column holds every float exactly.
-            if (type == Types.TypeFloat)
+            if (type == typeof(float))
                 return "double";
-            if (type == Types.TypeDecimal)
-                return FormatDecimal(columnAttr);
-            if (type == Types.TypeGuid)
+            if (type == typeof(decimal))
+                return FormatDecimal(DecimalSettings(column));
+            if (type == typeof(Guid))
                 return "char(36)";
-            if (type == Types.TypeString)
-                return columnAttr.Length > 0 ? $"varchar({columnAttr.Length})" : "longtext";
-            if (type == Types.TypeByteArray)
-                return columnAttr.Length > 0 ? $"varbinary({columnAttr.Length})" : "longblob";
-            if (type == Types.TypeDateTimeOffset || type == Types.TypeDateTime)
+            if (type == typeof(string))
+                return column.Length > 0 ? $"varchar({column.Length})" : "longtext";
+            if (type == typeof(byte[]))
+                return column.Length > 0 ? $"varbinary({column.Length})" : "longblob";
+            if (type == typeof(DateTimeOffset) || type == typeof(DateTime))
                 return "datetime(6)";
-            if (type == Types.TypeDateOnly)
+            if (type == typeof(DateOnly))
                 return "date";
-            if (type == Types.TypeTimeOnly || type == Types.TypeTimeSpan)
+            if (type == typeof(TimeOnly) || type == typeof(TimeSpan))
                 return "time(6)";
-            if (type == Types.TypeChar)
+            if (type == typeof(char))
                 return "char(1)";
 
             return null;
@@ -149,95 +169,160 @@ namespace cl2j.Database.MySql
         ///     </para>
         ///
         ///     <para>
+        ///     <c>NoBackslashEscapes=true</c> (the connection string option for a server in
+        ///     <c>NO_BACKSLASH_ESCAPES</c> mode) selects the <c>INSERT</c> statements even with
+        ///     <c>AllowLoadLocalInfile=true</c>: <see cref="MySqlBulkCopy"/> writes its escape character
+        ///     into the <c>LOAD DATA</c> statement as the literal <c>'\\'</c>, which that mode reads as two
+        ///     characters, and the server refuses it (<c>Field separator argument is not what is
+        ///     expected</c>). The driver has no setting for it, in version 3 either.
+        ///     </para>
+        ///
+        ///     <para>
         ///     Neither is atomic on its own (the load keeps the rows around a skipped duplicate, and
         ///     each INSERT statement commits by itself). When the caller passes no transaction this
         ///     method opens one and rolls it back on failure, which gives MySQL the all-or-nothing
         ///     behaviour of <c>SqlBulkCopy</c>. A caller's transaction is used as is.
         ///     </para>
         /// </summary>
-        protected override async Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)
+        /// <param name="write">The connection, the table, the columns, the rows and the timeout.</param>
+        /// <param name="cancellationToken">Cancellation of the write.</param>
+        protected override async Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken)
         {
-            var mySqlConnection = connection as MySqlConnection ?? throw new DatabaseException($"MySqlConnection required. '{connection.GetType().Name}' received.");
+            var mySqlConnection = write.Connection as MySqlConnection ?? throw new DatabaseException($"MySqlConnection required. '{write.Connection.GetType().Name}' received.");
 
-            if (rows.Rows.Count == 0)
+            if (!write.Rows.HasRows)
                 return;
 
-            if (transaction is not null)
+            if (write.Transaction is not null)
             {
-                await WriteRowsAsync(mySqlConnection, table, columns, rows, transaction as MySqlTransaction, cancellationToken);
+                await WriteRowsAsync(mySqlConnection, write, write.Transaction as MySqlTransaction, cancellationToken);
                 return;
             }
 
             //Disposing a transaction that was not committed rolls it back.
             await using var own = await mySqlConnection.BeginTransactionAsync(cancellationToken);
-            await WriteRowsAsync(mySqlConnection, table, columns, rows, own, cancellationToken);
+            await WriteRowsAsync(mySqlConnection, write, own, cancellationToken);
             await own.CommitAsync(cancellationToken);
         }
 
-        private static Task WriteRowsAsync(MySqlConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, MySqlTransaction? transaction, CancellationToken cancellationToken)
+        private Task WriteRowsAsync(MySqlConnection connection, BulkWrite write, MySqlTransaction? transaction, CancellationToken cancellationToken)
         {
             var builder = new MySqlConnectionStringBuilder(connection.ConnectionString);
-            return builder.AllowLoadLocalInfile
-                ? BulkCopyAsync(connection, transaction, table, columns, rows, cancellationToken)
-                : BatchedInsertAsync(connection, transaction, table, columns, rows, cancellationToken);
+            //The option, not the mode of the session: it is what the driver is told to escape by, so
+            //it is known without a round trip, and it must agree with the server for any statement to
+            //store what it was given.
+            return builder.AllowLoadLocalInfile && !builder.NoBackslashEscapes
+                ? BulkCopyAsync(connection, transaction, write, cancellationToken)
+                : BatchedInsertAsync(connection, transaction, write, cancellationToken);
         }
 
-        private static async Task BulkCopyAsync(MySqlConnection connection, MySqlTransaction? transaction, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken)
+        private static async Task BulkCopyAsync(MySqlConnection connection, MySqlTransaction? transaction, BulkWrite write, CancellationToken cancellationToken)
         {
             var bulkCopy = new MySqlBulkCopy(connection, transaction)
             {
-                DestinationTableName = table.NameFormatted,
-                BulkCopyTimeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout),
+                DestinationTableName = write.Table.NameFormatted,
+                BulkCopyTimeout = write.TimeoutSeconds,
             };
 
             //By name: without mappings MySqlBulkCopy maps by ordinal against the table, which is off
             //by one as soon as an AUTO_INCREMENT key is left out. The destination name is the
             //unquoted column name.
-            foreach (var column in columns)
-                bulkCopy.ColumnMappings.Add(new MySqlBulkCopyColumnMapping(rows.Columns[column.Name]!.Ordinal, column.Name));
+            foreach (var column in write.Columns)
+                bulkCopy.ColumnMappings.Add(new MySqlBulkCopyColumnMapping(write.Rows.GetOrdinal(column.Name), column.Name));
 
-            //MySqlBulkCopy compares the rows sent with the rows inserted and throws on a mismatch,
-            //so a skipped duplicate is not silent.
-            var result = await bulkCopy.WriteToServerAsync(rows, cancellationToken);
+            //MySqlConnector breaks the connection when its source throws, and wraps what it threw. So
+            //the source does not throw to it: the load is given the rows up to the failure, and the
+            //failure is thrown once the load is over. The transaction undoes those rows. A
+            //cancellation is such a failure: the source is read no further.
+            ExceptionDispatchInfo? failure = null;
+            MySqlBulkCopyResult? result = null;
+            try
+            {
+                //MySqlBulkCopy compares the rows sent with the rows inserted and throws on a
+                //mismatch, so a skipped duplicate is not silent.
+                result = await bulkCopy.WriteToServerAsync(UntilFailure(write.Rows, e => failure = e, cancellationToken), write.Columns.Count, cancellationToken);
+            }
+            catch (Exception) when (failure is not null)
+            {
+                //The rows before the failure may be refused too: the source's failure is the cause.
+            }
+
+            failure?.Throw();
 
             //LOAD DATA LOCAL runs with IGNORE: what an INSERT would refuse (a value too long, a
             //value out of range, NaN) is stored changed, and reported only as a warning. Refuse it
             //here, as the INSERT path and SqlBulkCopy do; the transaction is rolled back.
-            var warnings = result.Warnings.Where(w => !string.Equals(w.Level, "Note", StringComparison.OrdinalIgnoreCase)).ToList();
+            var warnings = result!.Warnings.Where(w => !string.Equals(w.Level, "Note", StringComparison.OrdinalIgnoreCase)).ToList();
             if (warnings.Count > 0)
-                throw new DatabaseException($"MySqlBulkCopy into {table.NameFormatted} raised {warnings.Count} warning(s), first: {warnings[0].Message}");
+                throw new DatabaseException($"MySqlBulkCopy into {write.Table.NameFormatted} raised {warnings.Count} warning(s), first: {warnings[0].Message}");
         }
 
-        private static async Task BatchedInsertAsync(MySqlConnection connection, MySqlTransaction? transaction, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken)
+        //The rows as MySqlBulkCopy takes them from a DataTable: one row, filled again for each.
+        private static IEnumerable<DataRow> UntilFailure(DbDataReader rows, Action<ExceptionDispatchInfo> failed, CancellationToken cancellationToken)
         {
-            var head = $"INSERT INTO {table.NameFormatted} ({string.Join(',', columns.Select(c => c.NameFormatted))}) VALUES ";
-            var ordinals = columns.Select(c => rows.Columns[c.Name]!.Ordinal).ToArray();
-            var timeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
+            using var table = new DataTable();
+            for (var i = 0; i < rows.FieldCount; ++i)
+                table.Columns.Add(rows.GetName(i), typeof(object));
 
-            for (var start = 0; start < rows.Rows.Count; start += InsertBatchRows)
+            var row = table.NewRow();
+            while (Next())
             {
-                var end = Math.Min(start + InsertBatchRows, rows.Rows.Count);
+                for (var i = 0; i < rows.FieldCount; ++i)
+                    row[i] = rows.GetValue(i);
 
+                yield return row;
+            }
+
+            bool Next()
+            {
+                try
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return rows.Read();
+                }
+                catch (Exception exception)
+                {
+                    failed(ExceptionDispatchInfo.Capture(exception));
+                    return false;
+                }
+            }
+        }
+
+        private async Task BatchedInsertAsync(MySqlConnection connection, MySqlTransaction? transaction, BulkWrite write, CancellationToken cancellationToken)
+        {
+            var batchRows = InsertBatchRows;
+            if (batchRows < 1)
+                throw new DatabaseException($"'{GetType().Name}.{nameof(InsertBatchRows)}' must be at least 1: it is {batchRows}.");
+
+            var rows = write.Rows;
+            var head = $"INSERT INTO {write.Table.NameFormatted} ({string.Join(',', write.Columns.Select(c => c.NameFormatted))}) VALUES ";
+            var ordinals = write.Columns.Select(c => rows.GetOrdinal(c.Name)).ToArray();
+
+            //One statement for each batch: only the rows of the batch being sent are held.
+            while (await rows.ReadAsync(cancellationToken))
+            {
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
-                command.CommandTimeout = timeout;
+                command.CommandTimeout = write.TimeoutSeconds;
 
                 var sb = new StringBuilder(head);
-                for (var r = start; r < end; r++)
+                var r = 0;
+                do
                 {
-                    if (r > start)
+                    if (r > 0)
                         sb.Append(',');
                     sb.Append('(');
                     for (var c = 0; c < ordinals.Length; c++)
                     {
                         if (c > 0)
                             sb.Append(',');
-                        var name = $"r{r - start}c{c}";
+                        var name = $"r{r}c{c}";
                         sb.Append('@').Append(name);
-                        command.Parameters.AddWithValue(name, rows.Rows[r][ordinals[c]]);
+                        command.Parameters.AddWithValue(name, rows.GetValue(ordinals[c]));
                     }
                     sb.Append(')');
                 }
+                while (++r < batchRows && await rows.ReadAsync(cancellationToken));
 
                 command.CommandText = sb.ToString();
                 await command.ExecuteNonQueryAsync(cancellationToken);

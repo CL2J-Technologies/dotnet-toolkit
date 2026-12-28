@@ -27,7 +27,7 @@ namespace cl2j.Database.Tests
             => TableDescriptorFactory.Create(type, builder.DatabaseFormatter).Columns.Single(c => c.Name == name);
 
         private static string[] Lines(ICommandBuilder builder, Type type)
-            => [.. builder.GetCreateTableStatement(type).Text.Split('\n').Select(line => line.Trim().TrimStart(','))];
+            => [.. builder.CreateTableStatement(type).Text.Split('\n').Select(line => line.Trim().TrimStart(','))];
 
         private static FirstOfTypeMappers Strings(TypeMapper inner, string type)
             => new FirstOfTypeMappers(new FunctionTypeMapper(columnType: c => c.Property.PropertyType == typeof(string) ? type : null), inner);
@@ -50,7 +50,7 @@ namespace cl2j.Database.Tests
             var builder = TypeHandlerHarness.SqlServer(b => b
                 .UseTypeMapper(_ => new FunctionTypeMapper(columnType: c => c.Property.Name == "Id" ? "int" : null)));
 
-            var exception = Assert.Throws<DatabaseException>(() => builder.GetCreateTableStatement(typeof(Toggle)));
+            var exception = Assert.Throws<DatabaseException>(() => builder.CreateTableStatement(typeof(Toggle)));
 
             Assert.Contains("No column type for 'Boolean' on 'Active'", exception.Message, StringComparison.Ordinal);
             Assert.Contains("type mapper", exception.Message, StringComparison.Ordinal);

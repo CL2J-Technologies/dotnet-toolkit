@@ -35,6 +35,7 @@ public class MappingBenchmarks : IDisposable
     [GlobalSetup]
     public async Task Setup()
     {
+#if CL2J_PACKAGE
 #pragma warning disable CS0618 // The benchmarks open bare connections, which resolve their builder from the static registry.
         cl2j.Database.SqlServer.SqlServer.Register();
 #pragma warning restore CS0618
@@ -42,6 +43,9 @@ public class MappingBenchmarks : IDisposable
         // An unopened connection is enough to find the registered command builder.
         using var connection = new SqlConnection();
         var builder = CommandBuilderFactory.GetCommandBuilder(connection);
+#else
+        var builder = new cl2j.Database.SqlServer.SqlServerCommandBuilder();
+#endif
         descriptor = TableDescriptorFactory.Create(typeof(Client), builder.DatabaseFormatter);
 
         table = new DataTable();

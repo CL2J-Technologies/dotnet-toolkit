@@ -11,19 +11,8 @@ namespace cl2j.Database.PostgreSql
         private readonly string connectionString;
 
         /// <summary>
-        ///     A database that takes its configuration from the process-wide static state: the
-        ///     command builder registered with <c>Register()</c>, and the static logger and options
-        ///     for the <c>DbConnection</c> extensions.
-        /// </summary>
-        public PostgreSqlDatabase(string connectionString, DatabaseOptions options, ILogger logger)
-            : base(options, logger)
-        {
-            this.connectionString = connectionString;
-        }
-
-        /// <summary>
-        ///     A database that carries its own command builder, options and logger, which is how
-        ///     <c>AddPostgreSqlDatabase</c> builds it. The connections it opens carry them too.
+        ///     A database with its own command builder, options and logger, which is how
+        ///     <c>AddPostgreSqlDatabase</c> builds it.
         /// </summary>
         public PostgreSqlDatabase(string connectionString, DatabaseOptions options, ILogger logger, ICommandBuilder commandBuilder)
             : base(commandBuilder, options, logger)
@@ -31,11 +20,11 @@ namespace cl2j.Database.PostgreSql
             this.connectionString = connectionString;
         }
 
-        public override async Task<DbConnection> CreateConnection()
+        protected override async Task<DbConnection> CreateConnection()
         {
             var connection = new NpgsqlConnection(connectionString);
             await connection.OpenAsync();
-            return Attach(connection);
+            return connection;
         }
     }
 }

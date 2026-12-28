@@ -28,14 +28,22 @@ public abstract class BulkBenchmarkBase
     [GlobalSetup]
     public async Task Setup()
     {
+#if CL2J_PACKAGE
 #pragma warning disable CS0618 // The benchmarks open bare connections, which resolve their builder from the static registry.
         cl2j.Database.SqlServer.SqlServer.Register();
 #pragma warning restore CS0618
+#endif
         EfOptions = new DbContextOptionsBuilder<BenchContext>().UseSqlServer(GetConnectionString()).Options;
 
         await using var connection = await OpenAsync();
+#if CL2J_PACKAGE
         await connection.DropTableIfExists<Client>();
         await connection.CreateTableIfRequired<Client>();
+#else
+        var table = Sessions.Use(connection).Table<Client>();
+        await table.DropTableIfExists();
+        await table.CreateTableIfRequired();
+#endif
     }
 
     [IterationSetup]
@@ -67,14 +75,18 @@ public abstract class BulkBenchmarkBase
     public async Task Cleanup()
     {
         await using var connection = await OpenAsync();
+#if CL2J_PACKAGE
         await connection.DropTableIfExists<Client>();
+#else
+        await Sessions.Use(connection).Table<Client>().DropTableIfExists();
+#endif
     }
 
     /// <summary>
     /// The hand-written floor: <c>SqlBulkCopy</c> fed from a <c>DataTable</c>, the way it is usually
     /// written by hand.
     /// </summary>
-    protected async Task SqlBulkCopyHandWritten()
+    protected async Task SqlBulkCopyHandWritten(SqlBulkCopyOptions options = SqlBulkCopyOptions.Default)
     {
         var table = new DataTable();
         table.Columns.Add("Name", typeof(string));
@@ -85,7 +97,7 @@ public abstract class BulkBenchmarkBase
             table.Rows.Add(item.Name, item.Balance, item.Active, item.CreatedOn);
 
         await using var connection = await OpenAsync();
-        using var bulkCopy = new SqlBulkCopy(connection) { DestinationTableName = "[Client]", BulkCopyTimeout = connection.ConnectionTimeout };
+        using var bulkCopy = new SqlBulkCopy(connection, options, null) { DestinationTableName = "[Client]", BulkCopyTimeout = connection.ConnectionTimeout };
         foreach (DataColumn column in table.Columns)
             bulkCopy.ColumnMappings.Add(column.ColumnName, column.ColumnName);
         await bulkCopy.WriteToServerAsync(table);
@@ -107,11 +119,20 @@ public class BulkInsertBenchmarks : BulkBenchmarkBase
     [Benchmark(Baseline = true, Description = "ADO.NET SqlBulkCopy (hand-written)")]
     public Task AdoNet() => SqlBulkCopyHandWritten();
 
+    // The same copy with a transaction of its own, which is what makes a copy that fails or is
+    // cancelled write nothing. The baseline above has none, so a cancelled copy can leave rows.
+    [Benchmark(Description = "ADO.NET SqlBulkCopy (hand-written, in a transaction)")]
+    public Task AdoNetInTransaction() => SqlBulkCopyHandWritten(SqlBulkCopyOptions.UseInternalTransaction);
+
     [Benchmark(Description = "cl2j.Database BulkInsert")]
     public async Task Cl2j()
     {
         await using var connection = await OpenAsync();
+#if CL2J_PACKAGE
         await connection.BulkInsert(Items);
+#else
+        await Sessions.Use(connection).Table<Client>().BulkInsert(Items);
+#endif
     }
 
     [Benchmark(Description = "EF Core 10 (AddRange + SaveChanges)")]

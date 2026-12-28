@@ -29,15 +29,15 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             provider = services.BuildServiceProvider();
             database = provider.GetRequiredService<IDatabase>();
 
-            await using var connection = await database.CreateConnection();
-            await connection.DropTableIfExists(typeof(Entry), Cancel);
-            await connection.CreateTable<Entry>();
+            await using var session = await database.OpenSession();
+            await session.Table<Entry>().DropTableIfExists(Cancel);
+            await session.Table<Entry>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
-            await using (var connection = await database.CreateConnection())
-                await connection.DropTableIfExists(typeof(Entry), CancellationToken.None);
+            await using (var session = await database.OpenSession())
+                await session.Table<Entry>().DropTableIfExists(CancellationToken.None);
             await provider.DisposeAsync();
             GC.SuppressFinalize(this);
         }
@@ -45,11 +45,11 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         [Fact]
         public async Task Bulk_insert_writes_each_column_in_the_type_the_mapper_named()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(Cancel);
 
-            await connection.BulkInsert([Sample(1), Sample(2)]);
+            await session.Table<Entry>().BulkInsert([Sample(1), Sample(2)], Cancel);
 
-            var rows = (await connection.Query<Entry>()).OrderBy(e => e.Id).ToList();
+            var rows = (await session.Table<Entry>().Query(Cancel)).OrderBy(e => e.Id).ToList();
             Assert.Equal([1, 2], rows.Select(e => e.Id));
             Assert.All(rows, row => AssertSample(row));
         }
@@ -57,15 +57,15 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         [Fact]
         public async Task An_insert_and_a_query_follow_the_named_types()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession(Cancel);
             var entry = Sample(1);
             //A jsonb column takes no text parameter, with a mapper or with a TypeName.
-            await connection.BulkInsert([entry]);
+            await session.Table<Entry>().BulkInsert([entry], Cancel);
 
             var expected = Sample(1);
-            Assert.Single(await connection.Query<Entry>(new { Day = expected.Day.Date }));
-            Assert.Single(await connection.Query<Entry>(new { expected.Nick, expected.Visits, expected.Active }));
-            AssertSample((await connection.QueryKey<Entry>(1))!);
+            Assert.Single(await session.Table<Entry>().Query(new { Day = expected.Day.Date }, Cancel));
+            Assert.Single(await session.Table<Entry>().Query(new { expected.Nick, expected.Visits, expected.Active }, Cancel));
+            AssertSample((await session.Table<Entry>().QueryKey(1, Cancel))!);
         }
 
         private static Entry Sample(int id) => new()
@@ -97,7 +97,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         [Table("Entries")]
         private sealed class Entry
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public int Id { get; set; }
 
             //Required, so read with the typed getters, which convert from date and bigint.

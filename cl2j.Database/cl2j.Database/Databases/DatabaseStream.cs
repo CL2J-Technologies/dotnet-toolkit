@@ -52,5 +52,30 @@ namespace cl2j.Database.Databases
                     await connection.DisposeAsync();
             }
         }
+
+        /// <summary>
+        ///     Streams <paramref name="rows"/> on a connection the caller holds, which is left as it
+        ///     is: a failure is handed to <paramref name="log"/> and rethrown, except a cancellation
+        ///     the caller asked for, which is not a failure.
+        /// </summary>
+        public static async IAsyncEnumerable<T> Logged<T>(IAsyncEnumerable<T> rows, Action<Exception> log, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await using var enumerator = rows.GetAsyncEnumerator(cancellationToken);
+            while (true)
+            {
+                try
+                {
+                    if (!await enumerator.MoveNextAsync())
+                        yield break;
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    log(ex);
+                    throw;
+                }
+
+                yield return enumerator.Current;
+            }
+        }
     }
 }

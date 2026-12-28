@@ -42,7 +42,11 @@ public class ListBenchmarks : SqlBenchmarkBase
     public async Task<List<Client>> Cl2j()
     {
         await using var connection = await OpenAsync();
+#if CL2J_PACKAGE
         return await connection.Query<Client>(SelectClients);
+#else
+        return await Sessions.Use(connection).Query<Client>(SelectClients);
+#endif
     }
 
 #if !CL2J_PACKAGE
@@ -52,7 +56,7 @@ public class ListBenchmarks : SqlBenchmarkBase
     {
         await using var connection = await OpenAsync();
         var count = 0;
-        await foreach (var _ in connection.QueryStream<Client>(SelectClients))
+        await foreach (var _ in Sessions.Use(connection).QueryStream<Client>(SelectClients))
             ++count;
         return count;
     }

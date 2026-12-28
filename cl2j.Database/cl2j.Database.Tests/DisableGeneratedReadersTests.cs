@@ -1,9 +1,7 @@
 using System.Data;
-using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
-using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -21,8 +19,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public async Task The_switch_makes_a_generated_entity_use_the_runtime_reader()
         {
-            TestProviders.RegisterSqlServer();
-            var formatter = CommandBuilderFactory.GetCommandBuilder(new SqlConnection()).DatabaseFormatter;
+            var formatter = TestProviders.SqlServerBuilder().DatabaseFormatter;
             var descriptor = TableDescriptorFactory.Create(typeof(SwitchedRow), formatter);
 
             AppContext.SetSwitch(DbReaderExtensions.DisableGeneratedReadersSwitch, true);

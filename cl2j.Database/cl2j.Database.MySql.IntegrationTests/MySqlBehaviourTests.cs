@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using cl2j.Database.IntegrationTests;
 using MySqlConnector;
 using Xunit;
 
@@ -14,10 +15,10 @@ namespace cl2j.Database.MySql.IntegrationTests
     [Collection(MySqlTestGroup.Name)]
     public class MySqlBehaviourTests(MySqlFixture fixture) : IAsyncLifetime
     {
-        private static readonly Type[] Tables =
+        private static readonly TestTable[] Tables =
         [
-            typeof(MyKeyedRow), typeof(MyTooWideRow), typeof(MyTooLongColumnRow), typeof(MyUnboundedRow),
-            typeof(MyShortRow), typeof(MyBatchRow), typeof(MyTemporalRow),
+            TestTable.Of<MyKeyedRow>(), TestTable.Of<MyTooWideRow>(), TestTable.Of<MyTooLongColumnRow>(), TestTable.Of<MyUnboundedRow>(),
+            TestTable.Of<MyShortRow>(), TestTable.Of<MyBatchRow>(), TestTable.Of<MyTemporalRow>(),
         ];
 
         public async ValueTask InitializeAsync() => await DropAll();
@@ -31,8 +32,9 @@ namespace cl2j.Database.MySql.IntegrationTests
         private async Task DropAll()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             foreach (var table in Tables)
-                await connection.DropTableIfExists(table, CancellationToken.None);
+                await table.DropIfExists(session, CancellationToken.None);
         }
 
         private static async Task<string> Raw(DbConnection connection, string sql)
@@ -49,10 +51,11 @@ namespace cl2j.Database.MySql.IntegrationTests
         private async Task Write<T>(string how, T row) where T : class
         {
             await using var connection = how == "bulkcopy" ? await fixture.BulkCopy.OpenAsync() : await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
             if (how == "insert")
-                await connection.Insert(row);
+                await session.Table<T>().Insert(row);
             else
-                await connection.BulkInsert([row]);
+                await session.Table<T>().BulkInsert([row]);
         }
 
         #region Offset and precision
@@ -65,13 +68,14 @@ namespace cl2j.Database.MySql.IntegrationTests
             //batched INSERT (a parameter too) do the same: the three paths agree with the reader,
             //which takes a datetime as UTC. The instant is right; the -05:00 is gone.
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyTemporalRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyTemporalRow>().CreateTable(TestContext.Current.CancellationToken);
             var moment = new DateTimeOffset(2026, 11, 24, 8, 0, 0, TimeSpan.FromHours(-5));
 
             await Write(how, new MyTemporalRow { Id = "r", Moment = moment, At = new DateTime(2026, 11, 24, 8, 0, 0) });
 
             Assert.Equal("2026-11-24 13:00:00.000000", await Raw(connection, "SELECT CAST(`Moment` AS CHAR) FROM `My_Temporal`"));
-            var read = await connection.QueryKey<MyTemporalRow>("r");
+            var read = await session.Table<MyTemporalRow>().QueryKey("r", TestContext.Current.CancellationToken);
             Assert.Equal(TimeSpan.Zero, read!.Moment.Offset);
             Assert.Equal(moment, read.Moment);
         }
@@ -80,10 +84,11 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task An_update_converts_the_offset_the_same_way()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyTemporalRow>();
-            await connection.Insert(new MyTemporalRow { Id = "r", Moment = DateTimeOffset.UnixEpoch, At = new DateTime(2026, 1, 1) });
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyTemporalRow>().CreateTable(TestContext.Current.CancellationToken);
+            await session.Table<MyTemporalRow>().Insert(new MyTemporalRow { Id = "r", Moment = DateTimeOffset.UnixEpoch, At = new DateTime(2026, 1, 1) }, TestContext.Current.CancellationToken);
 
-            await connection.Update(new MyTemporalRow { Id = "r", Moment = new DateTimeOffset(2026, 11, 24, 8, 0, 0, TimeSpan.FromHours(3)), At = new DateTime(2026, 1, 1) });
+            await session.Table<MyTemporalRow>().Update(new MyTemporalRow { Id = "r", Moment = new DateTimeOffset(2026, 11, 24, 8, 0, 0, TimeSpan.FromHours(3)), At = new DateTime(2026, 1, 1) }, TestContext.Current.CancellationToken);
 
             Assert.Equal("2026-11-24 05:00:00.000000", await Raw(connection, "SELECT CAST(`Moment` AS CHAR) FROM `My_Temporal`"));
         }
@@ -97,13 +102,14 @@ namespace cl2j.Database.MySql.IntegrationTests
             //parameter (DbType.DateTime2, which the core binds every DateTime with) and both bulk
             //paths.
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyTemporalRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyTemporalRow>().CreateTable(TestContext.Current.CancellationToken);
             var at = new DateTime(2026, 11, 24, 13, 14, 15).AddTicks(9_999_999);
 
             await Write(how, new MyTemporalRow { Id = "r", At = at, Moment = DateTimeOffset.UnixEpoch });
 
             Assert.Equal("2026-11-24 13:14:15.999999", await Raw(connection, "SELECT CAST(`At` AS CHAR) FROM `My_Temporal`"));
-            var read = await connection.QueryKey<MyTemporalRow>("r");
+            var read = await session.Table<MyTemporalRow>().QueryKey("r", TestContext.Current.CancellationToken);
             Assert.Equal(at.AddTicks(-9), read!.At);
         }
 
@@ -116,12 +122,13 @@ namespace cl2j.Database.MySql.IntegrationTests
             //The value is written as the wall clock it carries, whatever its Kind says, and comes
             //back Unspecified. A Local value is not moved to UTC: convert it before writing.
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyTemporalRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyTemporalRow>().CreateTable(TestContext.Current.CancellationToken);
 
-            await connection.Insert(new MyTemporalRow { Id = "r", At = new DateTime(2026, 11, 24, 8, 0, 0, kind), Moment = DateTimeOffset.UnixEpoch });
+            await session.Table<MyTemporalRow>().Insert(new MyTemporalRow { Id = "r", At = new DateTime(2026, 11, 24, 8, 0, 0, kind), Moment = DateTimeOffset.UnixEpoch }, TestContext.Current.CancellationToken);
 
             Assert.Equal("2026-11-24 08:00:00.000000", await Raw(connection, "SELECT CAST(`At` AS CHAR) FROM `My_Temporal`"));
-            Assert.Equal(DateTimeKind.Unspecified, (await connection.QueryKey<MyTemporalRow>("r"))!.At.Kind);
+            Assert.Equal(DateTimeKind.Unspecified, (await session.Table<MyTemporalRow>().QueryKey("r", TestContext.Current.CancellationToken))!.At.Kind);
         }
 
         #endregion
@@ -134,7 +141,8 @@ namespace cl2j.Database.MySql.IntegrationTests
             //MySQL 8's default is utf8mb4_0900_ai_ci. SQL Server's usual default is case-insensitive
             //but accent-sensitive.
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyKeyedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyKeyedRow>().CreateTable(TestContext.Current.CancellationToken);
 
             Assert.Equal("utf8mb4_0900_ai_ci", await Raw(connection,
                 "SELECT COLLATION_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'My_Keyed' AND COLUMN_NAME = 'Code'"));
@@ -144,10 +152,11 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task String_keys_that_differ_only_by_accent_or_case_collide()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyKeyedRow>();
-            await connection.Insert(new MyKeyedRow { Code = "Renée", Label = "accented" });
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyKeyedRow>().CreateTable(TestContext.Current.CancellationToken);
+            await session.Table<MyKeyedRow>().Insert(new MyKeyedRow { Code = "Renée", Label = "accented" }, TestContext.Current.CancellationToken);
 
-            var ex = await Assert.ThrowsAsync<MySqlException>(() => connection.Insert(new MyKeyedRow { Code = "RENEE", Label = "plain" }));
+            var ex = await Assert.ThrowsAsync<MySqlException>(() => session.Table<MyKeyedRow>().Insert(new MyKeyedRow { Code = "RENEE", Label = "plain" }, TestContext.Current.CancellationToken));
 
             Assert.Equal(MySqlErrorCode.DuplicateKeyEntry, ex.ErrorCode);
         }
@@ -159,21 +168,23 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task A_lookup_by_key_matches_whatever_the_case_or_accent(string lookup)
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyKeyedRow>();
-            await connection.Insert(new MyKeyedRow { Code = "Renée", Label = "accented" });
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyKeyedRow>().CreateTable(TestContext.Current.CancellationToken);
+            await session.Table<MyKeyedRow>().Insert(new MyKeyedRow { Code = "Renée", Label = "accented" }, TestContext.Current.CancellationToken);
 
-            Assert.Equal("accented", (await connection.QueryKey<MyKeyedRow>(lookup))!.Label);
-            Assert.Equal("accented", Assert.Single(await connection.QueryKeys<MyKeyedRow>([lookup])).Label);
+            Assert.Equal("accented", (await session.Table<MyKeyedRow>().QueryKey(lookup, TestContext.Current.CancellationToken))!.Label);
+            Assert.Equal("accented", Assert.Single(await session.Table<MyKeyedRow>().QueryKeys([lookup], TestContext.Current.CancellationToken)).Label);
         }
 
         [Fact]
         public async Task A_query_by_example_matches_whatever_the_case_or_accent()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyKeyedRow>();
-            await connection.Insert(new MyKeyedRow { Code = "a", Label = "Ça va" });
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyKeyedRow>().CreateTable(TestContext.Current.CancellationToken);
+            await session.Table<MyKeyedRow>().Insert(new MyKeyedRow { Code = "a", Label = "Ça va" }, TestContext.Current.CancellationToken);
 
-            var found = await connection.Query<MyKeyedRow>(new { Label = "CA VA" });
+            var found = await session.Table<MyKeyedRow>().Query(new { Label = "CA VA" }, TestContext.Current.CancellationToken);
 
             Assert.Equal("a", Assert.Single(found).Code);
         }
@@ -189,19 +200,21 @@ namespace cl2j.Database.MySql.IntegrationTests
             //has no such limit on varchar(n), so a model that works there can fail here, at
             //CreateTable. Two varchar(10000) columns are 80,000 bytes.
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var ex = await Assert.ThrowsAsync<MySqlException>(() => connection.CreateTable<MyTooWideRow>());
+            var ex = await Assert.ThrowsAsync<MySqlException>(() => session.Table<MyTooWideRow>().CreateTable(TestContext.Current.CancellationToken));
 
             Assert.Equal(MySqlErrorCode.TooBigRowSize, ex.ErrorCode);
-            Assert.False(await connection.TableExists<MyTooWideRow>());
+            Assert.False(await session.Table<MyTooWideRow>().TableExists(TestContext.Current.CancellationToken));
         }
 
         [Fact]
         public async Task A_single_varchar_over_16383_characters_is_refused_when_the_table_is_created()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var ex = await Assert.ThrowsAsync<MySqlException>(() => connection.CreateTable<MyTooLongColumnRow>());
+            var ex = await Assert.ThrowsAsync<MySqlException>(() => session.Table<MyTooLongColumnRow>().CreateTable(TestContext.Current.CancellationToken));
 
             Assert.Equal(MySqlErrorCode.TooBigFieldLength, ex.ErrorCode);
         }
@@ -213,12 +226,13 @@ namespace cl2j.Database.MySql.IntegrationTests
             //each). That is how a model avoids the limit above, and why the library does not map an
             //unbounded string to a large varchar.
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyUnboundedRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyUnboundedRow>().CreateTable(TestContext.Current.CancellationToken);
             var big = new string('é', 1_000_000);
 
-            await connection.Insert(new MyUnboundedRow { Id = "r", First = big, Second = big, Third = big, Fourth = big });
+            await session.Table<MyUnboundedRow>().Insert(new MyUnboundedRow { Id = "r", First = big, Second = big, Third = big, Fourth = big }, TestContext.Current.CancellationToken);
 
-            var read = await connection.QueryKey<MyUnboundedRow>("r");
+            var read = await session.Table<MyUnboundedRow>().QueryKey("r", TestContext.Current.CancellationToken);
             Assert.Equal(big, read!.Fourth);
             Assert.Equal("longtext", await Raw(connection,
                 "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'My_Unbounded' AND COLUMN_NAME = 'First'"));
@@ -232,12 +246,13 @@ namespace cl2j.Database.MySql.IntegrationTests
             //STRICT_TRANS_TABLES is on by default (and in the test server): the server rejects the row,
             //it does not cut the value to fit.
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyShortRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyShortRow>().CreateTable(TestContext.Current.CancellationToken);
 
             var ex = await Assert.ThrowsAsync<MySqlException>(() => Write(how, new MyShortRow { Id = "r", Label = "toolong" }));
 
             Assert.Equal(MySqlErrorCode.DataTooLong, ex.ErrorCode);
-            Assert.Empty(await connection.Query<MyShortRow>());
+            Assert.Empty(await session.Table<MyShortRow>().Query(TestContext.Current.CancellationToken));
         }
 
         [Fact]
@@ -247,12 +262,13 @@ namespace cl2j.Database.MySql.IntegrationTests
             //raises a warning, where an INSERT fails. MySqlBulkCopy does not look at the warning;
             //the provider does, and refuses (and rolls back), so that all three paths agree.
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyShortRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyShortRow>().CreateTable(TestContext.Current.CancellationToken);
 
             var ex = await Assert.ThrowsAsync<Exceptions.DatabaseException>(() => Write("bulkcopy", new MyShortRow { Id = "r", Label = "toolong" }));
 
             Assert.Contains("Data truncated for column 'Label'", ex.Message, StringComparison.Ordinal);
-            Assert.Empty(await connection.Query<MyShortRow>());
+            Assert.Empty(await session.Table<MyShortRow>().Query(TestContext.Current.CancellationToken));
         }
 
         #endregion
@@ -279,11 +295,12 @@ namespace cl2j.Database.MySql.IntegrationTests
             //MySqlBulkCopy notices the row count and throws, and the same rollback removes the rows the
             //load did keep. Both end where SqlBulkCopy does: nothing is stored.
             await using var connection = await OpenFor(how);
-            await connection.CreateTable<MyBatchRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyBatchRow>().CreateTable(TestContext.Current.CancellationToken);
 
-            await Assert.ThrowsAnyAsync<Exception>(() => connection.BulkInsert(Rows(2500, (2100, "id-5"))));
+            await Assert.ThrowsAnyAsync<Exception>(() => session.Table<MyBatchRow>().BulkInsert(Rows(2500, (2100, "id-5")), TestContext.Current.CancellationToken));
 
-            Assert.Empty(await connection.Query<MyBatchRow>());
+            Assert.Empty(await session.Table<MyBatchRow>().Query(TestContext.Current.CancellationToken));
         }
 
         [Theory]
@@ -292,18 +309,19 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task With_a_caller_transaction_a_failed_bulk_insert_leaves_the_rollback_to_the_caller(string how)
         {
             await using var connection = await OpenFor(how);
-            await connection.CreateTable<MyBatchRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyBatchRow>().CreateTable(TestContext.Current.CancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
 
-            await Assert.ThrowsAnyAsync<Exception>(() => connection.BulkInsert(Rows(2500, (2100, "id-5")), CancellationToken.None, transaction));
+            await Assert.ThrowsAnyAsync<Exception>(() => fixture.Database.Use(connection, transaction).Table<MyBatchRow>().BulkInsert(Rows(2500, (2100, "id-5")), CancellationToken.None));
 
-            var stored = (await connection.Query<MyBatchRow>(null, CancellationToken.None, transaction)).Count;
+            var stored = (await fixture.Database.Use(connection, transaction).Table<MyBatchRow>().Query(null, CancellationToken.None)).Count;
             //Batched: the two full statements before the failing one stay (2 x 1000). Bulk copy: every
             //row but the duplicate was loaded.
             Assert.Equal(how == "batched" ? 2000 : 2499, stored);
 
             await transaction.RollbackAsync(TestContext.Current.CancellationToken);
-            Assert.Empty(await connection.Query<MyBatchRow>());
+            Assert.Empty(await session.Table<MyBatchRow>().Query(TestContext.Current.CancellationToken));
         }
 
         [Theory]
@@ -314,26 +332,28 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task With_a_caller_transaction_a_bulk_insert_stays_until_the_caller_decides(string how, bool commit)
         {
             await using var connection = await OpenFor(how);
-            await connection.CreateTable<MyBatchRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyBatchRow>().CreateTable(TestContext.Current.CancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
 
-            await connection.BulkInsert(Rows(25), CancellationToken.None, transaction);
+            await fixture.Database.Use(connection, transaction).Table<MyBatchRow>().BulkInsert(Rows(25), CancellationToken.None);
 
             //Inside the caller's transaction the rows are visible, and the provider has not committed them.
-            Assert.Equal(25, (await connection.Query<MyBatchRow>(null, CancellationToken.None, transaction)).Count);
+            Assert.Equal(25, (await fixture.Database.Use(connection, transaction).Table<MyBatchRow>().Query(null, CancellationToken.None)).Count);
             if (commit)
                 await transaction.CommitAsync(TestContext.Current.CancellationToken);
             else
                 await transaction.RollbackAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(commit ? 25 : 0, (await connection.Query<MyBatchRow>()).Count);
+            Assert.Equal(commit ? 25 : 0, (await session.Table<MyBatchRow>().Query(TestContext.Current.CancellationToken)).Count);
         }
 
         [Fact]
         public async Task A_property_of_a_type_with_no_column_mapping_is_refused_when_the_table_is_created()
         {
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var ex = await Assert.ThrowsAsync<Exceptions.DatabaseException>(() => connection.CreateTable<MyUnmappedRow>());
+            var ex = await Assert.ThrowsAsync<Exceptions.DatabaseException>(() => session.Table<MyUnmappedRow>().CreateTable(TestContext.Current.CancellationToken));
 
             Assert.Contains("No column type for 'Int32[]' on 'Tags'", ex.Message, StringComparison.Ordinal);
         }
@@ -344,11 +364,12 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task An_empty_bulk_insert_writes_nothing_and_does_not_fail(string how)
         {
             await using var connection = await OpenFor(how);
-            await connection.CreateTable<MyBatchRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyBatchRow>().CreateTable(TestContext.Current.CancellationToken);
 
-            await connection.BulkInsert(Array.Empty<MyBatchRow>());
+            await session.Table<MyBatchRow>().BulkInsert(Array.Empty<MyBatchRow>(), TestContext.Current.CancellationToken);
 
-            Assert.Empty(await connection.Query<MyBatchRow>());
+            Assert.Empty(await session.Table<MyBatchRow>().Query(TestContext.Current.CancellationToken));
         }
 
         #endregion
@@ -365,12 +386,13 @@ namespace cl2j.Database.MySql.IntegrationTests
             //against, year 1 (DateTime.MinValue) and 999-12-31 round-trip through all three paths,
             //so the provider adds no clamp. Do not rely on it across servers: stay at 1000 or later.
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyTemporalRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyTemporalRow>().CreateTable(TestContext.Current.CancellationToken);
             var first = DateTime.MinValue;
 
             await Write(how, new MyTemporalRow { Id = "r", At = first, Moment = new DateTimeOffset(first, TimeSpan.Zero), Day = DateOnly.MinValue });
 
-            var read = await connection.QueryKey<MyTemporalRow>("r");
+            var read = await session.Table<MyTemporalRow>().QueryKey("r", TestContext.Current.CancellationToken);
             Assert.Equal(first, read!.At);
             Assert.Equal(first, read.Moment.UtcDateTime);
             Assert.Equal(DateOnly.MinValue, read.Day);
@@ -382,12 +404,13 @@ namespace cl2j.Database.MySql.IntegrationTests
         public async Task The_last_representable_instant_keeps_six_digits_of_its_seventh_truncated(string how)
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.CreateTable<MyTemporalRow>();
+            var session = fixture.Database.Use(connection);
+            await session.Table<MyTemporalRow>().CreateTable(TestContext.Current.CancellationToken);
 
             await Write(how, new MyTemporalRow { Id = "r", At = DateTime.MaxValue, Moment = DateTimeOffset.MaxValue, Day = DateOnly.MaxValue });
 
             Assert.Equal("9999-12-31 23:59:59.999999", await Raw(connection, "SELECT CAST(`At` AS CHAR) FROM `My_Temporal`"));
-            Assert.Equal(DateOnly.MaxValue, (await connection.QueryKey<MyTemporalRow>("r"))!.Day);
+            Assert.Equal(DateOnly.MaxValue, (await session.Table<MyTemporalRow>().QueryKey("r", TestContext.Current.CancellationToken))!.Day);
         }
 
         #endregion

@@ -31,8 +31,8 @@ namespace cl2j.Database.PostgreSql.Tests
 
         private static IDatabaseFormatter Formatter()
         {
-            TestProviders.RegisterPostgreSql();
-            return CommandBuilderFactory.GetCommandBuilder(new NpgsqlConnection()).DatabaseFormatter;
+            
+            return new PostgreSqlCommandBuilder().DatabaseFormatter;
         }
 
         private static ColumnDescriptor Column(Type type, string name)

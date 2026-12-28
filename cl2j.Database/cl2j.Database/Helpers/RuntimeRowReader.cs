@@ -1,7 +1,6 @@
 using System.Data.Common;
 using System.Linq.Expressions;
 using System.Reflection;
-using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 
 namespace cl2j.Database.Helpers
@@ -32,6 +31,7 @@ namespace cl2j.Database.Helpers
         private static readonly MethodInfo GetDateTime = ReaderMethod(nameof(DbDataReader.GetDateTime));
         private static readonly MethodInfo GetValue = ReaderMethod(nameof(DbDataReader.GetValue));
         private static readonly MethodInfo IsDBNull = ReaderMethod(nameof(DbDataReader.IsDBNull));
+        private static readonly MethodInfo ToGuid = ValuesMethod(nameof(DbReaderValues.ToGuid));
         private static readonly MethodInfo Json = typeof(DbReaderValues).GetMethod(nameof(DbReaderValues.Json))!;
         private static readonly MethodInfo Handled = ValuesMethod(nameof(DbReaderValues.Handled));
         private static readonly MethodInfo HandledNullable = ValuesMethod(nameof(DbReaderValues.HandledNullable));
@@ -44,6 +44,7 @@ namespace cl2j.Database.Helpers
             [Types.TypeByte] = ValuesMethod(nameof(DbReaderValues.ToByte)),
             [Types.TypeFloat] = ValuesMethod(nameof(DbReaderValues.ToSingle)),
             [Types.TypeDateTimeOffset] = ValuesMethod(nameof(DbReaderValues.ToDateTimeOffset)),
+            [Types.TypeDateTime] = ValuesMethod(nameof(DbReaderValues.ToDateTime)),
         };
 
         private static readonly Dictionary<Type, MethodInfo> TypedGetters = new()
@@ -75,7 +76,7 @@ namespace cl2j.Database.Helpers
 
         private static char Mode(ColumnDescriptor column)
         {
-            if (column.ColumnAtribute.Json)
+            if (column.Json)
                 return 'J';
             //The generator reads an enum or a built-in type itself and never asks for a handler, so a
             //reader it wrote must not match one that has a handler. Checked here, once per column, so
@@ -91,10 +92,12 @@ namespace cl2j.Database.Helpers
             return underlying.IsEnum || BuiltInTypes.Contains(underlying);
         }
 
-        //A key or required column is read through its typed getter, without a DBNull check: a NULL there
-        //is a defect in the data, and it surfaces as the provider's own exception.
+        //A required column, or a key without a key generator, is read through its typed getter,
+        //without a DBNull check: a NULL there is a defect in the data, and it surfaces as the
+        //provider's own exception. A key with a generator is read as an optional column, as 6.7
+        //read a generated key. EntityAnalyzer decides the same.
         private static bool IsStrict(ColumnDescriptor column)
-            => column.ColumnAtribute.Key == KeyType.Key || column.ColumnAtribute.Required;
+            => column.Required || (column.KeySource is not null && column.KeyGenerator is null);
 
         public static DbRowReader<T> Create<T>(TableDescriptor tableDescriptor)
         {
@@ -143,7 +146,7 @@ namespace cl2j.Database.Helpers
         {
             var type = column.Property.PropertyType;
 
-            if (column.ColumnAtribute.Json)
+            if (column.Json)
                 return Expression.Call(Json.MakeGenericMethod(type), reader, ordinal);
 
             if (column.TypeHandler is { } handler)
@@ -179,7 +182,7 @@ namespace cl2j.Database.Helpers
                 Expression.Condition(
                     Expression.TypeIs(boxed, typeof(DBNull)),
                     Expression.Default(type),
-                    Convert(boxed, type)));
+                    Convert(boxed, type, reader, ordinal)));
         }
 
         //The read of a column that holds a value, without a DBNull check: its typed getter when the
@@ -190,7 +193,7 @@ namespace cl2j.Database.Helpers
                 return Expression.Call(reader, getter, ordinal);
             if (type.IsEnum)
                 return ToEnum(Expression.Call(reader, GetInt32, ordinal), type);
-            return Convert(Expression.Call(reader, GetValue, ordinal), type);
+            return Convert(Expression.Call(reader, GetValue, ordinal), type, reader, ordinal);
         }
 
         /// <summary>
@@ -209,16 +212,22 @@ namespace cl2j.Database.Helpers
             }
         }
 
-        /// <summary>The boxed value as the property type: a conversion of <see cref="DbReaderValues"/> when the type has one, an unboxing cast otherwise.</summary>
-        private static Expression Convert(Expression boxed, Type type)
+        /// <summary>
+        ///     The boxed value as the property type: a conversion of <see cref="DbReaderValues"/> when the
+        ///     type has one, an unboxing cast otherwise. A Guid also takes the reader and the ordinal, to
+        ///     read the column again when the value is bytes.
+        /// </summary>
+        private static Expression Convert(Expression boxed, Type type, ParameterExpression reader, Expression ordinal)
         {
             var underlying = Nullable.GetUnderlyingType(type) ?? type;
-            if (Conversions.TryGetValue(underlying, out var conversion))
-            {
-                Expression converted = Expression.Call(conversion, boxed);
-                return underlying == type ? converted : Expression.Convert(converted, type);
-            }
-            return Expression.Convert(boxed, type);
+            Expression converted;
+            if (underlying == Types.TypeGuid)
+                converted = Expression.Call(ToGuid, boxed, reader, ordinal);
+            else if (Conversions.TryGetValue(underlying, out var conversion))
+                converted = Expression.Call(conversion, boxed);
+            else
+                return Expression.Convert(boxed, type);
+            return underlying == type ? converted : Expression.Convert(converted, type);
         }
 
         //Through the underlying type: an enum declared over long or byte is still read from an int column.

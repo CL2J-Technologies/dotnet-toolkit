@@ -1,5 +1,4 @@
 ﻿using cl2j.Database.CommandBuilders;
-using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -13,14 +12,13 @@ namespace cl2j.Database.Tests
     {
         private static ICommandBuilder Builder()
         {
-            TestProviders.RegisterSqlServer();
-            return CommandBuilderFactory.GetCommandBuilder(new SqlConnection());
+            return TestProviders.SqlServerBuilder();
         }
 
         [Fact]
         public void The_statement_filters_on_the_key_column()
         {
-            var statement = Builder().GetQueryByKeyStatement(typeof(Customer));
+            var statement = Builder().QueryByKeyStatement(typeof(Customer));
 
             Assert.EndsWith(" WHERE [Id]=@Id", statement.Text, StringComparison.Ordinal);
         }
@@ -28,7 +26,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Several_key_columns_are_joined_with_AND()
         {
-            var statement = Builder().GetQueryByKeyStatement(typeof(TenantScopedRow));
+            var statement = Builder().QueryByKeyStatement(typeof(TenantScopedRow));
 
             Assert.EndsWith(" WHERE [TenantId]=@TenantId AND [Id]=@Id", statement.Text, StringComparison.Ordinal);
         }

@@ -1,6 +1,6 @@
 # cl2j.Database.MySql
 
-The MySQL provider for `cl2j.Database`, on MySqlConnector 2.6.2. It is a `RelationalCommandBuilder`
+The MySQL provider for `cl2j.Database`, on MySqlConnector 3.0. It is a `RelationalCommandBuilder`
 subclass (see [implementing-a-provider.md](implementing-a-provider.md)), so every statement, the
 parameter binding and the reader are the ones SQL Server uses; this page covers what is MySQL's own.
 
@@ -9,22 +9,28 @@ default arrived in 8.0.13. The tests run against `mysql:8.4`.
 
 ## Registering
 
+<!-- compiled: ProvidersMysql1 -->
 ```csharp
-services.AddMySqlDatabase(o => o.ConnectionString = "Server=...;Database=app;User ID=...;Password=...");
-
-// then, from the container
-var database = provider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
-await connection.CreateTable<Customer>();
+services.AddMySqlDatabase(o => o.ConnectionString = connectionString);   // "Server=...;Database=app;User ID=...;Password=..."
 ```
 
-`AddMySqlDatabase(configure, IIdentifierGenerator? = null)` mirrors `AddSqlServerDatabase`: it registers the
-command builder, the `DatabaseOptions` and `IDatabase` (a `MySqlDatabase`, which opens a `MySqlConnection` for you),
-validates the options when the host starts, and has a named overload for several configurations. See
+Then `IDatabase` comes from the container, and `database.Table<Customer>().CreateTable()` makes a table.
+
+`AddMySqlDatabase(configure)` mirrors `AddSqlServerDatabase`: it registers the
+command builder, the `DatabaseOptions` and `IDatabase` (a `MySqlDatabase`, which opens a `MySqlConnection` for each call or session),
+validates the options when the host starts, and has a named overload for several configurations, and one that takes the
+factory of a [derived command builder](implementing-a-provider.md#registering-it). See
 [Getting started](../getting-started.md#3-wire-it-up).
 
-`MySql.Register()` and `new MySqlDatabase(connectionString, options, logger)` still work and are obsolete in favour of
-the registration above.
+Options that come from the configuration of the application are set with the `IServiceProvider`: the lambda takes it
+first. It runs once, when the options of that database are first needed (at host start, where they are validated, else
+when the database is first resolved), so a value bound after the registration is read. A named overload takes it the same way, and so does the one that
+registers a derived command builder.
+
+<!-- compiled: ProvidersMysql3 -->
+```csharp
+services.AddMySqlDatabase((provider, o) => o.ConnectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("Orders"));
+```
 
 A type with no schema lives in the database of the connection (`DATABASE()`): MySQL calls a database
 what SQL Server calls a schema. Names are quoted with backticks.
@@ -57,14 +63,42 @@ significant digits (16777216 reads back as 16777200) and refuses `float.MaxValue
 a `double` holds every `float` exactly. The generated reader converts the value back to `float`.
 Covered by `TypeMatrixTests` and `TypeEdgeValueTests` (the `float` cases).
 
+## Guid and `GuidFormat`
+
+The provider declares a `Guid` column `char(36)`, which goes with MySqlConnector's default
+`GuidFormat`: leave the setting alone and every write path stores the usual text, and reads it back.
+
+To store 16 bytes instead, set `GuidFormat=Binary16` in the connection string **and** declare the
+column yourself:
+
+<!-- compiled: ProvidersMysql2 -->
+```csharp
+[Table("BinaryKeyed")]
+public class BinaryKeyed
+{
+    [Column(Name = "Id", TypeName = "binary(16)", IsKey = true, KeySource = KeySource.Caller)]
+    public Guid Id { get; set; }
+}
+```
+
+- Use `binary(16)`. The bytes are stored in the order the Guid is written.
+- The key comes from the application: the server default, `DEFAULT (UUID())`, is text.
+- Do not combine `Binary16` with a `char(36)` column: `Insert` and the batched insert fail (or, for
+  bytes that happen to be valid text, store 16 characters), and the bulk copy stores 32 hexadecimal
+  digits without hyphens.
+- A `varbinary(16)` column is read too: `GetValue` hands back its bytes, and the library then reads it
+  through `GetGuid`. In your own code, call `GetGuid`.
+
+Pinned by `GuidFormatTests`.
+
 ## Bulk insert
 
 `BulkInsert` has two strategies, chosen by the connection string, and both are all-or-nothing:
 
 | Connection string | Strategy | Needs |
 |---|---|---|
-| contains `AllowLoadLocalInfile=true` | `MySqlBulkCopy` (`LOAD DATA LOCAL INFILE`) | the server must allow it too: `local_infile=ON`, off by default since 8.0 |
-| otherwise | multi-row `INSERT` statements of 1000 rows | nothing |
+| contains `AllowLoadLocalInfile=true`, and not `NoBackslashEscapes=true` | `MySqlBulkCopy` (`LOAD DATA LOCAL INFILE`) | the server must allow it too: `local_infile=ON`, off by default since 8.0 |
+| otherwise (including `NoBackslashEscapes=true`) | multi-row `INSERT` statements of 1000 rows (a [derived provider](implementing-a-provider.md#what-to-watch-for) can change the size) | nothing |
 
 Neither is atomic by itself: `LOAD DATA LOCAL` implies `IGNORE`, so a duplicate key is skipped and
 the other rows are kept, and each `INSERT` statement commits on its own. When the caller passes no
@@ -77,6 +111,14 @@ the shared bases, which run twice (`...BulkCopyTests` use the `AllowLoadLocalInf
 
 Empty input writes nothing. Without `AllowLoadLocalInfile` the fallback is slower but needs no
 server setting.
+
+**`NO_BACKSLASH_ESCAPES`.** A server in that `sql_mode` needs `NoBackslashEscapes=true` in the connection
+string, for the driver to quote its values to match. `MySqlBulkCopy` cannot work there: it writes its escape
+character into the `LOAD DATA` statement as the literal `'\\'`, which that mode reads as two characters, and
+the server answers `Field separator argument is not what is expected`; MySqlConnector 3 has no setting for it. So
+with `NoBackslashEscapes=true` the provider uses the `INSERT` statements, even with `AllowLoadLocalInfile=true`.
+The option is read from the connection string, not from the session, so there is no extra round trip. Pinned by
+`NoBackslashEscapesTests`, with backslashes, quotes, tabs and line breaks, on both strategies.
 
 ## Differences from SQL Server
 
@@ -107,3 +149,22 @@ Each line is pinned by a test in `MySqlBehaviourTests`, run against MySQL 8.4.
   and the bulk copy keeps every row but the duplicate (2499), until the caller rolls back.
 - **`float`** is a `double` column (above); **`TimeSpan`** is a `time(6)` and holds up to
   +-838:59:59, so a span over a day is stored, not refused.
+
+## Upgrading to 7.0 (MySqlConnector 3.0)
+
+cl2j.Database.MySql 7.0 depends on MySqlConnector 3.0, up from 2.6. No connection string default
+changed. What your application can notice:
+
+| Change | To keep the old behaviour |
+|---|---|
+| Under `GuidFormat=Binary16`, a `varbinary(16)` column is no longer a `Guid` to `GetValue`: your own code that expected one gets bytes. A 16-byte `byte[]` property on such a column can now be read. `Guid` properties and keys read as before. | Call `GetGuid`. |
+| Traces follow the stable database conventions only: `db.system`, `db.statement`, `db.name`, `db.user`, `db.connection_string`, the `net.*` tags and the `exception` event are gone, and `OTEL_SEMCONV_STABILITY_OPT_IN` is ignored. `WithSemanticConventionsKinds` is obsolete and does nothing. | Update dashboards and alerts to the new names (`db.system.name`, `db.query.text`, `db.namespace`, ...). |
+| A `TransactionScope` with `IsolationLevel.Unspecified` runs `SERIALIZABLE` instead of the server default. | Name the level in `TransactionOptions`, for example `IsolationLevel.RepeatableRead`. |
+| With `ConnectionReset=False`, a pooled connection whose database was changed keeps its session state (variables, temporary tables) when it is reused. | Leave `ConnectionReset` at its default, `True`. |
+| `GetSchema("Tables")` returns several columns as `ulong` instead of `long`. | Convert with `Convert.ToInt64`. |
+| With `UseCompression=True` on .NET 11, `zstd` is preferred over `zlib` when the server supports it. | Set `UseCompression=False` if `zstd` is a problem. |
+
+Also new: a transaction reports `SupportsSavepoints`, an `InvalidCastException` from a typed getter
+names its column, and a binary `Guid` parameter is written correctly under
+`NO_BACKSLASH_ESCAPES`. `GuidFormatTests` and `DriverBehaviourTests` pin these on `mysql:8.4`, all
+but the compression one.

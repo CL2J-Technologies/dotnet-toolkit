@@ -20,7 +20,8 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask InitializeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Execute("""
+            var session = fixture.Database.Use(connection);
+            await session.Execute("""
                 IF OBJECT_ID('DecimalSeek') IS NOT NULL DROP TABLE [DecimalSeek];
                 CREATE TABLE [DecimalSeek] ([Id] int IDENTITY PRIMARY KEY, [Lat] decimal(9,6) NOT NULL);
                 INSERT INTO [DecimalSeek] ([Lat])
@@ -33,7 +34,8 @@ namespace cl2j.Database.IntegrationTests
         public async ValueTask DisposeAsync()
         {
             await using var connection = await fixture.OpenAsync();
-            await connection.Execute("IF OBJECT_ID('DecimalSeek') IS NOT NULL DROP TABLE [DecimalSeek];");
+            var session = fixture.Database.Use(connection);
+            await session.Execute("IF OBJECT_ID('DecimalSeek') IS NOT NULL DROP TABLE [DecimalSeek];");
             GC.SuppressFinalize(this);
         }
 
@@ -42,9 +44,10 @@ namespace cl2j.Database.IntegrationTests
         {
             var sql = Tagged("SELECT 1 AS [Value] WHERE @Name IS NULL OR @Name <> ''", out var tag);
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.Query<ValueRow>(sql, new { Name = "abc" });
-            await connection.Query<ValueRow>(sql, new { Name = "abcdefghij" });
+            await session.Query<ValueRow>(sql, new { Name = "abc" }, TestContext.Current.CancellationToken);
+            await session.Query<ValueRow>(sql, new { Name = "abcdefghij" }, TestContext.Current.CancellationToken);
 
             Assert.Equal(1, await CachedPlans(connection, tag));
         }
@@ -54,9 +57,10 @@ namespace cl2j.Database.IntegrationTests
         {
             var sql = Tagged("SELECT 1 AS [Value] WHERE @Lat IS NULL OR @Lat > 0", out var tag);
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.Query<ValueRow>(sql, new { Lat = 45.5m });
-            await connection.Query<ValueRow>(sql, new { Lat = 45.123456789012m });
+            await session.Query<ValueRow>(sql, new { Lat = 45.5m }, TestContext.Current.CancellationToken);
+            await session.Query<ValueRow>(sql, new { Lat = 45.123456789012m }, TestContext.Current.CancellationToken);
 
             Assert.Equal(1, await CachedPlans(connection, tag));
         }
@@ -66,9 +70,10 @@ namespace cl2j.Database.IntegrationTests
         {
             var sql = Tagged("SELECT 1 AS [Value] WHERE @When IS NULL OR @When > '2000-01-01'", out var tag);
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            await connection.Query<ValueRow>(sql, new { When = (DateTimeOffset?)null });
-            await connection.Query<ValueRow>(sql, new { When = (DateTimeOffset?)DateTimeOffset.UtcNow });
+            await session.Query<ValueRow>(sql, new { When = (DateTimeOffset?)null }, TestContext.Current.CancellationToken);
+            await session.Query<ValueRow>(sql, new { When = (DateTimeOffset?)DateTimeOffset.UtcNow }, TestContext.Current.CancellationToken);
 
             Assert.Equal(1, await CachedPlans(connection, tag));
         }
@@ -83,8 +88,9 @@ namespace cl2j.Database.IntegrationTests
             //would turn into question marks.
             var text = string.Concat(Enumerable.Repeat("é", length));
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var rows = await connection.Query<TextRow>("SELECT @Text AS [Text]", new { Text = text });
+            var rows = await session.Query<TextRow>("SELECT @Text AS [Text]", new { Text = text }, TestContext.Current.CancellationToken);
 
             Assert.Equal(text, Assert.Single(rows).Text);
         }
@@ -94,8 +100,9 @@ namespace cl2j.Database.IntegrationTests
         {
             var value = 0.1234567890123456789012345m;
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var rows = await connection.Query<AmountRow>("SELECT @Amount AS [Amount]", new { Amount = value });
+            var rows = await session.Query<AmountRow>("SELECT @Amount AS [Amount]", new { Amount = value }, TestContext.Current.CancellationToken);
 
             Assert.Equal(value, Assert.Single(rows).Amount);
         }
@@ -108,8 +115,9 @@ namespace cl2j.Database.IntegrationTests
             //recommendation query this was measured on cannot afford.
             var sql = Tagged("SELECT COUNT(*) AS [Value] FROM [DecimalSeek] WHERE [Lat] BETWEEN @LatMin AND @LatMax", out var tag);
             await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
 
-            var rows = await connection.Query<ValueRow>(sql, new { LatMin = 45.5m, LatMax = 45.6m });
+            var rows = await session.Query<ValueRow>(sql, new { LatMin = 45.5m, LatMax = 45.6m }, TestContext.Current.CancellationToken);
             var plan = await CachedPlan(connection, tag);
 
             Assert.True(Assert.Single(rows).Value > 0);

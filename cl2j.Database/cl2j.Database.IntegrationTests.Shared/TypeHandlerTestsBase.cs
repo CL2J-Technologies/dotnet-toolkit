@@ -8,6 +8,7 @@ using cl2j.Database.Domain;
 using cl2j.Database.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.IntegrationTests
 {
@@ -35,19 +36,19 @@ namespace cl2j.Database.IntegrationTests
             provider = Build(services => AddDomainHandlers(fixture.AddDatabase(services, null, Configure)));
             database = provider.GetRequiredService<IDatabase>();
 
-            await using var connection = await database.CreateConnection();
-            await connection.DropTableIfExists(typeof(HandledOrder), Cancel);
-            await connection.DropTableIfExists(typeof(HandledAccount), Cancel);
-            await connection.CreateTable<HandledOrder>();
-            await connection.CreateTable<HandledAccount>();
+            await using var session = await database.OpenSession();
+            await session.Table<HandledOrder>().DropTableIfExists(Cancel);
+            await session.Table<HandledAccount>().DropTableIfExists(Cancel);
+            await session.Table<HandledOrder>().CreateTable();
+            await session.Table<HandledAccount>().CreateTable();
         }
 
         public async ValueTask DisposeAsync()
         {
-            await using (var connection = await database.CreateConnection())
+            await using (var session = await database.OpenSession())
             {
-                await connection.DropTableIfExists(typeof(HandledOrder), CancellationToken.None);
-                await connection.DropTableIfExists(typeof(HandledAccount), CancellationToken.None);
+                await session.Table<HandledOrder>().DropTableIfExists(CancellationToken.None);
+                await session.Table<HandledAccount>().DropTableIfExists(CancellationToken.None);
             }
             await provider.DisposeAsync();
             AppContext.SetSwitch(DbReaderExtensions.DisableGeneratedReadersSwitch, false);
@@ -57,33 +58,34 @@ namespace cl2j.Database.IntegrationTests
         [Fact]
         public async Task An_inserted_entity_gets_its_domain_identity_back_and_reads_back_through_the_handlers()
         {
-            await using var connection = await database.CreateConnection();
-            Assert.Equal(!DisableGeneratedReaders, Reader<HandledOrder>(connection).IsGenerated);
-            Assert.False(Reader<HandledAccount>(connection).IsGenerated);
+            await using var session = await database.OpenSession();
+            var connection = session.Connection;
+            Assert.Equal(!DisableGeneratedReaders, Reader<HandledOrder>(database).IsGenerated);
+            Assert.False(Reader<HandledAccount>(database).IsGenerated);
             var full = Full("full@example.com");
             var sparse = Sparse("sparse@example.com");
 
-            await connection.Insert(full);
-            var returned = await connection.Insert<HandledOrder, OrderId>(sparse);
+            await session.Table<HandledOrder>().Insert(full);
+            var returned = await session.Table<HandledOrder>().Insert<OrderId>(sparse);
 
             Assert.True(full.Id.Value > 0);
             Assert.Equal(sparse.Id, returned);
             Assert.NotEqual(full.Id, sparse.Id);
             Assert.Equal("full@example.com", await Scalar(connection, $"SELECT [Contact] FROM [HandledOrders] WHERE [Id] = {full.Id.Value}"));
-            AssertSame(full, await connection.QueryKey<HandledOrder>(full.Id));
+            AssertSame(full, await session.Table<HandledOrder>().QueryKey(full.Id));
             //The stored value works as a key too.
-            AssertSame(sparse, await connection.QueryKey<HandledOrder>(sparse.Id.Value));
+            AssertSame(sparse, await session.Table<HandledOrder>().QueryKey(sparse.Id.Value));
         }
 
         [Fact]
         public async Task Bulk_inserted_entities_are_found_by_parameter_by_keys_and_streamed()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             HandledOrder[] inserted = [Full("a@example.com"), Sparse("b@example.com"), Full("c@example.com")];
 
-            await connection.BulkInsert(inserted);
+            await session.Table<HandledOrder>().BulkInsert(inserted);
 
-            var all = (await connection.Query<HandledOrder>()).OrderBy(o => o.Contact.Address, StringComparer.Ordinal).ToList();
+            var all = (await session.Table<HandledOrder>().Query()).OrderBy(o => o.Contact.Address, StringComparer.Ordinal).ToList();
             Assert.Equal(3, all.Count);
             for (var i = 0; i < all.Count; ++i)
             {
@@ -91,28 +93,28 @@ namespace cl2j.Database.IntegrationTests
                 AssertSame(inserted[i], all[i]);
             }
 
-            AssertSame(inserted[1], Assert.Single(await connection.Query<HandledOrder>(new { Contact = new Email("b@example.com") })));
-            AssertSame(inserted[2], Assert.Single(await connection.Query<HandledOrder>(new { inserted[2].Customer })));
-            AssertSame(inserted[0], await connection.QuerySingle<HandledOrder>(new { inserted[0].Id }));
+            AssertSame(inserted[1], Assert.Single(await session.Table<HandledOrder>().Query(new { Contact = new Email("b@example.com") })));
+            AssertSame(inserted[2], Assert.Single(await session.Table<HandledOrder>().Query(new { inserted[2].Customer })));
+            AssertSame(inserted[0], await session.Table<HandledOrder>().QuerySingle(new { inserted[0].Id }));
 
-            var byKeys = await connection.QueryKeys<HandledOrder>(new object[] { all[0].Id, all[2].Id });
+            var byKeys = await session.Table<HandledOrder>().QueryKeys(new object[] { all[0].Id, all[2].Id });
             Assert.Equal([all[0].Id, all[2].Id], byKeys.Select(o => o.Id).OrderBy(id => id.Value));
 
             var streamed = new List<HandledOrder>();
-            await foreach (var order in connection.QueryStream<HandledOrder>((object?)null, Cancel))
+            await foreach (var order in session.Table<HandledOrder>().QueryStream((object?)null, Cancel))
                 streamed.Add(order);
             Assert.Equal(all.Select(o => o.Id).OrderBy(id => id.Value), streamed.Select(o => o.Id).OrderBy(id => id.Value));
 
-            await foreach (var order in database.QueryStream<HandledOrder>(new { Total = new Money(0m) }, Cancel))
+            await foreach (var order in database.Table<HandledOrder>().QueryStream(new { Total = new Money(0m) }, Cancel))
                 AssertSame(inserted[1], order);
         }
 
         [Fact]
         public async Task Update_and_delete_go_through_the_handlers()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
             var order = Sparse("before@example.com");
-            await connection.Insert(order);
+            await session.Table<HandledOrder>().Insert(order);
 
             order.Contact = new Email("after@example.com");
             order.Backup = new Email("backup@example.com");
@@ -120,47 +122,48 @@ namespace cl2j.Database.IntegrationTests
             order.Discount = new Money(1m);
             order.Referrer = new CustomerId(Guid.NewGuid());
             order.Parent = new OrderId(7);
-            await connection.Update(order);
-            AssertSame(order, await connection.QueryKey<HandledOrder>(order.Id));
+            await session.Table<HandledOrder>().Update(order);
+            AssertSame(order, await session.Table<HandledOrder>().QueryKey(order.Id));
 
             order.Total = new Money(99.5m);
-            await connection.UpdateColumn(order, nameof(HandledOrder.Total), order.Total);
+            await session.Table<HandledOrder>().UpdateColumn(order, nameof(HandledOrder.Total), order.Total);
             order.Discount = null;
-            await connection.UpdateColumn(order, nameof(HandledOrder.Discount), order.Discount);
-            AssertSame(order, await connection.QueryKey<HandledOrder>(order.Id));
+            await session.Table<HandledOrder>().UpdateColumn(order, nameof(HandledOrder.Discount), order.Discount);
+            AssertSame(order, await session.Table<HandledOrder>().QueryKey(order.Id));
 
-            await connection.DeleteKey<HandledOrder>(order.Id);
-            Assert.Null(await connection.QueryKey<HandledOrder>(order.Id));
+            await session.Table<HandledOrder>().DeleteKey(order.Id);
+            Assert.Null(await session.Table<HandledOrder>().QueryKey(order.Id));
 
             var other = Full("other@example.com");
-            await connection.Insert(other);
-            await connection.Delete(other);
-            Assert.Empty(await connection.Query<HandledOrder>());
+            await session.Table<HandledOrder>().Insert(other);
+            await session.Table<HandledOrder>().Delete(other);
+            Assert.Empty(await session.Table<HandledOrder>().Query());
         }
 
         [Fact]
         public async Task An_enum_stored_as_text_and_a_guid_stored_key_round_trip()
         {
-            await using var connection = await database.CreateConnection();
+            await using var session = await database.OpenSession();
+            var connection = session.Connection;
             var first = new HandledAccount { Id = new CustomerId(Guid.NewGuid()), Priority = Priority.High };
             var second = new HandledAccount { Id = new CustomerId(Guid.NewGuid()), Priority = Priority.Low, Previous = Priority.Normal };
 
-            await connection.Insert(first);
-            await connection.BulkInsert([second]);
+            await session.Table<HandledAccount>().Insert(first);
+            await session.Table<HandledAccount>().BulkInsert([second]);
 
             Assert.Equal("High", await Scalar(connection, "SELECT [Priority] FROM [HandledAccounts] WHERE [Previous] IS NULL"));
-            AssertSame(first, await connection.QueryKey<HandledAccount>(first.Id));
-            AssertSame(second, Assert.Single(await connection.Query<HandledAccount>(new { Priority = Priority.Low })));
-            Assert.Equal(2, (await connection.QueryKeys<HandledAccount>(new object[] { first.Id, second.Id })).Count);
+            AssertSame(first, await session.Table<HandledAccount>().QueryKey(first.Id));
+            AssertSame(second, Assert.Single(await session.Table<HandledAccount>().Query(new { Priority = Priority.Low })));
+            Assert.Equal(2, (await session.Table<HandledAccount>().QueryKeys(new object[] { first.Id, second.Id })).Count);
 
             first.Priority = Priority.Normal;
             first.Previous = Priority.High;
-            await connection.Update(first);
-            await foreach (var account in connection.QueryStream<HandledAccount>(new { first.Id }, Cancel))
+            await session.Table<HandledAccount>().Update(first);
+            await foreach (var account in session.Table<HandledAccount>().QueryStream(new { first.Id }, Cancel))
                 AssertSame(first, account);
 
-            await connection.Delete(first);
-            AssertSame(second, Assert.Single(await connection.Query<HandledAccount>()));
+            await session.Table<HandledAccount>().Delete(first);
+            AssertSame(second, Assert.Single(await session.Table<HandledAccount>().Query()));
         }
 
         [Fact]
@@ -178,18 +181,21 @@ namespace cl2j.Database.IntegrationTests
             var plain = two.GetRequiredKeyedService<IDatabase>("plain");
             var tagged = two.GetRequiredKeyedService<IDatabase>("tagged");
 
-            var fromPlain = await plain.Insert(Full("plain@example.com"));
-            var fromTagged = await tagged.Insert(Full("tagged@example.com"));
-            await using var connection = await tagged.CreateConnection();
-            await connection.BulkInsert([Sparse("bulk@example.com")]);
+            var fromPlain = Full("plain@example.com");
+            await plain.Table<HandledOrder>().Insert(fromPlain);
+            var fromTagged = Full("tagged@example.com");
+            await tagged.Table<HandledOrder>().Insert(fromTagged);
+            await using var session = await tagged.OpenSession();
+            var connection = session.Connection;
+            await session.Table<HandledOrder>().BulkInsert([Sparse("bulk@example.com")]);
 
             Assert.Equal("plain@example.com", await Scalar(connection, $"SELECT [Contact] FROM [HandledOrders] WHERE [Id] = {fromPlain.Id.Value}"));
             Assert.Equal("tag:tagged@example.com", await Scalar(connection, $"SELECT [Contact] FROM [HandledOrders] WHERE [Id] = {fromTagged.Id.Value}"));
-            AssertSame(fromTagged, await tagged.QuerySingle<HandledOrder>(new { Contact = new Email("tagged@example.com") }));
-            Assert.Single(await tagged.Query<HandledOrder>(new { Contact = new Email("bulk@example.com") }));
-            Assert.Equal(new Email("tag:tagged@example.com"), (await plain.QuerySingle<HandledOrder>(new { fromTagged.Id }))!.Contact);
+            AssertSame(fromTagged, await tagged.Table<HandledOrder>().QuerySingle(new { Contact = new Email("tagged@example.com") }));
+            Assert.Single(await tagged.Table<HandledOrder>().Query(new { Contact = new Email("bulk@example.com") }));
+            Assert.Equal(new Email("tag:tagged@example.com"), (await plain.Table<HandledOrder>().QuerySingle(new { fromTagged.Id }))!.Contact);
             //The first database again, after the second has read the same type.
-            AssertSame(fromPlain, await plain.QuerySingle<HandledOrder>(new { fromPlain.Id }));
+            AssertSame(fromPlain, await plain.Table<HandledOrder>().QuerySingle(new { fromPlain.Id }));
         }
 
         private void Configure(DatabaseOptions options) => options.ConnectionString = fixture.ConnectionString;
@@ -209,19 +215,19 @@ namespace cl2j.Database.IntegrationTests
                 .AddTypeHandler(new CustomerIdHandler())
                 .AddTypeHandler(new PriorityAsTextHandler());
 
-        private static DbRowReader<T> Reader<T>(DbConnection connection)
+        private static DbRowReader<T> Reader<T>(IDatabase source)
         {
-            var formatter = CommandBuilderFactory.GetCommandBuilder(connection).DatabaseFormatter;
+            var formatter = ((BaseDatabase)source).CommandBuilder!.DatabaseFormatter;
             return DbReaderExtensions.GetRowReader<T>(TableDescriptorFactory.Create(typeof(T), formatter));
         }
 
         //Raw SQL: what the column holds, past every handler.
-        private static async Task<string?> Scalar(DbConnection connection, string sql)
+        private async Task<string?> Scalar(DbConnection connection, string sql)
         {
             if (connection.State != System.Data.ConnectionState.Open)
                 await connection.OpenAsync(Cancel);
             await using var command = connection.CreateCommand();
-            command.CommandText = TestSql.Quote(connection, sql);
+            command.CommandText = TestSql.Quote(fixture, sql);
             return Convert.ToString(await command.ExecuteScalarAsync(Cancel), CultureInfo.InvariantCulture);
         }
 
@@ -286,7 +292,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("HandledAccounts")]
     public sealed class HandledAccount
     {
-        [Column(Key = KeyType.SelfGeneratedKey)]
+        [Column(IsKey = true, KeySource = KeySource.Caller)]
         public CustomerId Id { get; set; }
 
         [Column(Length = 10)]

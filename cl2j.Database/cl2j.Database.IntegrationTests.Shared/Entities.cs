@@ -1,4 +1,5 @@
 ﻿using cl2j.Database.DataAnnotations;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.IntegrationTests
 {
@@ -16,7 +17,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("RoundTrip")]
     public sealed class RoundTripRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Name", Length = 100)]
@@ -29,7 +30,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("KeyBatch")]
     public sealed class KeyBatchRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Position")]
@@ -42,7 +43,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("ReaderShapes")]
     public sealed class ReaderShapesRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Text", Length = 100)]
@@ -68,7 +69,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("TwoTexts")]
     public sealed class TwoTextsRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "First", Length = 50)]
@@ -86,7 +87,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("WideValues")]
     public sealed class WideValuesRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Big")]
@@ -105,7 +106,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("Nullable")]
     public sealed class NullableRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "MaybeCount")]
@@ -121,7 +122,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("Transacted")]
     public sealed class TransactedRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 50)]
@@ -131,7 +132,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("Bulk")]
     public sealed class BulkRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Position")]
@@ -146,10 +147,10 @@ namespace cl2j.Database.IntegrationTests
     [Table("AnsiKeyed")]
     public sealed class AnsiKeyedRow
     {
-        //SelfGeneratedKey rather than Key, and not by preference: Insert excludes KeyType.Key
-        //columns from the column list, so a string key declared that way is never written. See
-        //StringKeyInsertTests.
-        [Column(Name = "Code", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        //A key the caller supplies, declared with a generator rather than as a plain key, and not by
+        //preference: Insert once excluded the plain key columns from the column list, so a string key
+        //declared that way was never written. See StringKeyInsertTests.
+        [Column(Name = "Code", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Code { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 50)]
@@ -163,7 +164,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("IdentityKeyed")]
     public sealed class IdentityKeyedRow
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "Label", Length = 50)]
@@ -171,13 +172,13 @@ namespace cl2j.Database.IntegrationTests
     }
 
     /// <summary>
-    ///     A string primary key declared <see cref="KeyType.Key"/>, which is the natural reading of
+    ///     A string primary key declared <c>IsKey = true</c>, which is the natural reading of
     ///     the annotation. Nobody generates that value, so the insert has to carry it.
     /// </summary>
     [Table("PlainKeyed")]
     public sealed class PlainKeyedRow
     {
-        [Column(Name = "Code", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Code", IsKey = true, Length = 50)]
         public string Code { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 50)]
@@ -185,13 +186,13 @@ namespace cl2j.Database.IntegrationTests
     }
 
     /// <summary>
-    ///     The entity the IDatabase tests work on. Its key is <see cref="KeyType.AutoGeneratedKey"/>,
-    ///     the one the README tells a consumer to use and the only string key that Insert fills in.
+    ///     The entity the IDatabase tests work on. Its key is generated, by a
+    ///     key generator named on the column: the only string key that Insert fills in.
     /// </summary>
     [Table("Facade")]
     public sealed class FacadeRow
     {
-        [Column(Name = "Id", Key = KeyType.AutoGeneratedKey, Length = 40, KeyPrefix = "fac_")]
+        [Column(Name = "Id", IsKey = true, Length = 40, KeyGenerator = typeof(FacKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Name", Length = 100)]
@@ -207,7 +208,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("FacadeIdentity")]
     public sealed class FacadeIdentityRow
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "Label", Length = 50)]
@@ -220,10 +221,10 @@ namespace cl2j.Database.IntegrationTests
     [Table("TwoKeys")]
     public sealed class TwoKeysRow
     {
-        [Column(Name = "First", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "First", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string First { get; set; } = string.Empty;
 
-        [Column(Name = "Second", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Second", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Second { get; set; } = string.Empty;
     }
 }
@@ -234,7 +235,7 @@ namespace cl2j.Database.IntegrationTests
     [Table("StreamRow")]
     public sealed class StreamRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Position")]

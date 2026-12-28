@@ -1,5 +1,6 @@
 using System.Data;
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using Xunit;
 
@@ -19,9 +20,9 @@ namespace cl2j.Database.Tests
             public Harness()
             {
                 Builder = new TestProviderCommandBuilder();
-                CommandBuilderFactory.Register(Builder);
 
                 Connection = new RecordingDbConnection();
+                Session = new RecordingDatabase(Builder).Use(Connection);
                 var shape = new DataTable();
                 shape.Columns.Add("Id", typeof(string));
                 shape.Columns.Add("Name", typeof(string));
@@ -32,6 +33,7 @@ namespace cl2j.Database.Tests
             public TestProviderCommandBuilder Builder { get; }
 
             public RecordingDbConnection Connection { get; }
+            public IDatabaseSession Session { get; }
 
             public string[] PreparedNames => [.. Builder.Prepared.Select(p => p.Parameter.ParameterName)];
 
@@ -58,7 +60,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.Insert(Row, CancellationToken.None);
+            await harness.Session.Table<TpPrepRow>().Insert(Row, CancellationToken.None);
 
             AssertPrepared(harness, "Id", "Name", "Count");
         }
@@ -68,7 +70,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.Insert<TpPrepRow, int>(Row);
+            await harness.Session.Table<TpPrepRow>().Insert<int>(Row, TestContext.Current.CancellationToken);
 
             AssertPrepared(harness, "Id", "Name", "Count");
         }
@@ -78,7 +80,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.Update(Row, CancellationToken.None);
+            await harness.Session.Table<TpPrepRow>().Update(Row, CancellationToken.None);
 
             AssertPrepared(harness, "Id", "Name", "Count");
         }
@@ -88,7 +90,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.UpdateColumn(Row, "Name", "other");
+            await harness.Session.Table<TpPrepRow>().UpdateColumn(Row, "Name", "other", TestContext.Current.CancellationToken);
 
             AssertPrepared(harness, "Name", "Id");
         }
@@ -98,7 +100,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.Delete(Row, CancellationToken.None);
+            await harness.Session.Table<TpPrepRow>().Delete(Row, CancellationToken.None);
 
             AssertPrepared(harness, "Id");
         }
@@ -108,7 +110,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.DeleteKey<TpPrepRow>("a", CancellationToken.None);
+            await harness.Session.Table<TpPrepRow>().DeleteKey("a", CancellationToken.None);
 
             AssertPrepared(harness, "Id");
         }
@@ -118,7 +120,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.QueryKey<TpPrepRow>("a", CancellationToken.None);
+            await harness.Session.Table<TpPrepRow>().QueryKey("a", CancellationToken.None);
 
             AssertPrepared(harness, "Id");
         }
@@ -129,7 +131,7 @@ namespace cl2j.Database.Tests
             var harness = new Harness();
             object[] keys = ["a", "b", "c", "d"];
 
-            await harness.Connection.QueryKeys<TpPrepRow>(keys, CancellationToken.None);
+            await harness.Session.Table<TpPrepRow>().QueryKeys(keys, CancellationToken.None);
 
             //Three keys to a statement, so the fourth starts a second one.
             AssertPrepared(harness, "key0", "key1", "key2", "key0");
@@ -141,7 +143,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.Query<TpPrepRow>(new TpPrepFilter { Name = "n" }, CancellationToken.None);
+            await harness.Session.Table<TpPrepRow>().Query(new TpPrepFilter { Name = "n" }, CancellationToken.None);
 
             AssertPrepared(harness, "Name");
         }
@@ -151,7 +153,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.Query<TpPrepRow>("SELECT 1", new TpPrepFilter { Name = "n" }, CancellationToken.None);
+            await harness.Session.Query<TpPrepRow>("SELECT 1", new TpPrepFilter { Name = "n" }, CancellationToken.None);
 
             AssertPrepared(harness, "Name");
         }
@@ -161,7 +163,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.QuerySingle<TpPrepRow>("SELECT 1", new TpPrepFilter { Name = "n" }, CancellationToken.None);
+            await harness.Session.QuerySingle<TpPrepRow>("SELECT 1", new TpPrepFilter { Name = "n" }, CancellationToken.None);
 
             AssertPrepared(harness, "Name");
         }
@@ -171,7 +173,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.QuerySingle<TpPrepRow>(new TpPrepFilter { Name = "n" }, CancellationToken.None);
+            await harness.Session.Table<TpPrepRow>().QuerySingle(new TpPrepFilter { Name = "n" }, CancellationToken.None);
 
             AssertPrepared(harness, "Name");
         }
@@ -181,7 +183,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.Execute("DELETE", new TpPrepFilter { Name = "n" }, CancellationToken.None);
+            await harness.Session.Execute("DELETE", new TpPrepFilter { Name = "n" }, CancellationToken.None);
 
             AssertPrepared(harness, "Name");
         }
@@ -191,7 +193,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.TableExists(typeof(TpPrepRow), CancellationToken.None);
+            await harness.Session.Table<TpPrepRow>().TableExists(CancellationToken.None);
 
             AssertPrepared(harness, "tableName");
             Assert.Null(harness.Builder.Prepared.Single().Column);
@@ -202,7 +204,7 @@ namespace cl2j.Database.Tests
         {
             var harness = new Harness();
 
-            await harness.Connection.Insert(Row, CancellationToken.None);
+            await harness.Session.Table<TpPrepRow>().Insert(Row, CancellationToken.None);
 
             Assert.Equal(new object?[] { "a", "n", 3 }, harness.Builder.ValuesAtPreparation);
         }

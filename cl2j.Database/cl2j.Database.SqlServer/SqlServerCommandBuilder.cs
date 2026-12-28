@@ -1,18 +1,21 @@
-﻿using System.Data;
-using System.Data.Common;
+﻿using System.Data.Common;
 using System.Globalization;
 using cl2j.Database.CommandBuilders;
-using cl2j.Database.Databases;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
-using cl2j.Database.Helpers;
 using Microsoft.Data.SqlClient;
 
 namespace cl2j.Database.SqlServer
 {
-    internal sealed class SqlServerCommandBuilder(IIdentifierGenerator? identifierGenerator) : RelationalCommandBuilder(identifierGenerator)
+    /// <summary>
+    ///     The SQL Server command builder, on <see cref="RelationalCommandBuilder"/>. Derive from it
+    ///     to serve a related engine: override what differs and register the class with
+    ///     <c>services.AddSqlServerDatabase&lt;TBuilder&gt;(...)</c>.
+    /// </summary>
+    public class SqlServerCommandBuilder : RelationalCommandBuilder
     {
+        /// <inheritdoc />
         public override bool Support(DbConnection connection)
         {
             return connection is SqlConnection;
@@ -24,42 +27,79 @@ namespace cl2j.Database.SqlServer
         private static readonly StringComparer ParameterNames = StringComparer.Create(CultureInfo.InvariantCulture,
             CompareOptions.IgnoreCase | CompareOptions.IgnoreKanaType | CompareOptions.IgnoreWidth);
 
+        /// <inheritdoc />
         protected override bool IsParameterName(string name) => SqlServerParameterNames.IsValid(name);
 
+        /// <inheritdoc />
         protected override StringComparer ParameterNameComparer => ParameterNames;
 
         //dbo is what SQL Server puts a table in when the type names no schema.
+        /// <inheritdoc />
         protected override string? DefaultSchemaName => "dbo";
 
+        /// <summary>
+        ///     <c>;SELECT CAST(SCOPE_IDENTITY() AS bigint)</c> for a <c>long</c> key, nullable or not,
+        ///     and <c>AS int</c> for any other. A derived provider that reads back a key that is not an
+        ///     integer, or an integer of another size, must override this.
+        /// </summary>
+        /// <param name="table">The table inserted into.</param>
+        /// <param name="identity">The key to read back.</param>
         protected override string GetIdentityRetrieval(TableDescriptor table, ColumnDescriptor identity)
         {
             //SCOPE_IDENTITY returns numeric(38,0); cast it back to the type the caller declared
             //so ExecuteScalar hands over an int rather than a decimal.
-            var cast = identity.StoredType == Types.TypeLong ? "bigint" : "int";
+            var type = Nullable.GetUnderlyingType(identity.StoredType) ?? identity.StoredType;
+            var cast = type == typeof(long) ? "bigint" : "int";
             return $";SELECT CAST(SCOPE_IDENTITY() AS {cast})";
         }
 
-        protected override async Task WriteBulkAsync(DbConnection connection, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DataTable rows, CancellationToken cancellationToken, DbTransaction? transaction)
+        /// <summary>
+        ///     <see cref="SqlBulkCopy"/>: all the rows or none. Outside any transaction the copy has
+        ///     one of its own.
+        /// </summary>
+        /// <param name="write">The connection, the table, the columns, the rows and the timeout.</param>
+        /// <param name="cancellationToken">Cancellation of the write.</param>
+        protected override async Task WriteBulkAsync(BulkWrite write, CancellationToken cancellationToken)
         {
-            var sqlConnection = connection as SqlConnection ?? throw new DatabaseException($"SqlConnection required. '{connection.GetType().Name}' received.");
+            var sqlConnection = write.Connection as SqlConnection ?? throw new DatabaseException($"SqlConnection required. '{write.Connection.GetType().Name}' received.");
 
-            using var bulkCopy = new SqlBulkCopy(sqlConnection, SqlBulkCopyOptions.Default, transaction as SqlTransaction);
+            if (!write.Rows.HasRows)
+                return;
 
-            bulkCopy.DestinationTableName = table.NameFormatted;
+            //Outside any transaction the copy has one of its own, so that a copy that fails or is
+            //cancelled writes nothing: it would keep the rows it had sent.
+            var options = write.Transaction is null && !await IsInATransaction(sqlConnection, cancellationToken)
+                ? SqlBulkCopyOptions.UseInternalTransaction
+                : SqlBulkCopyOptions.Default;
+            using var bulkCopy = new SqlBulkCopy(sqlConnection, options, write.Transaction as SqlTransaction);
 
-            foreach (var column in rows.Columns)
-                bulkCopy.ColumnMappings.Add(column.ToString(), column.ToString());
+            bulkCopy.DestinationTableName = write.Table.NameFormatted;
 
-            bulkCopy.BulkCopyTimeout = connection.GetDatabaseOptions().GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
-            await bulkCopy.WriteToServerAsync(rows, cancellationToken);
+            foreach (var column in write.Columns)
+                bulkCopy.ColumnMappings.Add(column.Name, column.Name);
+
+            bulkCopy.BulkCopyTimeout = write.TimeoutSeconds;
+            await bulkCopy.WriteToServerAsync(write.Rows, cancellationToken);
         }
 
+        //A transaction no SqlTransaction was passed for, ambient or enlisted by hand: only the
+        //server knows of both. A copy with a transaction of its own would nest in it, and its
+        //rollback would roll back both, leaving what the caller writes next outside the transaction.
+        private static async Task<bool> IsInATransaction(SqlConnection connection, CancellationToken cancellationToken)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT @@TRANCOUNT";
+            return (int)(await command.ExecuteScalarAsync(cancellationToken))! > 0;
+        }
+
+        /// <inheritdoc />
         protected override string QuoteIdentifier(string name)
         {
             //As QUOTENAME does: a closing bracket is the only character that can end the identifier.
             return "[" + name.Replace("]", "]]", StringComparison.Ordinal) + "]";
         }
 
+        /// <inheritdoc />
         protected override string GetJsonColumnType(ColumnAttribute attribute)
         {
             var length = attribute.Length <= 0 ? "max" : attribute.Length.ToString();
@@ -68,57 +108,63 @@ namespace cl2j.Database.SqlServer
             return $"nvarchar({length})";
         }
 
+        //FormatDecimal takes an attribute, its 6.7 signature: it is given the precision and scale
+        //the column carries, not the ones on the property.
+        private static ColumnAttribute DecimalSettings(ColumnDescriptor column)
+            => new() { Length = column.Length, Decimals = column.Decimals };
+
+        /// <inheritdoc />
         protected override string? MapClrType(Type type, ColumnDescriptor column)
         {
-            var columnAttr = column.ColumnAtribute;
-
             if (type.IsEnum)
                 return "int";
-            if (type == Types.TypeBool)
+            if (type == typeof(bool))
                 return "bit";
-            if (type == Types.TypeByte)
+            if (type == typeof(byte))
                 return "tinyint";
-            if (type == Types.TypeShort)
+            if (type == typeof(short))
                 return "smallint";
-            if (type == Types.TypeInt)
+            if (type == typeof(int))
                 return "int";
             //long used to share the int branch, so anything past int.MaxValue overflowed the
             //column this library had created for it.
-            if (type == Types.TypeLong)
+            if (type == typeof(long))
                 return "bigint";
             //double and float used to share the decimal branch. With no Length that landed on
             //bare decimal, which SQL Server reads as decimal(18,0) — so 1.5 was stored as 2.
             //These are floating-point values and the server has floating-point types for them.
-            if (type == Types.TypeDouble)
+            if (type == typeof(double))
                 return "float";
-            if (type == Types.TypeFloat)
+            if (type == typeof(float))
                 return "real";
-            if (type == Types.TypeDecimal)
-                return FormatDecimal(columnAttr);
+            if (type == typeof(decimal))
+                return FormatDecimal(DecimalSettings(column));
             //GetColumnKeyType always knew about Guid; this did not, so a Guid that was not a
             //key fell through to the default and was stored as text.
-            if (type == Types.TypeGuid)
+            if (type == typeof(Guid))
                 return "uniqueidentifier";
-            if (type == Types.TypeString)
-                return columnAttr.Length > 0 ? $"varchar({columnAttr.Length})" : "varchar(max)";
-            if (type == Types.TypeByteArray)
-                return columnAttr.Length > 0 ? $"varbinary({columnAttr.Length})" : "varbinary(max)";
-            if (type == Types.TypeDateTimeOffset)
+            if (type == typeof(string))
+                return column.Length > 0 ? $"varchar({column.Length})" : "varchar(max)";
+            if (type == typeof(byte[]))
+                return column.Length > 0 ? $"varbinary({column.Length})" : "varbinary(max)";
+            if (type == typeof(DateTimeOffset))
                 return "datetimeoffset";
-            if (type == Types.TypeDateTime)
+            if (type == typeof(DateTime))
                 return "datetime2";
-            if (type == Types.TypeDateOnly)
+            if (type == typeof(DateOnly))
                 return "date";
-            if (type == Types.TypeTimeOnly || type == Types.TypeTimeSpan)
+            if (type == typeof(TimeOnly) || type == typeof(TimeSpan))
                 return "time";
-            if (type == Types.TypeChar)
+            if (type == typeof(char))
                 return "char(1)";
 
             return null;
         }
 
+        /// <inheritdoc />
         protected override string IdentityKeyDeclaration => " IDENTITY(1,1) PRIMARY KEY";
 
+        /// <inheritdoc />
         protected override string GuidKeyDeclaration => " DEFAULT NEWID() PRIMARY KEY";
     }
 }

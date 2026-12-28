@@ -1,4 +1,5 @@
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.Keys;
 
 namespace cl2j.Database.PostgreSql.IntegrationTests
 {
@@ -15,7 +16,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("PgJson")]
     public sealed class PgJsonRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Details", Json = true)]
@@ -30,7 +31,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("Pg_TextJson")]
     public sealed class PgTextJsonRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Details", Json = true, TypeName = "text")]
@@ -40,7 +41,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("PgMoments")]
     public sealed class PgMomentRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Stamp")]
@@ -53,7 +54,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("PgShort")]
     public sealed class PgShortRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Code", Length = 5)]
@@ -66,7 +67,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("PgIntKey")]
     public sealed class PgIntKeyRow
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "Label", Length = 20)]
@@ -76,7 +77,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("PgLongKey")]
     public sealed class PgLongKeyRow
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public long Id { get; set; }
 
         [Column(Name = "Label", Length = 20)]
@@ -86,7 +87,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("PgGuidKey")]
     public sealed class PgGuidKeyRow
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public Guid Id { get; set; }
 
         [Column(Name = "Label", Length = 20)]
@@ -97,7 +98,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("PgCopy")]
     public sealed class PgCopyRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 20)]
@@ -133,7 +134,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("PgSchemed", Schema = "pgother")]
     public sealed class PgSchemedRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
     }
 
@@ -144,7 +145,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("Pg_Array")]
     public sealed class PgArrayRow
     {
-        [Column(Name = "Id", Key = KeyType.Key, Length = 50)]
+        [Column(Name = "Id", IsKey = true, Length = 50)]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Tags")]
@@ -158,7 +159,7 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
     [Table("Pg\"Odd Name")]
     public sealed class PgOddRow
     {
-        [Column(Name = "Id", Key = KeyType.SelfGeneratedKey, Length = 50)]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 50, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "select")]

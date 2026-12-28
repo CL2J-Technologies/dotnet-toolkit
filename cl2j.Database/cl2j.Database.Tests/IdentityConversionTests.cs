@@ -128,9 +128,9 @@ namespace cl2j.Database.Tests
         public async Task Insert_with_a_typed_result_converts_what_the_server_returned()
         {
             var connection = new RecordingDbConnection { ScalarResult = 42UL };
-            CommandBuilderFactory.Register(new TestProviderCommandBuilder());
+            var session = new RecordingDatabase(new TestProviderCommandBuilder()).Use(connection);
 
-            var id = await connection.Insert<TpIdentityRow, int>(new TpIdentityRow { Label = "a" });
+            var id = await session.Table<TpIdentityRow>().Insert<int>(new TpIdentityRow { Label = "a" }, TestContext.Current.CancellationToken);
 
             Assert.Equal(42, id);
         }
@@ -139,9 +139,9 @@ namespace cl2j.Database.Tests
         public async Task Insert_with_a_typed_result_is_the_default_when_the_server_returned_nothing()
         {
             var connection = new RecordingDbConnection();
-            CommandBuilderFactory.Register(new TestProviderCommandBuilder());
+            var session = new RecordingDatabase(new TestProviderCommandBuilder()).Use(connection);
 
-            var id = await connection.Insert<TpIdentityRow, int?>(new TpIdentityRow { Label = "a" });
+            var id = await session.Table<TpIdentityRow>().Insert<int?>(new TpIdentityRow { Label = "a" }, TestContext.Current.CancellationToken);
 
             Assert.Null(id);
         }

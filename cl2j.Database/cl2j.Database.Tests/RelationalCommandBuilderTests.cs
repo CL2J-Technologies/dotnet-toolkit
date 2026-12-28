@@ -1,4 +1,5 @@
 using cl2j.Database.CommandBuilders;
+using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 using Xunit;
@@ -24,7 +25,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void The_base_refuses_a_string_key_without_a_length_whatever_the_provider()
         {
-            var ex = Assert.Throws<DatabaseException>(() => Builder().GetCreateTableStatement(typeof(TpUnboundedKeyRow)));
+            var ex = Assert.Throws<DatabaseException>(() => Builder().CreateTableStatement(typeof(TpUnboundedKeyRow)));
 
             Assert.Contains("Code", ex.Message, StringComparison.Ordinal);
             Assert.Contains("A string key needs a Length: [Column(Length = 50)]", ex.Message, StringComparison.Ordinal);
@@ -35,7 +36,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Select_names_every_column_of_the_table_with_the_provider_quoting()
         {
-            var statement = Builder().GetQueryStatement(typeof(TpStringKeyRow));
+            var statement = Builder().QueryStatement(typeof(TpStringKeyRow));
 
             Assert.Equal("SELECT `Id`,`Label` FROM `TpStringKey`", statement.Text);
         }
@@ -43,7 +44,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Select_by_example_filters_on_the_columns_of_the_example()
         {
-            var statement = Builder().GetQueryStatement(typeof(TpPrepRow), typeof(TpPrepFilter));
+            var statement = Builder().QueryStatement(typeof(TpPrepRow), typeof(TpPrepFilter));
 
             Assert.Equal("SELECT `Id`,`Name`,`Count` FROM `TpPrep` WHERE `Name`=@Name", statement.Text);
         }
@@ -51,7 +52,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Select_by_key_filters_on_the_key()
         {
-            var statement = Builder().GetQueryByKeyStatement(typeof(TpStringKeyRow));
+            var statement = Builder().QueryByKeyStatement(typeof(TpStringKeyRow));
 
             Assert.Equal("SELECT `Id`,`Label` FROM `TpStringKey` WHERE `Id`=@Id", statement.Text);
         }
@@ -59,7 +60,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Select_by_keys_carries_one_generated_parameter_per_key()
         {
-            var statement = Builder().GetQueryByKeysStatement(typeof(TpStringKeyRow), ["a", "b"]);
+            var statement = Builder().QueryByKeysStatement(typeof(TpStringKeyRow), ["a", "b"]);
 
             Assert.Equal("SELECT `Id`,`Label` FROM `TpStringKey` WHERE `Id` IN (@key0,@key1) ", statement.Text);
             Assert.Equal(["key0", "key1"], statement.Parameters.Select(p => p.Name));
@@ -69,13 +70,13 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Select_by_keys_refuses_a_table_without_exactly_one_key()
         {
-            Assert.Throws<DatabaseException>(() => Builder().GetQueryByKeysStatement(typeof(TenantScopedRow), ["a"]));
+            Assert.Throws<DatabaseException>(() => Builder().QueryByKeysStatement(typeof(TenantScopedRow), ["a"]));
         }
 
         [Fact]
         public void Update_sets_the_non_key_columns_and_filters_on_the_key()
         {
-            var statement = Builder().GetUpdateStatement(typeof(TpStringKeyRow));
+            var statement = Builder().UpdateStatement(typeof(TpStringKeyRow));
 
             Assert.Equal("UPDATE `TpStringKey` SET `Label`=@Label WHERE `Id`=@Id", statement.Text);
         }
@@ -83,7 +84,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Update_of_one_column_sets_only_that_column()
         {
-            var statement = Builder().GetUpdateColumnStatement(typeof(TpPrepRow), "Name");
+            var statement = Builder().UpdateColumnStatement(typeof(TpPrepRow), "Name");
 
             Assert.Equal("UPDATE `TpPrep` SET `Name`=@Name WHERE `Id`=@Id", statement.Text);
         }
@@ -91,7 +92,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Delete_filters_on_the_key()
         {
-            var statement = Builder().GetDeleteStatement(typeof(TpStringKeyRow));
+            var statement = Builder().DeleteStatement(typeof(TpStringKeyRow));
 
             Assert.Equal("DELETE FROM `TpStringKey` WHERE `Id`=@Id", statement.Text);
         }
@@ -99,14 +100,14 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Drop_qualifies_the_table_with_its_schema_when_it_has_one()
         {
-            Assert.Equal("DROP TABLE `TpStringKey`", Builder().GetDropTableStatement(typeof(TpStringKeyRow)).Text);
-            Assert.Equal("DROP TABLE `tpschema`.`TpSchemaRow`", Builder().GetDropTableStatement(typeof(TpSchemaRow)).Text);
+            Assert.Equal("DROP TABLE `TpStringKey`", Builder().DropTableStatement(typeof(TpStringKeyRow)).Text);
+            Assert.Equal("DROP TABLE `tpschema`.`TpSchemaRow`", Builder().DropTableStatement(typeof(TpSchemaRow)).Text);
         }
 
         [Fact]
         public void Create_table_uses_the_provider_types_and_key_declaration()
         {
-            var statement = Builder().GetCreateTableStatement(typeof(TpIdentityRow));
+            var statement = Builder().CreateTableStatement(typeof(TpIdentityRow));
 
             var expected =
                 "CREATE TABLE `TpIdentity` \n" +
@@ -122,7 +123,7 @@ namespace cl2j.Database.Tests
         public void A_string_key_constraint_is_a_plain_primary_key_that_every_provider_accepts()
         {
             //MySQL refuses CLUSTERED and PostgreSQL refuses ASC, so the text carries neither.
-            var statement = Builder().GetCreateTableStatement(typeof(TpStringKeyRow));
+            var statement = Builder().CreateTableStatement(typeof(TpStringKeyRow));
 
             var expected =
                 "CREATE TABLE `TpStringKey` \n" +
@@ -151,12 +152,6 @@ namespace cl2j.Database.Tests
             Assert.Equal("@Id", Builder().FormatParameterName("Id"));
         }
 
-        [Fact]
-        public void The_identifier_generator_defaults_to_the_guid_one()
-        {
-            Assert.Same(GuidIdentifierGenerator.Default, Builder().IdentifierGenerator);
-        }
-
         #endregion
 
         #region Insert and identity
@@ -164,7 +159,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Insert_of_an_int_key_leaves_it_out_and_asks_for_the_identity()
         {
-            var statement = Builder().GetInsertStatement(typeof(TpIdentityRow));
+            var statement = Builder().InsertStatement(typeof(TpIdentityRow));
 
             Assert.Equal("INSERT INTO `TpIdentity` (`Label`) VALUES (@Label);SELECT ID()", statement.Text);
         }
@@ -172,7 +167,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Insert_of_a_long_key_asks_for_the_identity_too()
         {
-            var statement = Builder().GetInsertStatement(typeof(TpIdentityLongRow));
+            var statement = Builder().InsertStatement(typeof(TpIdentityLongRow));
 
             Assert.Equal("INSERT INTO `TpIdentityLong` (`Label`) VALUES (@Label);SELECT ID()", statement.Text);
         }
@@ -181,7 +176,7 @@ namespace cl2j.Database.Tests
         public void Insert_of_a_guid_key_leaves_it_out_without_asking_for_an_identity()
         {
             //The server fills a Guid in from a column default, and no "last identity" reports it.
-            var statement = Builder().GetInsertStatement(typeof(TpGuidKeyRow));
+            var statement = Builder().InsertStatement(typeof(TpGuidKeyRow));
 
             Assert.Equal("INSERT INTO `TpGuidKey` (`Label`) VALUES (@Label)", statement.Text);
         }
@@ -189,23 +184,23 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Insert_of_a_string_key_carries_it_and_does_not_ask_for_an_identity()
         {
-            var statement = Builder().GetInsertStatement(typeof(TpStringKeyRow));
+            var statement = Builder().InsertStatement(typeof(TpStringKeyRow));
 
             Assert.Equal("INSERT INTO `TpStringKey` (`Id`,`Label`) VALUES (@Id,@Label)", statement.Text);
         }
 
         [Fact]
-        public void Insert_of_a_self_generated_key_does_not_ask_for_an_identity()
+        public void Insert_of_a_key_the_caller_supplies_does_not_ask_for_an_identity()
         {
-            var statement = Builder().GetInsertStatement(typeof(TpSelfGeneratedRow));
+            var statement = Builder().InsertStatement(typeof(TpSelfGeneratedRow));
 
             Assert.DoesNotContain("ID()", statement.Text, StringComparison.Ordinal);
         }
 
         [Fact]
-        public void Insert_of_an_auto_generated_key_does_not_ask_for_an_identity()
+        public void Insert_of_a_generated_key_does_not_ask_for_an_identity()
         {
-            var statement = Builder().GetInsertStatement(typeof(TpAutoGeneratedRow));
+            var statement = Builder().InsertStatement(typeof(TpAutoGeneratedRow));
 
             Assert.DoesNotContain("ID()", statement.Text, StringComparison.Ordinal);
         }
@@ -213,7 +208,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Insert_of_a_table_without_a_key_does_not_ask_for_an_identity()
         {
-            var statement = Builder().GetInsertStatement(typeof(TpPrepFilter));
+            var statement = Builder().InsertStatement(typeof(TpPrepFilter));
 
             Assert.DoesNotContain("ID()", statement.Text, StringComparison.Ordinal);
         }
@@ -228,7 +223,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Table_exists_asks_the_server_for_its_current_schema_when_nothing_names_one()
         {
-            var statement = Builder().GetTableExistsStatement(typeof(TpIdentityRow));
+            var statement = Builder().TableExistsStatement(typeof(TpIdentityRow));
 
             Assert.Equal(ExistsHead + "SCHEMA()" + ExistsTail, Normalise(statement.Text));
             Assert.Equal(["TpIdentity"], statement.Parameters.Select(p => p.Value));
@@ -237,7 +232,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Table_exists_binds_the_schema_the_type_names()
         {
-            var statement = Builder().GetTableExistsStatement(typeof(TpSchemaRow));
+            var statement = Builder().TableExistsStatement(typeof(TpSchemaRow));
 
             Assert.Equal(ExistsHead + "@tableSchema" + ExistsTail, Normalise(statement.Text));
             Assert.Equal(["TpSchemaRow", "tpschema"], statement.Parameters.Select(p => p.Value));
@@ -246,7 +241,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Table_exists_binds_the_default_schema_of_the_provider_when_the_type_names_none()
         {
-            var statement = new TestProviderCommandBuilder(defaultSchemaName: "main").GetTableExistsStatement(typeof(TpIdentityRow));
+            var statement = new TestProviderCommandBuilder(defaultSchemaName: "main").TableExistsStatement(typeof(TpIdentityRow));
 
             Assert.Equal(ExistsHead + "@tableSchema" + ExistsTail, Normalise(statement.Text));
             Assert.Equal(["TpIdentity", "main"], statement.Parameters.Select(p => p.Value));
@@ -255,7 +250,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void The_schema_a_type_names_wins_over_the_default_of_the_provider()
         {
-            var statement = new TestProviderCommandBuilder(defaultSchemaName: "main").GetTableExistsStatement(typeof(TpSchemaRow));
+            var statement = new TestProviderCommandBuilder(defaultSchemaName: "main").TableExistsStatement(typeof(TpSchemaRow));
 
             Assert.Equal(["TpSchemaRow", "tpschema"], statement.Parameters.Select(p => p.Value));
         }
@@ -265,7 +260,7 @@ namespace cl2j.Database.Tests
         {
             var builder = new TestProviderCommandBuilder(providesCurrentSchema: false);
 
-            var exception = Assert.Throws<NotSupportedException>(() => builder.GetTableExistsStatement(typeof(TpIdentityRow)));
+            var exception = Assert.Throws<NotSupportedException>(() => builder.TableExistsStatement(typeof(TpIdentityRow)));
 
             Assert.Contains("DefaultSchemaName", exception.Message, StringComparison.Ordinal);
             Assert.Contains("CurrentSchemaExpression", exception.Message, StringComparison.Ordinal);
@@ -276,7 +271,7 @@ namespace cl2j.Database.Tests
         {
             var builder = new TestProviderCommandBuilder(defaultSchemaName: "main", providesCurrentSchema: false);
 
-            var statement = builder.GetTableExistsStatement(typeof(TpIdentityRow));
+            var statement = builder.TableExistsStatement(typeof(TpIdentityRow));
 
             Assert.Equal(["TpIdentity", "main"], statement.Parameters.Select(p => p.Value));
         }
@@ -394,7 +389,7 @@ namespace cl2j.Database.Tests
         {
             var builder = Builder();
 
-            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkIdentityRow { Label = "a" }], CancellationToken.None);
+            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkIdentityRow { Label = "a" }], new DatabaseOptions(), CancellationToken.None);
 
             Assert.Equal(["Label"], builder.LastBulk!.Columns.Select(c => c.Name));
         }
@@ -404,7 +399,7 @@ namespace cl2j.Database.Tests
         {
             var builder = Builder();
 
-            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkGuidRow { Label = "a" }], CancellationToken.None);
+            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkGuidRow { Label = "a" }], new DatabaseOptions(), CancellationToken.None);
 
             Assert.Equal(["Label"], builder.LastBulk!.Columns.Select(c => c.Name));
         }
@@ -416,7 +411,7 @@ namespace cl2j.Database.Tests
             //a NOT NULL primary key.
             var builder = Builder();
 
-            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkStringRow { Code = "x", Label = "a" }], CancellationToken.None);
+            await builder.BulkInsert(new RecordingDbConnection(), [new TpBulkStringRow { Code = "x", Label = "a" }], new DatabaseOptions(), CancellationToken.None);
 
             Assert.Equal(["Code", "Label"], builder.LastBulk!.Columns.Select(c => c.Name));
         }
@@ -427,7 +422,7 @@ namespace cl2j.Database.Tests
             var builder = Builder();
             TpBulkStringRow[] items = [new() { Code = "x", Label = "a" }, new() { Code = "y", Label = "b" }];
 
-            await builder.BulkInsert(new RecordingDbConnection(), items, CancellationToken.None);
+            await builder.BulkInsert(new RecordingDbConnection(), items, new DatabaseOptions(), CancellationToken.None);
 
             var rows = builder.LastBulk!.Rows;
             Assert.Equal(["Code", "Label"], rows.Columns.Cast<System.Data.DataColumn>().Select(c => c.ColumnName));
@@ -443,7 +438,7 @@ namespace cl2j.Database.Tests
             var connection = new RecordingDbConnection();
             using var source = new CancellationTokenSource();
 
-            await builder.BulkInsert(connection, [new TpBulkStringRow { Code = "x" }], source.Token, null);
+            await builder.BulkInsert(connection, [new TpBulkStringRow { Code = "x" }], new DatabaseOptions(), source.Token, null);
 
             var call = builder.LastBulk!;
             Assert.Same(connection, call.Connection);
@@ -462,7 +457,7 @@ namespace cl2j.Database.Tests
             var builder = Builder();
             object[] keys = [.. Enumerable.Range(0, 7).Select(i => (object)$"k{i}")];
 
-            var statements = QueryKeyBatches.Build(builder, typeof(TpStringKeyRow), keys).ToList();
+            var statements = QueryKeyBatches.Build(builder, new TableStatements(builder, typeof(TpStringKeyRow), null), keys).ToList();
 
             Assert.Equal([3, 3, 1], statements.Select(s => s.Parameters.Count));
         }
@@ -471,8 +466,7 @@ namespace cl2j.Database.Tests
         public void A_provider_that_says_nothing_keeps_the_library_default_batch_size()
         {
             //SQL Server does not override it.
-            TestProviders.RegisterSqlServer();
-            var builder = CommandBuilderFactory.GetCommandBuilder(new Microsoft.Data.SqlClient.SqlConnection());
+            var builder = TestProviders.SqlServerBuilder();
 
             Assert.Equal(2000, builder.MaxKeysPerStatement);
             Assert.Equal(QueryKeyBatches.MaxKeysPerStatement, builder.MaxKeysPerStatement);
@@ -483,7 +477,7 @@ namespace cl2j.Database.Tests
         {
             var builder = new TestProviderCommandBuilder(maxKeysPerStatement: 0);
 
-            Assert.Throws<InvalidOperationException>(() => QueryKeyBatches.Build(builder, typeof(TpStringKeyRow), ["a"]).ToList());
+            Assert.Throws<InvalidOperationException>(() => QueryKeyBatches.Build(builder, new TableStatements(builder, typeof(TpStringKeyRow), null), ["a"]).ToList());
         }
 
         #endregion

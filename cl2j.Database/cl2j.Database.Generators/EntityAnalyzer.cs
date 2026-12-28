@@ -20,9 +20,6 @@ namespace cl2j.Database.Generators
         private const string AnnotationsNamespace = "cl2j.Database.DataAnnotations";
         private const string Values = "global::cl2j.Database.Helpers.DbReaderValues";
 
-        //KeyType.Key, the only key kind the reader cares about.
-        private const int KeyTypeKey = 1;
-
         public static EntityModel? Analyze(INamedTypeSymbol type, CancellationToken cancellationToken)
         {
             if (!IsSupportedType(type))
@@ -46,7 +43,7 @@ namespace cl2j.Database.Generators
             if (properties is null)
                 return null;
 
-            var columns = new List<(IPropertySymbol Property, string Name, int Key, bool Required, bool Json)>();
+            var columns = new List<(IPropertySymbol Property, string Name, bool Key, bool Generated, bool Required, bool Json)>();
             foreach (var property in properties)
             {
                 if (property.SetMethod is not { DeclaredAccessibility: Accessibility.Public } setter
@@ -60,10 +57,14 @@ namespace cl2j.Database.Generators
                     return null;
 
                 var name = NamedArgument(attribute, "Name") as string;
+                var hasGenerator = NamedArgument(attribute, "KeyGenerator") is not null;
+                //TableDescriptorFactory: IsKey, a source or a generator makes a key, and a key has a
+                //generator when it names one.
                 columns.Add((
                     property,
                     string.IsNullOrEmpty(name) ? property.Name : name!,
-                    NamedArgument(attribute, "Key") is int key ? key : 0,
+                    NamedArgument(attribute, "IsKey") is true || NamedArgument(attribute, "KeySource") is int and not 0 || hasGenerator,
+                    hasGenerator,
                     NamedArgument(attribute, "Required") is true,
                     NamedArgument(attribute, "Json") is true));
             }
@@ -72,11 +73,11 @@ namespace cl2j.Database.Generators
                 return null;
 
             //DescriptorsHelpers.GetKeys: with no declared key, the column named Id is the key.
-            if (columns.All(c => c.Key == 0))
+            if (columns.All(c => !c.Key))
             {
                 var id = columns.FindIndex(c => c.Name == "Id");
                 if (id >= 0)
-                    columns[id] = columns[id] with { Key = KeyTypeKey };
+                    columns[id] = columns[id] with { Key = true };
             }
 
             if (!setsRequiredMembers && HasUnsetRequiredMember(type, columns.Select(c => c.Property)))
@@ -85,18 +86,21 @@ namespace cl2j.Database.Generators
             var models = new ColumnModel[columns.Count];
             for (var i = 0; i < columns.Count; ++i)
             {
-                var (property, name, key, required, json) = columns[i];
-                var strict = key == KeyTypeKey || required;
-                models[i] = new ColumnModel(Escape(property.Name), name, ReadStatements(property.Type, i, json, strict));
+                var (property, name, _, _, _, json) = columns[i];
+                models[i] = new ColumnModel(Escape(property.Name), name, ReadStatements(property.Type, i, json, IsStrict(columns[i])));
             }
 
             var shape = "1|" + string.Join("|", columns
                 .OrderBy(c => c.Property.Name, StringComparer.Ordinal)
-                .Select(c => $"{c.Property.Name}={c.Name}:{(c.Json ? 'J' : c.Key == KeyTypeKey || c.Required ? 'S' : 'O')}"));
+                .Select(c => $"{c.Property.Name}={c.Name}:{(c.Json ? 'J' : IsStrict(c) ? 'S' : 'O')}"));
 
             var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             return new EntityModel(typeName, typeName.Substring("global::".Length), shape, new EquatableArray<ColumnModel>(models));
         }
+
+        //RuntimeRowReader.IsStrict: a required column, or a key without a key generator.
+        private static bool IsStrict((IPropertySymbol Property, string Name, bool Key, bool Generated, bool Required, bool Json) column)
+            => column.Required || (column.Key && !column.Generated);
 
         /// <summary>
         ///     The properties <c>Type.GetProperties()</c> would map, most derived first. <c>null</c> when
@@ -214,7 +218,7 @@ namespace cl2j.Database.Generators
                     return $"var {v} = reader.{getter}({o});";
                 if (type.TypeKind == TypeKind.Enum)
                     return $"var {v} = ({t})reader.GetInt32({o});";
-                return $"var {v} = {Convert($"reader.GetValue({o})", type, t)};";
+                return $"var {v} = {Convert($"reader.GetValue({o})", type, t, o)};";
             }
 
             if (type.TypeKind == TypeKind.Enum)
@@ -227,7 +231,7 @@ namespace cl2j.Database.Generators
             }
 
             var x = $"x{index}";
-            return $"var {x} = reader.GetValue({o});\n            var {v} = {x} is global::System.DBNull ? default({t}) : {Convert(x, type, t)};";
+            return $"var {x} = reader.GetValue({o});\n            var {v} = {x} is global::System.DBNull ? default({t}) : {Convert(x, type, t, o)};";
         }
 
         //The types cl2j.Database maps by itself (its BuiltInTypes), read here without a handler. A type
@@ -238,15 +242,18 @@ namespace cl2j.Database.Generators
                || IsSystemType(type, "TimeSpan")
                || type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Byte };
 
-        private static string Convert(string boxed, ITypeSymbol type, string typeName)
+        //A Guid also takes the reader and the ordinal, to read the column again when the value is bytes.
+        private static string Convert(string boxed, ITypeSymbol type, string typeName, string ordinal)
         {
             var underlying = NullableOf(type) ?? type;
-            var conversion = Conversion(underlying);
-            if (conversion is null)
+            string call;
+            if (IsSystemType(underlying, "Guid"))
+                call = $"{Values}.ToGuid({boxed}, reader, {ordinal})";
+            else if (Conversion(underlying) is { } conversion)
+                call = $"{Values}.{conversion}({boxed})";
+            else
                 return $"({typeName}){boxed}";
-            return SymbolEqualityComparer.Default.Equals(underlying, type)
-                ? $"{Values}.{conversion}({boxed})"
-                : $"({typeName}){Values}.{conversion}({boxed})";
+            return SymbolEqualityComparer.Default.Equals(underlying, type) ? call : $"({typeName}){call}";
         }
 
         private static string? TypedGetter(ITypeSymbol type) => type.SpecialType switch
@@ -270,6 +277,7 @@ namespace cl2j.Database.Generators
             _ when IsSystemType(type, "DateOnly") => "ToDateOnly",
             _ when IsSystemType(type, "TimeOnly") => "ToTimeOnly",
             _ when IsSystemType(type, "DateTimeOffset") => "ToDateTimeOffset",
+            SpecialType.System_DateTime => "ToDateTime",
             _ => null
         };
 

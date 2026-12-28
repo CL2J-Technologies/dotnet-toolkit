@@ -17,10 +17,10 @@ namespace cl2j.Database.Tests
         /// <summary>A SQL Server command builder with the handler of every domain type.</summary>
         public static ICommandBuilder SqlServer() => SqlServer(AddDomainHandlers);
 
-        public static ICommandBuilder SqlServer(Action<IDatabaseBuilder> register, IIdentifierGenerator? identifierGenerator = null)
+        public static ICommandBuilder SqlServer(Action<IDatabaseBuilder> register)
         {
             var services = new ServiceCollection();
-            register(services.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString, identifierGenerator));
+            register(services.AddSqlServerDatabase(o => o.ConnectionString = ConnectionString));
 
             using var provider = services.BuildServiceProvider();
             return provider.GetRequiredService<ICommandBuilder>();

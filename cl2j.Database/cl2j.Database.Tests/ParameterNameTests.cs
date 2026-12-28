@@ -1,11 +1,9 @@
 using System.Data.Common;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Tooling.Exceptions;
-using Microsoft.Data.SqlClient;
-using MySqlConnector;
-using Npgsql;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -24,26 +22,20 @@ namespace cl2j.Database.Tests
 
         private static ICommandBuilder Builder(string provider)
         {
-#pragma warning disable CS0618 // The static registry gives a builder without a server.
-            cl2j.Database.SqlServer.SqlServer.Register();
-            cl2j.Database.MySql.MySql.Register();
-            cl2j.Database.PostgreSql.PostgreSql.Register();
-#pragma warning restore CS0618
-            using DbConnection connection = provider switch
+return provider switch
             {
-                SqlServer => new SqlConnection(),
-                MySql => new MySqlConnection(),
-                _ => new NpgsqlConnection()
+                SqlServer => new cl2j.Database.SqlServer.SqlServerCommandBuilder(),
+                MySql => new cl2j.Database.MySql.MySqlCommandBuilder(),
+                _ => new cl2j.Database.PostgreSql.PostgreSqlCommandBuilder()
             };
-            return CommandBuilderFactory.GetCommandBuilder(connection);
         }
 
-        private static async Task<List<RecordingDbCommand>> Run(ICommandBuilder builder, Func<DbConnection, Task> operation)
+        private static async Task<List<RecordingDbCommand>> Run(ICommandBuilder builder, Func<IDatabaseSession, Task> operation)
         {
             var database = new RecordingDatabase(builder) { Configure = c => c.ScalarResult = 1 };
-            var connection = database.Open();
-            await operation(connection);
-            return connection.Commands;
+            await using var session = await database.OpenSession(Cancel);
+            await operation(session);
+            return database.Connections.Single().Commands;
         }
 
         private static List<string> Bound(DbCommand command)
@@ -61,15 +53,15 @@ namespace cl2j.Database.Tests
             string Q(string sql) => sql.Replace("[", open, StringComparison.Ordinal).Replace("]", close, StringComparison.Ordinal);
 
             Assert.Equal(Q("INSERT INTO [Ordinary] ([Code],[Plain],[snake_case_2],[Café],[Ελληνικά],[名前],[1x],[_x]) VALUES (@Code,@Plain,@snake_case_2,@Café,@Ελληνικά,@名前,@1x,@_x)"),
-                builder.GetInsertStatement(typeof(Ordinary)).Text);
+                builder.InsertStatement(typeof(Ordinary)).Text);
             Assert.Equal(Q("UPDATE [Ordinary] SET [Plain]=@Plain, [snake_case_2]=@snake_case_2, [Café]=@Café, [Ελληνικά]=@Ελληνικά, [名前]=@名前, [1x]=@1x, [_x]=@_x WHERE [Code]=@Code"),
-                builder.GetUpdateStatement(typeof(Ordinary)).Text);
-            Assert.Equal(Q("UPDATE [Ordinary] SET [Café]=@Café WHERE [Code]=@Code"), builder.GetUpdateColumnStatement(typeof(Ordinary), "Café").Text);
-            Assert.Equal(Q("DELETE FROM [Ordinary] WHERE [Code]=@Code"), builder.GetDeleteStatement(typeof(Ordinary)).Text);
-            Assert.EndsWith(Q(" WHERE [Code]=@Code"), builder.GetQueryByKeyStatement(typeof(Ordinary)).Text, StringComparison.Ordinal);
-            Assert.EndsWith(Q(" WHERE [Plain]=@Plain AND [Id]=@Id"), builder.GetQueryStatement(typeof(Ordinary), new { Plain = "p", Id = 1 }.GetType()).Text, StringComparison.Ordinal);
+                builder.UpdateStatement(typeof(Ordinary)).Text);
+            Assert.Equal(Q("UPDATE [Ordinary] SET [Café]=@Café WHERE [Code]=@Code"), builder.UpdateColumnStatement(typeof(Ordinary), "Café").Text);
+            Assert.Equal(Q("DELETE FROM [Ordinary] WHERE [Code]=@Code"), builder.DeleteStatement(typeof(Ordinary)).Text);
+            Assert.EndsWith(Q(" WHERE [Code]=@Code"), builder.QueryByKeyStatement(typeof(Ordinary)).Text, StringComparison.Ordinal);
+            Assert.EndsWith(Q(" WHERE [Plain]=@Plain AND [Id]=@Id"), builder.QueryStatement(typeof(Ordinary), new { Plain = "p", Id = 1 }.GetType()).Text, StringComparison.Ordinal);
 
-            var commands = await Run(builder, c => c.Insert(NewOrdinary(), Cancel));
+            var commands = await Run(builder, c => c.Table<Ordinary>().Insert(NewOrdinary(), Cancel));
 
             Assert.Equal(["Code=c", "Plain=p", "snake_case_2=s", "Café=a", "Ελληνικά=g", "名前=h", "1x=d", "_x=u"], Bound(commands[0]));
         }
@@ -117,7 +109,7 @@ namespace cl2j.Database.Tests
         private static string Single(ICommandBuilder builder, string name)
         {
             var type = NamedColumn.Type(name);
-            var text = builder.GetQueryStatement(typeof(Ordinary), type).Text;
+            var text = builder.QueryStatement(typeof(Ordinary), type).Text;
             return text[(text.LastIndexOf('=') + 1)..];
         }
 
@@ -129,9 +121,9 @@ namespace cl2j.Database.Tests
         {
             var builder = Builder(provider);
 
-            Assert.Equal("INSERT INTO " + insert, builder.GetInsertStatement(typeof(Colliding)).Text);
+            Assert.Equal("INSERT INTO " + insert, builder.InsertStatement(typeof(Colliding)).Text);
 
-            var commands = await Run(builder, c => c.Insert(new Colliding { Code = "c", Bracket = "1", Space = "2", Underscore = "3" }, Cancel));
+            var commands = await Run(builder, c => c.Table<Colliding>().Insert(new Colliding { Code = "c", Bracket = "1", Space = "2", Underscore = "3" }, Cancel));
             Assert.Equal(["Code=c", "a_b_2=1", "a_b_3=2", "a_b=3"], Bound(commands[0]));
         }
 
@@ -142,7 +134,7 @@ namespace cl2j.Database.Tests
         [InlineData(PostgreSql)]
         public async Task Columns_that_differ_by_case_get_parameters_that_differ(string provider)
         {
-            var commands = await Run(Builder(provider), c => c.Insert(new Cased { Code = "c", Lower = "1", Upper = "2", Suffixed = "3" }, Cancel));
+            var commands = await Run(Builder(provider), c => c.Table<Cased>().Insert(new Cased { Code = "c", Lower = "1", Upper = "2", Suffixed = "3" }, Cancel));
 
             Assert.Equal(["Code=c", "ab=1", "AB_3=2", "ab_2=3"], Bound(commands[0]));
         }
@@ -151,7 +143,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_replaced_name_stays_clear_of_what_SQL_Server_takes_for_the_same()
         {
-            var text = Builder(SqlServer).GetInsertStatement(typeof(Wide)).Text;
+            var text = Builder(SqlServer).InsertStatement(typeof(Wide)).Text;
 
             Assert.EndsWith("VALUES (@Code,@a_b_2,@a＿b)", text, StringComparison.Ordinal);
         }
@@ -166,7 +158,7 @@ namespace cl2j.Database.Tests
         [InlineData("a1", "a\uFF11")]
         public void Columns_SQL_Server_takes_for_one_get_parameters_it_does_not(string first, string second)
         {
-            var text = Builder(SqlServer).GetInsertStatement(NamedColumn.Type(first, second)).Text;
+            var text = Builder(SqlServer).InsertStatement(NamedColumn.Type(first, second)).Text;
 
             //The second name is replaced, each character that is not plain becoming an underscore.
             var replaced = string.Concat(second.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_'));
@@ -176,7 +168,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_name_too_long_for_SQL_Server_is_shortened_and_stays_distinct()
         {
-            var text = Builder(SqlServer).GetInsertStatement(typeof(Long)).Text;
+            var text = Builder(SqlServer).InsertStatement(typeof(Long)).Text;
             var names = text[(text.LastIndexOf('(') + 1)..^1].Split(',');
 
             Assert.Equal(3, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
@@ -189,14 +181,14 @@ namespace cl2j.Database.Tests
         {
             var builder = new TestProviderCommandBuilder();
 
-            Assert.EndsWith("VALUES (@Code,@key0,@KEY0_2,@key_0)", builder.GetInsertStatement(typeof(KeyNamed)).Text, StringComparison.Ordinal);
+            Assert.EndsWith("VALUES (@Code,@key0,@KEY0_2,@key_0)", builder.InsertStatement(typeof(KeyNamed)).Text, StringComparison.Ordinal);
         }
 
         [Fact]
         public void Every_description_of_a_type_gives_the_same_names()
         {
-            Assert.Equal(new TestProviderCommandBuilder().GetInsertStatement(typeof(Colliding)).Text,
-                new TestProviderCommandBuilder().GetInsertStatement(typeof(Colliding)).Text);
+            Assert.Equal(new TestProviderCommandBuilder().InsertStatement(typeof(Colliding)).Text,
+                new TestProviderCommandBuilder().InsertStatement(typeof(Colliding)).Text);
         }
 
         //A provider that says nothing about its names replaces only what none of the three drivers reads.
@@ -227,11 +219,11 @@ namespace cl2j.Database.Tests
 
         public static TheoryData<string> FilterOperations => [.. Filtered.Keys];
 
-        private static readonly Dictionary<string, Func<DbConnection, object, CancellationToken, Task>> Filtered = new()
+        private static readonly Dictionary<string, Func<IDatabaseSession, object, CancellationToken, Task>> Filtered = new()
         {
-            ["Query"] = (c, f, t) => c.Query<Colliding>(f, t),
-            ["QueryStream"] = (c, f, t) => Drain(c.QueryStream<Colliding>(f, t)),
-            ["QuerySingle"] = (c, f, t) => c.QuerySingle<Colliding>(f, t),
+            ["Query"] = (c, f, t) => c.Table<Colliding>().Query(f, t),
+            ["QueryStream"] = (c, f, t) => Drain(c.Table<Colliding>().QueryStream(f, t)),
+            ["QuerySingle"] = (c, f, t) => c.Table<Colliding>().QuerySingle(f, t),
             ["View.Query"] = (c, f, t) => c.Table<Colliding>("Other").Query(f, t),
             ["View.QueryStream"] = (c, f, t) => Drain(c.Table<Colliding>("Other").QueryStream(f, t)),
             ["View.QuerySingle"] = (c, f, t) => c.Table<Colliding>("Other").QuerySingle(f, t),
@@ -285,7 +277,7 @@ namespace cl2j.Database.Tests
         {
             var item = new Twins { Code = "c", First = "first", Second = "second" };
 
-            var commands = await Run(new TestProviderCommandBuilder(), c => c.UpdateColumn(item, column, "new", Cancel));
+            var commands = await Run(new TestProviderCommandBuilder(), c => c.Table<Twins>().UpdateColumn(item, column, "new", Cancel));
 
             Assert.Equal($"UPDATE `Twins` SET `{column}`=@{parameter} WHERE `Code`=@Code", commands[0].CommandText);
             Assert.Equal([$"{parameter}=new", "Code=c"], Bound(commands[0]));
@@ -298,13 +290,13 @@ namespace cl2j.Database.Tests
         {
             var item = new Twins { Code = "c", First = "first", Second = "second" };
 
-            await Assert.ThrowsAsync<ValidationException>(() => Run(new AnyCase(), c => c.UpdateColumn(item, "LABEL", "new", Cancel)));
+            await Assert.ThrowsAsync<ValidationException>(() => Run(new AnyCase(), c => c.Table<Twins>().UpdateColumn(item, "LABEL", "new", Cancel)));
         }
 
         private sealed class AnyCase : TestProviderCommandBuilder
         {
-            public override TextStatement GetUpdateColumnStatement(Type type, string columnName)
-                => base.GetUpdateColumnStatement(type, "Label");
+            public override TextStatement GetUpdateColumnStatement(TableDescriptor table, string columnName)
+                => base.GetUpdateColumnStatement(table, "Label");
         }
 
         [Fact]
@@ -341,14 +333,14 @@ namespace cl2j.Database.Tests
 
             var commands = await Run(builder, async c =>
             {
-                await c.Insert(item, Cancel);
-                await c.Update(item, Cancel);
-                await c.UpdateColumn(item, "a b", "x", Cancel);
-                await c.Delete(item, Cancel);
-                await c.DeleteKey<Colliding>("c", Cancel);
-                await c.QueryKey<Colliding>("c", Cancel);
-                await c.QueryKeys<Colliding>(["c"], Cancel);
-                await c.Query<Colliding>(new CasedFilter { Space = "1" }, Cancel);
+                await c.Table<Colliding>().Insert(item, Cancel);
+                await c.Table<Colliding>().Update(item, Cancel);
+                await c.Table<Colliding>().UpdateColumn(item, "a b", "x", Cancel);
+                await c.Table<Colliding>().Delete(item, Cancel);
+                await c.Table<Colliding>().DeleteKey("c", Cancel);
+                await c.Table<Colliding>().QueryKey("c", Cancel);
+                await c.Table<Colliding>().QueryKeys(["c"], Cancel);
+                await c.Table<Colliding>().Query(new CasedFilter { Space = "1" }, Cancel);
             });
 
             Assert.All(commands, command => Assert.All(command.Parameters.Cast<DbParameter>(),
@@ -363,7 +355,7 @@ namespace cl2j.Database.Tests
         [Table("Ordinary")]
         private sealed class Ordinary
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public string Code { get; set; } = string.Empty;
 
             public string Plain { get; set; } = string.Empty;
@@ -390,7 +382,7 @@ namespace cl2j.Database.Tests
         [Table("Colliding")]
         private sealed class Colliding
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public string Code { get; set; } = string.Empty;
 
             [Column(Name = "a]b")]
@@ -406,7 +398,7 @@ namespace cl2j.Database.Tests
         [Table("Cased")]
         private sealed class Cased
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public string Code { get; set; } = string.Empty;
 
             [Column(Name = "ab")]
@@ -434,7 +426,7 @@ namespace cl2j.Database.Tests
         [Table("Wide")]
         private sealed class Wide
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public string Code { get; set; } = string.Empty;
 
             [Column(Name = "a b")]
@@ -449,7 +441,7 @@ namespace cl2j.Database.Tests
         {
             private const string Start = "abcdefghij_abcdefghij_abcdefghij_abcdefghij_abcdefghij_abcdefghij_abcdefghij_abcdefghij_abcdefghij_abcdefghij_abcdefghij_abcdef";
 
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public string Code { get; set; } = string.Empty;
 
             [Column(Name = Start + "1")]
@@ -462,7 +454,7 @@ namespace cl2j.Database.Tests
         [Table("KeyNamed")]
         private sealed class KeyNamed
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public string Code { get; set; } = string.Empty;
 
             [Column(Name = "key0")]
@@ -478,7 +470,7 @@ namespace cl2j.Database.Tests
         [Table("Twins")]
         private sealed class Twins
         {
-            [Column(Key = KeyType.Key)]
+            [Column(IsKey = true)]
             public string Code { get; set; } = string.Empty;
 
             [Column(Name = "Label")]

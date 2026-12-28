@@ -2,6 +2,11 @@ using System.Diagnostics;
 using System.Globalization;
 using cl2j.Database;
 using cl2j.Database.ColdStart;
+#if !CL2J_PACKAGE
+using cl2j.Database.Databases;
+using cl2j.Database.SqlServer;
+using Microsoft.Extensions.Logging.Abstractions;
+#endif
 using Microsoft.Data.SqlClient;
 
 // Cold start of cl2j.Database: how long the first Query<T> takes in a fresh process, which is
@@ -43,9 +48,13 @@ static async Task<int> RunChild(string connectionString, bool fallback)
     if (fallback)
         AppContext.SetSwitch("cl2j.Database.DisableGeneratedReaders", true);
 
-#pragma warning disable CS0618 // Bare connections resolve their builder from the static registry, in every version.
+#if CL2J_PACKAGE
+#pragma warning disable CS0618 // Bare connections resolve their builder from the static registry, before 7.0.
     cl2j.Database.SqlServer.SqlServer.Register();
 #pragma warning restore CS0618
+#else
+    var database = new SqlServerDatabase(connectionString, new DatabaseOptions(), NullLogger.Instance, new SqlServerCommandBuilder());
+#endif
 
     await using var connection = new SqlConnection(Environment.GetEnvironmentVariable(ConnectionStringVariable));
     await connection.OpenAsync();
@@ -55,11 +64,19 @@ static async Task<int> RunChild(string connectionString, bool fallback)
         await ping.ExecuteScalarAsync();
 
     var clock = Stopwatch.StartNew();
+#if CL2J_PACKAGE
     var rows = (await connection.Query<Row>(Sql)).Count;
+#else
+    var rows = (await database.Use(connection).Query<Row>(Sql)).Count;
+#endif
     var first = clock.Elapsed.TotalMilliseconds;
 
     clock.Restart();
+#if CL2J_PACKAGE
     await connection.Query<Row>(Sql);
+#else
+    await database.Use(connection).Query<Row>(Sql);
+#endif
     var second = clock.Elapsed.TotalMilliseconds;
 
     Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{first} {second} {rows}"));

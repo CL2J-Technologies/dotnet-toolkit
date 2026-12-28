@@ -8,9 +8,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-    <PackageReference Include="xunit.v3" Version="4.0.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.1" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
@@ -22,6 +22,8 @@
     <Compile Include="..\cl2j.Database.Tests\TestEntities.cs" Link="TestEntities.cs" />
     <Compile Include="..\cl2j.Database.Tests\TestDoubles.cs" Link="TestDoubles.cs" />
     <Compile Include="..\cl2j.Database.Tests\RecordingDbConnection.cs" Link="RecordingDbConnection.cs" />
+    <Compile Include="..\cl2j.Database.Tests\StatementsByType.cs" Link="StatementsByType.cs" />
+    <Compile Include="..\cl2j.Database.Tests\TestKeyGenerators.cs" Link="TestKeyGenerators.cs" />
     <Compile Include="..\cl2j.Database.IntegrationTests.Shared\TypeMatrixEntities.cs" Link="TypeMatrixEntities.cs" />
   </ItemGroup>
 

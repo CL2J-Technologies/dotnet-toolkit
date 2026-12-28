@@ -1,4 +1,5 @@
 using cl2j.FileStorage.Core;
+using cl2j.Tooling.Exceptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -55,6 +56,28 @@ namespace cl2j.FileStorage.Tests
             var factory = services.BuildServiceProvider().GetRequiredService<IFileStorageFactory>();
 
             Assert.NotNull(factory.GetProvider("onDisk"));
+        }
+
+        // Microsoft.Extensions.Configuration 11: an empty string in a configuration added with
+        // AddConfiguration overrides an earlier provider (before 11 the earlier value won). A
+        // storage whose Type is emptied that way is no longer one of the provider's storages.
+        [Fact]
+        public void A_storage_whose_type_is_emptied_by_a_chained_configuration_is_not_registered()
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["cl2j:FileStorage:Storages:emptiedByChain:Type"] = "One" })
+                .AddConfiguration(new ConfigurationBuilder()
+                    .AddInMemoryCollection(new Dictionary<string, string?> { ["cl2j:FileStorage:Storages:emptiedByChain:Type"] = "" })
+                    .Build())
+                .Build();
+            var services = new ServiceCollection();
+            services.AddSingleton<IConfigurationRoot>(configuration);
+            services.AddSingleton<IConfiguration>(configuration);
+            services.AddFileStorage(f => f.Register<ProviderOne>("One"));
+
+            var factory = services.BuildServiceProvider().GetRequiredService<IFileStorageFactory>();
+
+            Assert.Throws<NotFoundException>(() => factory.GetProvider("emptiedByChain"));
         }
 
         private static ServiceCollection Build()

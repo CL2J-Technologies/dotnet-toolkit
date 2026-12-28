@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test code: a provider for a related engine, written outside the library by deriving the MySQL
+       one (#154). It references cl2j.Database and cl2j.Database.MySql the way a third party would,
+       with no InternalsVisibleTo from either, so it compiles only against what is public. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\cl2j.Database\cl2j.Database.csproj" />
+    <ProjectReference Include="..\cl2j.Database.MySql\cl2j.Database.MySql.csproj" />
+  </ItemGroup>
+
+</Project>

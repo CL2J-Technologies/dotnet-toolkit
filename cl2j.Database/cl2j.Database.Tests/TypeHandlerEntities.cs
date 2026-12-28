@@ -6,7 +6,7 @@ namespace cl2j.Database.Tests
     [Table("Contacts")]
     internal sealed class Contact
     {
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public OrderId Id { get; set; }
 
         [Column(Length = 100)]
@@ -31,19 +31,19 @@ namespace cl2j.Database.Tests
 
     internal sealed class BigKeyed
     {
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public BigOrderId Id { get; set; }
     }
 
     internal sealed class CustomerKeyed
     {
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public CustomerId Id { get; set; }
     }
 
     internal sealed class DocumentKeyed
     {
-        [Column(Key = KeyType.Key, Length = 40)]
+        [Column(IsKey = true, Length = 40)]
         public DocumentId Id { get; set; }
 
         [Column(Length = 40)]
@@ -52,16 +52,16 @@ namespace cl2j.Database.Tests
 
     internal sealed class UnboundedDocumentKeyed
     {
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public DocumentId Id { get; set; }
     }
 
     internal sealed class OrderLine
     {
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public OrderId Order { get; set; }
 
-        [Column(Key = KeyType.Key)]
+        [Column(IsKey = true)]
         public int Line { get; set; }
     }
 

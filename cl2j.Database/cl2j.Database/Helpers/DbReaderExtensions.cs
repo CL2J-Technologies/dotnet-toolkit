@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
 
@@ -18,9 +19,10 @@ namespace cl2j.Database.Helpers
         //why every conversion in DbReaderValues reads all three providers' shapes.
         private static readonly ConcurrentDictionary<Type, object> RowReaders = [];
 
-        //Handlers are what a database adds to the mapping: a reader that holds some belongs to the
-        //descriptor that resolved them, one per database.
-        private static readonly ConcurrentDictionary<(Type, TableDescriptor), object> HandledRowReaders = [];
+        //Handlers, Entity<T> and conventions are what a database adds to the mapping: a reader built from one
+        //belongs to the descriptor that resolved it, one per database. Held weakly on that descriptor,
+        //which refers to the command builder that described it: the readers go when it does.
+        private static readonly ConditionalWeakTable<TableDescriptor, ConcurrentDictionary<Type, object>> HandledRowReaders = new();
 
         public static async Task<List<T>> Read<T>(this DbDataReader reader, TableDescriptor tableDescriptor)
         {
@@ -66,7 +68,8 @@ namespace cl2j.Database.Helpers
         /// <summary>
         ///     The reader that turns a row into a <typeparamref name="T"/>, for code that walks a
         ///     <see cref="DbDataReader"/> itself (streaming, several result sets). Cached per type, and
-        ///     per descriptor when a column has a type handler.
+        ///     per descriptor when a column has a type handler, the type is configured in code or a
+        ///     convention of its database changed what a read maps.
         ///
         ///     <para>
         ///     The reader the source generator wrote at build time when there is one, otherwise one
@@ -79,25 +82,24 @@ namespace cl2j.Database.Helpers
         {
             ArgumentNullException.ThrowIfNull(tableDescriptor);
 
-            if (tableDescriptor.HasTypeHandler)
+            if (tableDescriptor.HasTypeHandler || tableDescriptor.IsConfiguredInCode || tableDescriptor.IsChangedByConvention)
             {
                 //A descriptor of another table reads as the one it was made from does, and there is no
                 //end to the table names a program can make up.
                 var mapping = tableDescriptor.Origin ?? tableDescriptor;
-                return GetOrCreate<(Type, TableDescriptor), T>(HandledRowReaders, (typeof(T), mapping), mapping);
+                return GetOrCreate<T>(HandledRowReaders.GetValue(mapping, static _ => new()), mapping);
             }
 
-            return GetOrCreate<Type, T>(RowReaders, typeof(T), tableDescriptor);
+            return GetOrCreate<T>(RowReaders, tableDescriptor);
         }
 
-        private static DbRowReader<T> GetOrCreate<TKey, T>(ConcurrentDictionary<TKey, object> cache, TKey key, TableDescriptor tableDescriptor)
-            where TKey : notnull
+        private static DbRowReader<T> GetOrCreate<T>(ConcurrentDictionary<Type, object> cache, TableDescriptor tableDescriptor)
         {
-            if (cache.TryGetValue(key, out var cached))
+            if (cache.TryGetValue(typeof(T), out var cached))
                 return (DbRowReader<T>)cached;
 
             EnsureReadable<T>(tableDescriptor);
-            return (DbRowReader<T>)cache.GetOrAdd(key, _ => CreateRowReader<T>(tableDescriptor));
+            return (DbRowReader<T>)cache.GetOrAdd(typeof(T), _ => CreateRowReader<T>(tableDescriptor));
         }
 
         private static DbRowReader<T> CreateRowReader<T>(TableDescriptor tableDescriptor)
@@ -119,7 +121,7 @@ namespace cl2j.Database.Helpers
             if (!tableDescriptor.HasTypeHandler)
                 return null;
 
-            return Array.ConvertAll(columnNames, object? (name) => tableDescriptor.Columns.Find(c => c.Name == name)?.TypeHandler);
+            return Array.ConvertAll(columnNames, object? (name) => tableDescriptor.Columns.FirstOrDefault(c => c.Name == name)?.TypeHandler);
         }
 
         /// <summary>

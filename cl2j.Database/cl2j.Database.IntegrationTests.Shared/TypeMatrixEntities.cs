@@ -21,7 +21,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Bool")]
     public sealed class MxBool
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -37,7 +37,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Byte")]
     public sealed class MxByte
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -53,7 +53,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Short")]
     public sealed class MxShort
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -69,7 +69,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Int")]
     public sealed class MxInt
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -85,7 +85,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Long")]
     public sealed class MxLong
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -101,7 +101,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Float")]
     public sealed class MxFloat
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -117,7 +117,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Double")]
     public sealed class MxDouble
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -133,7 +133,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Decimal")]
     public sealed class MxDecimal
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V", Length = 18, Decimals = 2)]
@@ -149,7 +149,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Guid")]
     public sealed class MxGuid
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -165,7 +165,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_String")]
     public sealed class MxString
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V", Length = 100)]
@@ -181,7 +181,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Bytes")]
     public sealed class MxBytes
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -197,7 +197,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_DateTime")]
     public sealed class MxDateTime
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -213,7 +213,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_DateTimeOffset")]
     public sealed class MxDateTimeOffset
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -229,7 +229,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_DateOnly")]
     public sealed class MxDateOnly
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -245,7 +245,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_TimeOnly")]
     public sealed class MxTimeOnly
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -261,7 +261,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_TimeSpan")]
     public sealed class MxTimeSpan
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -277,7 +277,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Char")]
     public sealed class MxChar
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]
@@ -293,7 +293,7 @@ namespace cl2j.Database.TypeMatrix
     [Table("Mx_Kind")]
     public sealed class MxKind
     {
-        [Column(Name = "Id", Key = KeyType.Key)]
+        [Column(Name = "Id", IsKey = true)]
         public int Id { get; set; }
 
         [Column(Name = "V")]

@@ -17,50 +17,50 @@ services.AddSqlServerDatabase(o => o.ConnectionString = "Data Source=.;Initial C
 var serviceProvider = services.BuildServiceProvider();
 var logger = serviceProvider.GetRequiredService<ILogger<Program>>();
 
-//The connection comes from the registered database, so it carries that database's options, logger and command builder.
+//A session of the registered database: one connection, with that database's options, logger and command builder.
 var database = serviceProvider.GetRequiredService<IDatabase>();
-await using var connection = await database.CreateConnection();
+await using var session = await database.OpenSession();
 
 var executePrepare = true;
 if (executePrepare)
 {
-    await connection.DropTableIfExists<Product>();
-    await connection.DropTableIfExists<Category>();
+    await session.Table<Product>().DropTableIfExists();
+    await session.Table<Category>().DropTableIfExists();
 
-    await connection.CreateTableIfRequired<Category>();
-    await connection.CreateTableIfRequired<Product>();
+    await session.Table<Category>().CreateTableIfRequired();
+    await session.Table<Product>().CreateTableIfRequired();
     Console.WriteLine($"Dropped and created tables: Category, Product");
 
     var generatedCategories = DataGenerator.GenerateCategories();
-    await connection.BulkInsert(generatedCategories);
-    var categories = await connection.Query<Category>();
+    await session.Table<Category>().BulkInsert(generatedCategories);
+    var categories = await session.Table<Category>().Query();
     Console.WriteLine($"Inserted {generatedCategories.Count} Categories");
 
     var generatedProducts = DataGenerator.GenerateProducts(categories);
-    await connection.BulkInsert(generatedProducts);
+    await session.Table<Product>().BulkInsert(generatedProducts);
     Console.WriteLine($"Inserted {generatedProducts.Count} Products");
 
-    await connection.DropTableIfExists<Client>();
-    await connection.CreateTableIfRequired<Client>();
+    await session.Table<Client>().DropTableIfExists();
+    await session.Table<Client>().CreateTableIfRequired();
     Console.WriteLine($"Dropped and created tables: Clients");
 
     var generatedClients = DataGenerator.GenerateClients(1_000_000);
-    await connection.BulkInsert(generatedClients);
+    await session.Table<Client>().BulkInsert(generatedClients);
     Console.WriteLine($"BulkInsert {generatedClients.Count} Clients");
 }
 
 //Query from SQL
-var clients = await connection.Query<Client>("SELECT [Id], [Name], [Balance], [Active], [CreatedOn] FROM [Client]");
+var clients = await session.Query<Client>("SELECT [Id], [Name], [Balance], [Active], [CreatedOn] FROM [Client]");
 Console.WriteLine($"{clients.Count} clients");
 
-var products = await connection.Query<Product>("SELECT * FROM [Product] ORDER BY Id ASC");
+var products = await session.Query<Product>("SELECT * FROM [Product] ORDER BY Id ASC");
 Console.WriteLine($"{products.Count} products");
 
-var product = await connection.QuerySingle<Product>("SELECT * FROM [Product] WHERE [Id]=10");
+var product = await session.QuerySingle<Product>("SELECT * FROM [Product] WHERE [Id]=10");
 Debug.Assert(product is not null);
 Console.WriteLine($"Product {product.Id} retreived");
 
-product = await connection.QuerySingle<Product>("SELECT * FROM [Product] WHERE [Id]=@Id", new { Id = 10 });
+product = await session.QuerySingle<Product>("SELECT * FROM [Product] WHERE [Id]=@Id", new { Id = 10 });
 Debug.Assert(product is not null);
 Console.WriteLine($"Product {product.Id} retreived");
 
@@ -68,29 +68,29 @@ Console.WriteLine($"Product {product.Id} retreived");
 if (product is not null)
 {
     product.Price = 1;
-    await connection.Update(product);
+    await session.Table<Product>().Update(product);
     Console.WriteLine($"Updated product {product.Id}");
 
-    product = await connection.QuerySingle<Product>("SELECT * FROM [Product] WHERE [Id]=10");
+    product = await session.QuerySingle<Product>("SELECT * FROM [Product] WHERE [Id]=10");
     Debug.Assert(product?.Price == 1, "Price not changed --> {sw.ElapsedMilliseconds}ms");
 }
 
 //Delete a record
 if (product is not null)
 {
-    await connection.Delete(product);
-    product = await connection.QuerySingle<Product>("SELECT * FROM [Product] WHERE [Id]=10");
+    await session.Table<Product>().Delete(product);
+    product = await session.QuerySingle<Product>("SELECT * FROM [Product] WHERE [Id]=10");
     Console.WriteLine($"Deleted product 10");
     Debug.Assert(product is null, "Product 10 not deleted --> {sw.ElapsedMilliseconds}ms");
 
-    await connection.DeleteKey<Product>(13);
+    await session.Table<Product>().DeleteKey(13);
     Console.WriteLine($"Deleted product 13");
-    product = await connection.QuerySingle<Product>("SELECT * FROM [Product] WHERE [Id]=13");
+    product = await session.QuerySingle<Product>("SELECT * FROM [Product] WHERE [Id]=13");
     Debug.Assert(product is null, "Product 13 not deleted --> {sw.ElapsedMilliseconds}ms");
 }
 
 //Execute a command
-var res = await connection.Execute("UPDATE [Product] SET Price=@Price WHERE [Id]=@Id", new { Id = 14, Price = 10000 });
+var res = await session.Execute("UPDATE [Product] SET Price=@Price WHERE [Id]=@Id", new { Id = 14, Price = 10000 });
 Debug.Assert(res == 1);
 Console.WriteLine($"Updated product 14");
 

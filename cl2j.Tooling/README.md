@@ -186,3 +186,16 @@ Every observer is notified once, even when another throws; failures are then rai
 # More
 
 The tests in `cl2j.Tooling.Tests` show each of the behaviors above.
+
+# Upgrading to 7.0
+
+7.0 depends on `Microsoft.Extensions.*` 11 (6.x depended on 10). An application that references a
+`Microsoft.Extensions.*` package of its own needs version 11 or later of it, or NuGet reports a
+downgrade (NU1605). The package still targets `net10.0`.
+
+One change in `Microsoft.Extensions.Configuration` 11 reaches this package: an empty string in a
+configuration added with `AddConfiguration` now overrides the value of an earlier provider; before
+11 the earlier value won. Hosts chain configurations that way.
+
+With this package: an empty `SmtpSettings:*` value, `SmtpSettings:Server` for one, is now bound as
+an empty string instead of the earlier value. Remove the key instead, or give it the value you want.

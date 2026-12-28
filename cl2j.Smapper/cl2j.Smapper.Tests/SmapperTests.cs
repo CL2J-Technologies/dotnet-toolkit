@@ -176,14 +176,12 @@ namespace cl2j.Smapper.Tests
         }
 
         [Fact]
-        public void GetReadaleWritableProperties_misspelled_name_returns_the_same_properties_as_the_new_name()
+        public void ObjectExtensions_exposes_exactly_the_two_helpers()
         {
-            // The misspelled name is deprecated on purpose and still has to behave like the new one until it is removed.
-#pragma warning disable CS0618
-            var legacy = ObjectExtensions.GetReadaleWritableProperties(typeof(Sample));
-#pragma warning restore CS0618
+            // 7.0 removes the misspelled name deprecated in 6.x (#101, #105): these two are all there is.
+            var methods = typeof(ObjectExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static).Select(m => m.Name).Order();
 
-            Assert.Equal(ObjectExtensions.GetReadableWritableProperties(typeof(Sample)), legacy);
+            Assert.Equal(["GetReadableProperties", "GetReadableWritableProperties"], methods);
         }
     }
 }

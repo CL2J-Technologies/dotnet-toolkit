@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Globalization;
 using System.Reflection;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.Databases;
 using cl2j.Database.TypeMatrix;
 using Xunit;
 
@@ -225,8 +226,9 @@ namespace cl2j.Database.IntegrationTests
             internal override async Task Run(TypeMatrixTestsBase owner, MatrixCases.Mode mode)
             {
                 await using var connection = await owner.Fixture.OpenAsync();
-                await connection.DropTableIfExists(typeof(TRow), CancellationToken.None);
-                await connection.CreateTable<TRow>();
+                var session = owner.Fixture.Database.Use(connection);
+                await session.Table<TRow>().DropTableIfExists(CancellationToken.None);
+                await session.Table<TRow>().CreateTable();
                 try
                 {
                     await AssertColumnTypes(owner, connection);
@@ -234,25 +236,25 @@ namespace cl2j.Database.IntegrationTests
                     switch (mode)
                     {
                         case MatrixCases.Mode.InsertValues:
-                            await RoundTrip(owner, connection, values(), bulk: false);
+                            await RoundTrip(owner, session, values(), bulk: false);
                             break;
                         case MatrixCases.Mode.InsertNulls:
-                            await RoundTrip(owner, connection, nulls(), bulk: false);
+                            await RoundTrip(owner, session, nulls(), bulk: false);
                             break;
                         case MatrixCases.Mode.BulkValues:
-                            await RoundTrip(owner, connection, values(), bulk: true);
+                            await RoundTrip(owner, session, values(), bulk: true);
                             break;
                         case MatrixCases.Mode.BulkNulls:
-                            await RoundTrip(owner, connection, nulls(), bulk: true);
+                            await RoundTrip(owner, session, nulls(), bulk: true);
                             break;
                         case MatrixCases.Mode.ByExample:
-                            await ByExample(owner, connection);
+                            await ByExample(owner, session);
                             break;
                     }
                 }
                 finally
                 {
-                    await connection.DropTableIfExists(typeof(TRow), CancellationToken.None);
+                    await session.Table<TRow>().DropTableIfExists(CancellationToken.None);
                 }
             }
 
@@ -307,7 +309,7 @@ namespace cl2j.Database.IntegrationTests
                 return expected;
             }
 
-            private static async Task RoundTrip(TypeMatrixTestsBase owner, DbConnection connection, TRow row, bool bulk)
+            private static async Task RoundTrip(TypeMatrixTestsBase owner, IDatabaseSession session, TRow row, bool bulk)
             {
                 var written = Prepare(owner, row);
                 var expected = Expect(owner, written);
@@ -315,35 +317,35 @@ namespace cl2j.Database.IntegrationTests
                 int id;
                 if (bulk)
                 {
-                    await connection.BulkInsert(new[] { written });
+                    await session.Table<TRow>().BulkInsert(new[] { written });
                     //The identity is the server's: the only way to learn it is to read the table.
-                    id = (int)Get(Assert.Single(await connection.Query<TRow>()), "Id")!;
+                    id = (int)Get(Assert.Single(await session.Table<TRow>().Query()), "Id")!;
                 }
                 else
-                    id = await connection.Insert<TRow, int>(written);
+                    id = await session.Table<TRow>().Insert<int>(written);
 
                 //Two readers are generated per type: one for a list, one for a single row.
-                var single = await connection.QueryKey<TRow>(id);
-                var list = await connection.Query<TRow>();
+                var single = await session.Table<TRow>().QueryKey(id);
+                var list = await session.Table<TRow>().Query();
 
                 Assert.NotNull(single);
                 Assert.Equal(Describe(expected), Describe(single));
                 Assert.Equal(Describe(expected), Describe(Assert.Single(list)));
             }
 
-            private async Task ByExample(TypeMatrixTestsBase owner, DbConnection connection)
+            private async Task ByExample(TypeMatrixTestsBase owner, IDatabaseSession session)
             {
                 var wanted = Prepare(owner, values());
                 var other = Prepare(owner, nulls());
                 //The examples are built from what the server will hold, which is also what it
                 //compares the parameter with.
                 var expected = Expect(owner, wanted);
-                await connection.Insert(other);
-                var id = await connection.Insert<TRow, int>(wanted);
+                await session.Table<TRow>().Insert(other);
+                var id = await session.Table<TRow>().Insert<int>(wanted);
 
                 foreach (var (shape, example) in new[] { ("V", exampleV(expected)), ("R", exampleR(expected)), ("N", exampleN(expected)) })
                 {
-                    var found = await connection.Query<TRow>(example);
+                    var found = await session.Table<TRow>().Query(example);
                     Assert.True(found.Count == 1 && (int)Get(found[0], "Id")! == id, $"Query by example on {shape} returned {found.Count} row(s)");
                     Assert.Equal(Describe(expected), Describe(found[0]));
                 }

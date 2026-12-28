@@ -9,12 +9,12 @@ using Xunit;
 namespace cl2j.Database.Tests
 {
     /// <summary>
-    ///     A <see cref="DatabaseTable{T}"/> runs every operation of the library that names a table
+    ///     An <see cref="IDatabaseTable{T}"/> runs every operation of the library that names a table
     ///     against the table it was given. See issue #152.
     /// </summary>
     public class TableViewTests
     {
-        private static readonly Dictionary<string, Func<DatabaseTable<Parcel>, CancellationToken, Task>> Operations = new()
+        private static readonly Dictionary<string, Func<IDatabaseTable<Parcel>, CancellationToken, Task>> Operations = new()
         {
             ["TableExists"] = (view, token) => view.TableExists(token),
             ["CreateTable"] = (view, token) => view.CreateTable(token),
@@ -62,7 +62,7 @@ namespace cl2j.Database.Tests
                 Configure = connection => connection.ScalarResult = operation == "CreateTableIfRequired" ? null : 1
             };
 
-        private static async Task<string> Run(string operation, DatabaseTable<Parcel> view)
+        private static async Task<string> Run(string operation, IDatabaseTable<Parcel> view)
         {
             var token = TestContext.Current.CancellationToken;
             if (operation == "BuildSelectStatement")
@@ -77,11 +77,11 @@ namespace cl2j.Database.Tests
             => [.. database.Connections.SelectMany(c => c.Commands).Select(command
                 => command.CommandText + " | " + string.Join(",", command.Parameters.Cast<DbParameter>().Select(p => $"{p.ParameterName}={p.Value}")))];
 
-        private static async Task<List<string>> Trace(string operation, TestProviderCommandBuilder builder, Func<RecordingDbConnection, DatabaseTable<Parcel>> view)
+        private static async Task<List<string>> Trace(string operation, TestProviderCommandBuilder builder, Func<IDatabaseSession, IDatabaseTable<Parcel>> view)
         {
             var database = Database(operation, builder);
             var connection = database.Open();
-            var text = await Run(operation, view(connection));
+            var text = await Run(operation, view(database.Use(connection)));
 
             List<string> sent = [.. Sent(database), text];
             if (builder.LastBulk is { } bulk)
@@ -129,8 +129,9 @@ namespace cl2j.Database.Tests
         {
             var builder = new TestProviderCommandBuilder();
             var connection = new RecordingDatabase(builder).Open();
+            var session = new RecordingDatabase(builder).Use(connection);
 
-            await connection.Table<Parcel>("Archive", "old").BulkInsert([NewParcel()], TestContext.Current.CancellationToken);
+            await session.Table<Parcel>("Archive", "old").BulkInsert([NewParcel()], TestContext.Current.CancellationToken);
 
             Assert.Equal("`old`.`Archive`", builder.LastBulk!.Table.NameFormatted);
             Assert.Equal("Archive", builder.LastBulk.Table.Name);
@@ -146,7 +147,7 @@ namespace cl2j.Database.Tests
                 var database = Database(operation);
                 var connection = database.Open();
                 await using var transaction = new RecordingTransaction(connection);
-                var view = named ? connection.Table<Parcel>("Archive", transaction: transaction) : connection.Table<Parcel>(transaction);
+                var view = named ? database.Use(connection, transaction).Table<Parcel>("Archive") : database.Use(connection, transaction).Table<Parcel>();
 
                 await Run(operation, view);
 
@@ -163,7 +164,7 @@ namespace cl2j.Database.Tests
             var connection = new RecordingDatabase(builder).Open();
             await using var transaction = new RecordingTransaction(connection);
 
-            await connection.Table<Parcel>("Archive", transaction: transaction).BulkInsert([NewParcel()], TestContext.Current.CancellationToken);
+            await new RecordingDatabase(builder).Use(connection, transaction).Table<Parcel>("Archive").BulkInsert([NewParcel()], TestContext.Current.CancellationToken);
 
             Assert.Same(transaction, builder.LastBulk!.Transaction);
         }
@@ -264,16 +265,7 @@ namespace cl2j.Database.Tests
             var database = Database("Query");
 
             Assert.ThrowsAny<ArgumentException>(() => database.Table<Parcel>(name!, schema)).AssertParameter(parameter);
-            Assert.ThrowsAny<ArgumentException>(() => database.Open().Table<Parcel>(name!, schema)).AssertParameter(parameter);
-        }
-
-        [Fact]
-        public void A_view_needs_a_connection_or_a_database()
-        {
-            Assert.Throws<ArgumentNullException>(() => ((DbConnection)null!).Table<Parcel>());
-            Assert.Throws<ArgumentNullException>(() => ((DbConnection)null!).Table<Parcel>("Archive"));
-            Assert.Throws<ArgumentNullException>(() => ((IDatabase)null!).Table<Parcel>());
-            Assert.Throws<ArgumentNullException>(() => ((IDatabase)null!).Table<Parcel>("Archive"));
+            Assert.ThrowsAny<ArgumentException>(() => database.Use(database.Open()).Table<Parcel>(name!, schema)).AssertParameter(parameter);
         }
 
         [Fact]
@@ -302,21 +294,6 @@ namespace cl2j.Database.Tests
             Assert.Same(texts[0], texts[1]);
             Assert.Same(texts[2], texts[3]);
             Assert.Same(texts[4], texts[5]);
-        }
-
-        [Fact]
-        public async Task A_database_view_follows_the_command_builder_of_each_connection()
-        {
-            var first = new RecordingDatabase(new TestProviderCommandBuilder());
-            var second = new RecordingDatabase(new TestProviderCommandBuilder("other"));
-            var token = TestContext.Current.CancellationToken;
-            var view = new SwitchingDatabase(first, second).Table<Parcel>("Archive");
-
-            await view.TableExists(token);
-            await view.TableExists(token);
-
-            Assert.DoesNotContain("=other", Sent(first)[0], StringComparison.Ordinal);
-            Assert.Contains("=other", Sent(second)[0], StringComparison.Ordinal);
         }
 
         [Fact]
@@ -365,17 +342,29 @@ namespace cl2j.Database.Tests
         }
 
         private static List<int> CacheSizes()
-            =>
+        {
+            //A weak table drops the entries of the builders of earlier tests when they are collected:
+            //collect them now, so that the count taken after moves only with what this test adds.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            return
             [
                 CacheSize(typeof(Descriptors.TableDescriptorFactory), "TableDescriptors"),
                 CacheSize(typeof(Helpers.DbReaderExtensions), "RowReaders"),
                 CacheSize(typeof(Helpers.DbReaderExtensions), "HandledRowReaders"),
             ];
+        }
 
         private static int CacheSize(Type owner, string field)
         {
             var cache = owner.GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
-            return ((System.Collections.ICollection)cache).Count;
+            //A weak table holds one dictionary per owner: their entries are counted.
+            return cache is System.Collections.ICollection collection
+                ? collection.Count
+                : ((System.Collections.IEnumerable)cache).Cast<object>()
+                    .Sum(entry => ((System.Collections.ICollection)entry.GetType().GetProperty("Value")!.GetValue(entry)!).Count);
         }
 
         private static DataTable ContactRow()
@@ -403,15 +392,6 @@ namespace cl2j.Database.Tests
 
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
                 => Levels.Add(logLevel);
-        }
-
-        //Hands out the connections of one database, then of another.
-        private sealed class SwitchingDatabase(params RecordingDatabase[] databases)
-            : Databases.BaseDatabase(new DatabaseOptions(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)
-        {
-            private int calls;
-
-            public override Task<DbConnection> CreateConnection() => databases[calls++].CreateConnection();
         }
     }
 

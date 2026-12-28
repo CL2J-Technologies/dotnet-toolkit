@@ -6,6 +6,7 @@
     "cl2j.Database.MySql": 100,
     "cl2j.Database.PostgreSql": 100,
     "cl2j.Database.SqlServer": 100,
+    "cl2j.Database.Testing.DerivedMySql": 100,
     "cl2j.DataStore": 100,
     "cl2j.DataStore.Json": 100,
     "cl2j.FileStorage": 100,

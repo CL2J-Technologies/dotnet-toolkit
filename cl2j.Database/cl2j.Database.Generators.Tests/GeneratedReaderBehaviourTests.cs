@@ -27,7 +27,7 @@ namespace cl2j.Database.Generators.Tests
                 [Table("Everything")]
                 public class Everything
                 {
-                    [Column(Key = KeyType.Key)]
+                    [Column(IsKey = true)]
                     public int Id { get; set; }
 
                     [Column(Name = "label", Required = true)]

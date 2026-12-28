@@ -2,6 +2,7 @@ using cl2j.Database.CommandBuilders;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Domain;
 using cl2j.Database.Exceptions;
+using cl2j.Database.Keys;
 using Xunit;
 
 namespace cl2j.Database.Tests
@@ -15,7 +16,7 @@ namespace cl2j.Database.Tests
             => TableDescriptorFactory.Create(type, builder.DatabaseFormatter).Columns.Single(c => c.Name == name);
 
         private static string[] Lines(ICommandBuilder builder, Type type)
-            => [.. builder.GetCreateTableStatement(type).Text.Split('\n').Select(line => line.Trim().TrimStart(','))];
+            => [.. builder.CreateTableStatement(type).Text.Split('\n').Select(line => line.Trim().TrimStart(','))];
 
         [Theory]
         [InlineData("Id", typeof(OrderId), typeof(int))]
@@ -64,7 +65,7 @@ namespace cl2j.Database.Tests
         {
             var builder = TypeHandlerHarness.SqlServer();
 
-            var exception = Assert.Throws<DatabaseException>(() => builder.GetCreateTableStatement(typeof(MoneyWithoutPrecision)));
+            var exception = Assert.Throws<DatabaseException>(() => builder.CreateTableStatement(typeof(MoneyWithoutPrecision)));
 
             Assert.Contains("precision", exception.Message, StringComparison.Ordinal);
         }
@@ -96,10 +97,10 @@ namespace cl2j.Database.Tests
             var builder = TypeHandlerHarness.SqlServer();
             var column = Column(builder, typeof(BigKeyed), "Id");
 
-            Assert.True(CommandBuilderHelpers.IsIdentity(column));
-            Assert.True(CommandBuilderHelpers.IsSuppliedByTheServer(column));
+            Assert.True(((RelationalCommandBuilder)builder).HasIdentityReadBack(column));
+            Assert.True(column.KeySource == KeySource.Server);
             Assert.Contains("[Id] bigint IDENTITY(1,1) PRIMARY KEY", Lines(builder, typeof(BigKeyed)));
-            Assert.EndsWith(";SELECT CAST(SCOPE_IDENTITY() AS bigint)", builder.GetInsertStatement(typeof(BigKeyed)).Text, StringComparison.Ordinal);
+            Assert.EndsWith(";SELECT CAST(SCOPE_IDENTITY() AS bigint)", builder.InsertStatement(typeof(BigKeyed)).Text, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -107,8 +108,8 @@ namespace cl2j.Database.Tests
         {
             var builder = TypeHandlerHarness.SqlServer();
 
-            Assert.True(CommandBuilderHelpers.IsIdentity(Column(builder, typeof(Contact), "Id")));
-            Assert.EndsWith(";SELECT CAST(SCOPE_IDENTITY() AS int)", builder.GetInsertStatement(typeof(Contact)).Text, StringComparison.Ordinal);
+            Assert.True(((RelationalCommandBuilder)builder).HasIdentityReadBack(Column(builder, typeof(Contact), "Id")));
+            Assert.EndsWith(";SELECT CAST(SCOPE_IDENTITY() AS int)", builder.InsertStatement(typeof(Contact)).Text, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -117,8 +118,8 @@ namespace cl2j.Database.Tests
             var builder = TypeHandlerHarness.SqlServer();
             var column = Column(builder, typeof(CustomerKeyed), "Id");
 
-            Assert.False(CommandBuilderHelpers.IsIdentity(column));
-            Assert.True(CommandBuilderHelpers.IsSuppliedByTheServer(column));
+            Assert.False(((RelationalCommandBuilder)builder).HasIdentityReadBack(column));
+            Assert.True(column.KeySource == KeySource.Server);
             Assert.Contains("[Id] uniqueidentifier DEFAULT NEWID() PRIMARY KEY", Lines(builder, typeof(CustomerKeyed)));
         }
 
@@ -128,11 +129,11 @@ namespace cl2j.Database.Tests
             var builder = TypeHandlerHarness.SqlServer();
             var lines = Lines(builder, typeof(DocumentKeyed));
 
-            Assert.False(CommandBuilderHelpers.IsSuppliedByTheServer(Column(builder, typeof(DocumentKeyed), "Id")));
+            Assert.False(Column(builder, typeof(DocumentKeyed), "Id").KeySource == KeySource.Server);
             Assert.Contains("[Id] varchar(40) NOT NULL", lines);
             Assert.Contains("CONSTRAINT [PK_DocumentKeyed] PRIMARY KEY ([Id])", lines);
 
-            var exception = Assert.Throws<DatabaseException>(() => builder.GetCreateTableStatement(typeof(UnboundedDocumentKeyed)));
+            var exception = Assert.Throws<DatabaseException>(() => builder.CreateTableStatement(typeof(UnboundedDocumentKeyed)));
             Assert.Contains("UnboundedDocumentKeyed.Id: A string key needs a Length", exception.Message, StringComparison.Ordinal);
         }
 
@@ -142,8 +143,8 @@ namespace cl2j.Database.Tests
             var builder = TypeHandlerHarness.SqlServer();
             var column = Column(builder, typeof(OrderLine), "Order");
 
-            Assert.False(CommandBuilderHelpers.IsIdentity(column));
-            Assert.False(CommandBuilderHelpers.IsSuppliedByTheServer(column));
+            Assert.False(((RelationalCommandBuilder)builder).HasIdentityReadBack(column));
+            Assert.False(column.KeySource == KeySource.Server);
             Assert.Contains("[Order] int NOT NULL", Lines(builder, typeof(OrderLine)));
         }
 
@@ -152,7 +153,7 @@ namespace cl2j.Database.Tests
         {
             var builder = TypeHandlerHarness.SqlServer(_ => { });
 
-            var exception = Assert.Throws<DatabaseException>(() => builder.GetCreateTableStatement(typeof(DocumentKeyedElsewhere)));
+            var exception = Assert.Throws<DatabaseException>(() => builder.CreateTableStatement(typeof(DocumentKeyedElsewhere)));
 
             Assert.Contains("No column type for 'Email' on 'Contact'", exception.Message, StringComparison.Ordinal);
             Assert.Contains("[Column(TypeName", exception.Message, StringComparison.Ordinal);

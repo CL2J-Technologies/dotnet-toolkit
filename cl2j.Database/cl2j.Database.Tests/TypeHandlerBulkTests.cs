@@ -15,7 +15,7 @@ namespace cl2j.Database.Tests
         private static DataTable Rows(ICommandBuilder builder, params Contact[] items)
         {
             var table = TableDescriptorFactory.Create(typeof(Contact), builder.DatabaseFormatter);
-            return DataTableHelpers.CreateDataTable(items, "Contacts", table.Columns);
+            return StoredTable.Create(items, "Contacts", table.Columns);
         }
 
         private static object Cell(DataTable table, string column) => table.Rows[0][column];

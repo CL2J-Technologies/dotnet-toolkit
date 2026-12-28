@@ -6,8 +6,8 @@ namespace cl2j.Database.Tests
 {
     /// <summary>
     ///     The smallest thing that is a <see cref="DbConnection"/> and is not a
-    ///     <c>SqlConnection</c>. Nothing on it is ever called: it exists so a resolve can be asked
-    ///     for a connection no registered builder supports.
+    ///     <c>SqlConnection</c>: no command builder of the tests supports it, and it refuses to be
+    ///     opened or to make a command.
     /// </summary>
     internal sealed class UnsupportedConnection : DbConnection
     {

@@ -38,14 +38,22 @@ public class ByKeyBenchmarks : SqlBenchmarkBase
     public async Task<Client?> Cl2j()
     {
         await using var connection = await OpenAsync();
+#if CL2J_PACKAGE
         return await connection.QuerySingle<Client>(SelectClientById, new { Id = Key });
+#else
+        return await Sessions.Use(connection).QuerySingle<Client>(SelectClientById, new { Id = Key });
+#endif
     }
 
     [Benchmark(Description = "cl2j.Database (QueryKey)")]
     public async Task<Client?> Cl2jQueryKey()
     {
         await using var connection = await OpenAsync();
+#if CL2J_PACKAGE
         return await connection.QueryKey<Client>(Key);
+#else
+        return await Sessions.Use(connection).Table<Client>().QueryKey(Key);
+#endif
     }
 
     [Benchmark(Description = "Dapper")]
