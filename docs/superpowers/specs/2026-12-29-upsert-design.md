@@ -75,7 +75,7 @@ bool added = await db.Table<Signup>().InsertIfNotExists(signup, match: x => x.Em
 
 ## The SQL
 
-The core of the statements below was run on SQL Server 2022, PostgreSQL 17, MySQL 8.4 and MariaDB 10.11, and by eight connections writing the same 3,000 keys on all but MariaDB. What was not run says so.
+The core of the statements below was run on SQL Server 2022, PostgreSQL 17, MySQL 8.4 and MariaDB 10.11, and by eight connections writing the same 3,000 keys on all but MariaDB.
 
 ### SQL Server
 
@@ -95,8 +95,8 @@ INSERT INTO t (...) SELECT ... WHERE NOT EXISTS (SELECT 1 FROM t WITH (UPDLOCK, 
 - The transaction and `XACT_ABORT` are only for a call that is in no transaction. In the caller's, a duplicate key must not doom it. Checked: the transaction stays usable, and the option does not outlive the call.
 - Eight connections: no error with these two statements. Without the locks, `UPDATE` then `INSERT` gave one duplicate key, and `INSERT ... WHERE NOT EXISTS` more than 2,300 on each connection.
 - A deadlock with other statements stays possible. It reaches the caller, and the documentation says so.
-- `match` must be a unique index. When it is not the primary key, `Upsert` first counts the matching rows, two at most, under the same locks, and throws before it writes if there are two (not run).
-- **A `match` column that is not a key needs two parameters** (not run). The search uses one typed as filters are (`varchar` for a declared `varchar` column), or it scans and locks the whole index. The value stored stays `nvarchar`, or text can be lost (#241). The `WHERE` compares with both: a character the code page does not have becomes `?` in the first, and the second then keeps the row of another value from matching.
+- `match` must be a unique index. When it is not the primary key, `Upsert` first counts the matching rows, two at most, under the same locks, and throws before it writes if there are two.
+- **A `match` column that is not a key needs two parameters.** The search uses one typed as filters are (`varchar` for a declared `varchar` column), or it scans and locks the whole index. The value stored stays `nvarchar`, or text can be lost (#241). The `WHERE` compares with both: a character the code page does not have becomes `?` in the first, and the second then keeps the row of another value from matching.
 
 ### PostgreSQL
 
@@ -109,11 +109,11 @@ When the table has a second unique index, two calls inserting the same new row c
 MySQL updates the row of any unique index that matches, and gives no way to choose. In the trial, inserting a new key with the email of another row overwrote that other row. With the statements below, eight connections gave no error, and exactly one `true` per key.
 
 - A `match` other than the primary key throws `NotSupportedException`. It is never ignored.
-- Each assignment checks the key, and fails the statement when the row is another one:
+- The first assignment checks the key, and fails the whole statement when the row is another one:
 
 ```sql
 INSERT INTO t (...) VALUES (...)
-ON DUPLICATE KEY UPDATE c = IF(t.k = @k, @c, (SELECT 1 UNION ALL SELECT 2)), ...
+ON DUPLICATE KEY UPDATE k = IF(k = @k, k, (SELECT 1 UNION ALL SELECT 2)), c = @c, ...
 ```
 
 - That failure is error 1242. The library turns it into a `DatabaseException` that says another unique index of the table already holds a value of the row.
