@@ -41,7 +41,7 @@ That is at most 72 statements for a table, and at most an eighth more parameters
 above `MaxKeysPerStatement`, and longer lists are cut in several statements as before.
 
 The first call for a number of keys no longer compiles a plan when another number of the same step already did. A call
-that reuses a plan costs a little more when it was rounded up, so an application that always asks for the same number
+that reuses a plan may cost a little more when it was rounded up, so an application that always asks for the same number
 of keys gains nothing.
 
 PostgreSQL and MySQL send the keys as given: rounding gained nothing there when measured.
