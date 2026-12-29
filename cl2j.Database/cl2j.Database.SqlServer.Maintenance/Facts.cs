@@ -14,4 +14,14 @@ namespace cl2j.Database.SqlServer.Maintenance
     internal sealed record IndexSize(string Schema, string Table, string Name, long Pages, int FillFactor);
 
     internal sealed record IndexFacts(IndexSize Index, double FullnessPercent, double AverageRowBytes);
+
+    //A table the login lacks the rights on. Pages are those of the table.
+    internal sealed record RefusedTable(string Schema, string Table, long Pages);
+
+    //What the login may do on the database, and what the database is.
+    internal sealed record Rights(IReadOnlyList<RefusedTable> Refused, int Tables, bool SeesEveryTable, bool CanReadState, int EngineEdition, bool ReadOnly)
+    {
+        //Enterprise and Developer, Azure SQL Database, Azure SQL Managed Instance.
+        public bool HasOnlineRebuild => EngineEdition is 3 or 5 or 8;
+    }
 }
