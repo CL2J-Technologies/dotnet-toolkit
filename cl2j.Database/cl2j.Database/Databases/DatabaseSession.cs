@@ -35,7 +35,8 @@ namespace cl2j.Database.Databases
             this.owned = owned;
             Context = new OperationContext(connection, transaction, configuration.CommandBuilder, configuration.Options, configuration.Logger)
             {
-                BeforeOperation = Check
+                BeforeOperation = Check,
+                OwnsConnection = owned
             };
         }
 

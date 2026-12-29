@@ -152,6 +152,11 @@ namespace cl2j.Database.SqlServer
             return (int)(await command.ExecuteScalarAsync(cancellationToken))! > 0;
         }
 
+        //The calls of an upsert lock ranges of the index of the match, and can end each other on one
+        //that is not the primary key.
+        internal override RunAgain RunAgainAfter(DbException error)
+            => error is SqlException { Number: 1205 } ? RunAgain.Again : base.RunAgainAfter(error);
+
         /// <summary>
         ///     One batch: <c>UPDATE</c> under <c>UPDLOCK, SERIALIZABLE</c>, which holds the row or the
         ///     place where it would be, then <c>INSERT</c> when nothing was updated. A call made in no

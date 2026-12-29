@@ -35,7 +35,7 @@ namespace cl2j.Database.Databases
         ///     builder, options and logger, never ones looked up from the connection.
         /// </summary>
         internal OperationContext ContextOf(DbConnection connection)
-            => new(connection, null, context.CommandBuilder, context.Options, context.Logger) { OpenedForThisCall = true };
+            => new(connection, null, context.CommandBuilder, context.Options, context.Logger) { OpenedForThisCall = true, OwnsConnection = true };
 
         /// <summary>
         ///     A new connection to the database, open, which the caller disposes: the provider's part

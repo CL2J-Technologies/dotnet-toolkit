@@ -30,6 +30,16 @@ namespace cl2j.Database.Databases
         /// </summary>
         public bool OpenedForThisCall { get; init; }
 
+        /// <summary>Whether the connection is one the database opened and closes itself.</summary>
+        public bool OwnsConnection { get; init; }
+
+        /// <summary>
+        ///     Whether an operation that failed may be run again: on a connection of the library, where no
+        ///     transaction can have been ended with it. A connection of the caller may be in one the library
+        ///     was not told of, and a second run would write outside it.
+        /// </summary>
+        public bool CanRunAgain => OwnsConnection && Transaction is null && System.Transactions.Transaction.Current is null;
+
         /// <summary>Runs <see cref="BeforeOperation"/>, or opens the connection when it is closed.</summary>
         public Task Prepare(CancellationToken cancellationToken)
             => BeforeOperation?.Invoke(cancellationToken) ?? TableOperations.EnsureConnectionOpen(Connection, cancellationToken);

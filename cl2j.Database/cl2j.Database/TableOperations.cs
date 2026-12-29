@@ -228,33 +228,38 @@ namespace cl2j.Database
             await context.Prepare(cancellationToken);
             GenerateUpsertKeys(item, upsert);
 
-            await using var cmd = context.CreateCommand(statement.Text);
-            CreateUpsertParameters(cmd, item, upsert, context.CommandBuilder);
-
             //The item takes the keys once the whole batch has succeeded.
-            (DbRowReader<TIn> Reader, TIn Row)? stored = null;
-            try
+            var stored = await RunUpsert(context, async () =>
             {
-                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-                if (!upsert.MatchesKey && await reader.ReadAsync(cancellationToken))
+                await using var cmd = context.CreateCommand(statement.Text);
+                CreateUpsertParameters(cmd, item, upsert, context.CommandBuilder);
+
+                (DbRowReader<TIn> Reader, TIn Row)? read = null;
+                try
                 {
-                    var keys = KeyReader<TIn>(upsert);
-                    stored = (keys, keys.Read(reader, keys.GetOrdinals(reader)));
+                    await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                    if (!upsert.MatchesKey && await reader.ReadAsync(cancellationToken))
+                    {
+                        var keys = KeyReader<TIn>(upsert);
+                        read = (keys, keys.Read(reader, keys.GetOrdinals(reader)));
+                    }
+
+                    await ReadToEnd(reader, cancellationToken);
+                }
+                catch (DbException error) when (UpsertFailure(context.CommandBuilder, error, upsert) is { } failure)
+                {
+                    throw failure;
                 }
 
-                await ReadToEnd(reader, cancellationToken);
-            }
-            catch (DbException error) when (UpsertFailure(context.CommandBuilder, error, upsert) is { } failure)
-            {
-                throw failure;
-            }
+                return read;
+            }, cancellationToken);
 
             context.Trace(statement.Text);
 
-            if (stored is { } read)
+            if (stored is { } found)
                 foreach (var key in upsert.Table.Keys)
                     if (key.Property.CanWrite)
-                        key.Property.SetValue(item, key.Property.GetValue(read.Row));
+                        key.Property.SetValue(item, key.Property.GetValue(found.Row));
 
             return true;
         }
@@ -265,25 +270,26 @@ namespace cl2j.Database
             var commandBuilder = context.CommandBuilder;
             var replaced = GenerateUpsertKeys(item, upsert);
 
-            await using var cmd = context.CreateCommand(statement.Text);
-            CreateUpsertParameters(cmd, item, upsert, commandBuilder);
-
             //One row when the item was added: its identity, or 1 where there is none.
-            bool added;
-            object? result = null;
-            try
+            var (added, result) = await RunUpsert(context, async () =>
             {
-                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-                added = await reader.ReadAsync(cancellationToken);
-                if (added)
-                    result = reader.GetValue(0);
+                await using var cmd = context.CreateCommand(statement.Text);
+                CreateUpsertParameters(cmd, item, upsert, commandBuilder);
 
-                await ReadToEnd(reader, cancellationToken);
-            }
-            catch (DbException error) when (UpsertFailure(commandBuilder, error, upsert) is { } failure)
-            {
-                throw failure;
-            }
+                try
+                {
+                    await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                    var one = await reader.ReadAsync(cancellationToken);
+                    var value = one ? reader.GetValue(0) : null;
+
+                    await ReadToEnd(reader, cancellationToken);
+                    return (one, value);
+                }
+                catch (DbException error) when (UpsertFailure(commandBuilder, error, upsert) is { } failure)
+                {
+                    throw failure;
+                }
+            }, cancellationToken);
 
             context.Trace($"{statement.Text} --> '{result}'");
 
@@ -302,6 +308,30 @@ namespace cl2j.Database
                     : IdentityConversion.To(result, identity.Property.PropertyType));
 
             return true;
+        }
+
+        //The runs of one call: a deadlock between calls at the same time is rare, and rarer again at
+        //each run.
+        private const int MaxRuns = 5;
+
+        //Runs a call again when the server ended it, having written nothing: see RunAgainAfter.
+        private static async Task<TResult> RunUpsert<TResult>(OperationContext context, Func<Task<TResult>> run, CancellationToken cancellationToken)
+        {
+            var duplicated = false;
+            for (var runs = 1; ; runs++)
+            {
+                try
+                {
+                    return await run();
+                }
+                catch (DbException error) when (runs < MaxRuns && context.CanRunAgain && !cancellationToken.IsCancellationRequested
+                    && context.CommandBuilder is RelationalCommandBuilder relational
+                    && relational.RunAgainAfter(error) is var again && (again == RunAgain.Again || (again == RunAgain.Once && !duplicated)))
+                {
+                    duplicated |= again == RunAgain.Once;
+                    context.Trace($"Run {runs} of an upsert failed, and it is run again: {error.Message}");
+                }
+            }
         }
 
         //An error of a later statement of the batch is only raised once its result is reached.
