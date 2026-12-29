@@ -224,4 +224,4 @@ failing, so a too-low number does not publish and does not complain either.
 
 Do not open a public issue for a vulnerability. Use
 [Security Advisories](https://github.com/CL2J-Technologies/dotnet-toolkit/security/advisories/new)
-so the fix can ship before the mechanism is described publicly.
+so the fix can ship before the mechanism is described publicly. See [SECURITY.md](SECURITY.md).
