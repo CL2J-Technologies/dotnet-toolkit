@@ -59,6 +59,11 @@ jobs:
       - name: Release notes script tests
         run: node --test .github/scripts/release-notes.test.mjs
 
+      # The last of these tests runs the generator on the pages of the branch: a generated region that
+      # is not the one the generator writes fails here.
+      - name: Documentation sample generator tests
+        run: node --test .github/scripts/generate-doc-samples.test.mjs
+
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.x'

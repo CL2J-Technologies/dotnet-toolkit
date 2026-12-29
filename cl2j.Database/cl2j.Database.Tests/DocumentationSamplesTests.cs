@@ -1488,6 +1488,8 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
     {
         private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+        private const string Regenerate = "A generated sample is written from its page: run node .github/scripts/generate-doc-samples.mjs at the root of the repository. A sample written by hand is changed with its page.";
+
         private sealed record Fence(string Page, int Line, string Name, string? NotRun, string[] Code);
 
         private static readonly string[] Integration =
@@ -1605,8 +1607,8 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
             Assert.NotEmpty(fences);
             foreach (var fence in fences)
             {
-                Assert.True(samples.TryGetValue(fence.Name, out var expected), $"{fence.Page}:{fence.Line} names the sample '{fence.Name}', which the tests do not have.");
-                Assert.True(expected!.SequenceEqual(fence.Code), $"The fence '{fence.Name}' ({fence.Page}:{fence.Line}) differs from its sample.\nPage:\n{string.Join('\n', fence.Code)}\nSample:\n{string.Join('\n', expected!)}");
+                Assert.True(samples.TryGetValue(fence.Name, out var expected), $"{fence.Page}:{fence.Line} names the sample '{fence.Name}', which the tests do not have. {Regenerate}");
+                Assert.True(expected!.SequenceEqual(fence.Code), $"The fence '{fence.Name}' ({fence.Page}:{fence.Line}) differs from its sample. {Regenerate}\nPage:\n{string.Join('\n', fence.Code)}\nSample:\n{string.Join('\n', expected!)}");
             }
         }
 

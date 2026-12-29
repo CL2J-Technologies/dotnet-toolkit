@@ -89,6 +89,20 @@ and it is reviewed in the pull request like code: a line that changes without be
 break for whoever calls it. The lists use `\n` line endings and an ordinal sort, so Windows and
 Linux produce the same files.
 
+### The documentation samples of the Database packages are generated
+
+Every C# fence of `cl2j.Database/docs` and of the Database package READMEs is preceded by
+`<!-- compiled: Name -->` and is compiled, and most are run. The samples in the `//<generated pages>`
+regions of the `DocumentationSamplesTests.cs` files are written from the pages. After a change to a
+fence, at the root of the repository:
+
+```
+node .github/scripts/generate-doc-samples.mjs
+```
+
+and commit what it wrote. Do not edit a region by hand. A sample written by hand, outside the regions,
+is left to its author: change it with its page.
+
 ### Integration tests need Docker
 
 `cl2j.Database.IntegrationTests` starts a real SQL Server in a container, through Testcontainers.

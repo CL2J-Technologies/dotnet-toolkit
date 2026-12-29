@@ -333,7 +333,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
             //end sample
         }
 
-        public static async Task Readme11(IDatabase database, IServiceCollection services, string connectionString)
+        public static async Task Readme11(IServiceCollection services, string connectionString)
         {
             //sample: Readme11
             // For every operation of one database
@@ -694,7 +694,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Extending
 
     public static class Samples
     {
-        public static async Task Extending2(IServiceCollection services, string connectionString, string id)
+        public static async Task Extending2(IServiceCollection services, string connectionString)
         {
             //sample: Extending2
             services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
@@ -1088,19 +1088,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
             //end sample
         }
 
-        public static async Task InsertUpdateDelete4(IDatabase database)
-        {
-            //sample: InsertUpdateDelete4
-            var archive = database.Table<Customer>("CustomerArchive");
-            await archive.CreateTableIfRequired();
-            await archive.Insert(new Customer { Name = "Grace", CreatedAt = DateTimeOffset.UtcNow });
-            
-            var counters = database.Table<Counter>("CounterArchive");
-            await counters.CreateTableIfRequired();
-            var counterId = await counters.Insert<int>(new Counter { Label = "b" });
-            //end sample
-        }
-
         public static async Task InsertUpdateDelete6(IDatabase database)
         {
             //sample: InsertUpdateDelete6
@@ -1132,6 +1119,18 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
             //end sample
         }
 
+        public static async Task InsertUpdateDelete4(IDatabase database)
+        {
+            //sample: InsertUpdateDelete4
+            var archive = database.Table<Customer>("CustomerArchive");
+            await archive.CreateTableIfRequired();
+            await archive.Insert(new Customer { Name = "Grace", CreatedAt = DateTimeOffset.UtcNow });
+            
+            var counters = database.Table<Counter>("CounterArchive");
+            await counters.CreateTableIfRequired();
+            var counterId = await counters.Insert<int>(new Counter { Label = "b" });
+            //end sample
+        }
 
     }
 }
@@ -1300,6 +1299,30 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
     }
     //end sample
 
+    //sample: KeysPrefix1
+    [Table("PrefixedInvoice")]
+    public sealed class PrefixedInvoice
+    {
+        // The digits after the prefix are in the order the keys were made.
+        [Column(Name = "Id", KeyPrefix = "inv_", Length = 36)]
+        public string Id { get; set; } = null!;
+    
+        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        public decimal Total { get; set; }
+    }
+    
+    [Table("PrefixedReceipt")]
+    public sealed class PrefixedReceipt
+    {
+        // Random digits, as 6.x made them.
+        [Column(Name = "Id", KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
+        public string Id { get; set; } = null!;
+    
+        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        public decimal Total { get; set; }
+    }
+    //end sample
+
     //sample: Keys9
     public sealed class OrderKeys : KeyGenerator<string>
     {
@@ -1314,30 +1337,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
         [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(OrderKeys), Length = 36)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
-        public decimal Total { get; set; }
-    }
-    //end sample
-
-    //sample: KeysPrefix1
-    [Table("PrefixedInvoice")]
-    public sealed class PrefixedInvoice
-    {
-        // The digits after the prefix are in the order the keys were made.
-        [Column(Name = "Id", KeyPrefix = "inv_", Length = 36)]
-        public string Id { get; set; } = null!;
-
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
-        public decimal Total { get; set; }
-    }
-
-    [Table("PrefixedReceipt")]
-    public sealed class PrefixedReceipt
-    {
-        // Random digits, as 6.x made them.
-        [Column(Name = "Id", KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
-        public string Id { get; set; } = null!;
-
         [Column(Name = "Total", Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
@@ -1451,6 +1450,15 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             //end sample
         }
 
+        public static async Task KeysPrefix2(IServiceCollection services, string connectionString)
+        {
+            //sample: KeysPrefix2
+            services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+                .Entity<PrefixedInvoice>(e => e.Key(x => x.Id).Prefixed("inv_"))
+                .Entity<PrefixedReceipt>(e => e.Key(x => x.Id).Prefixed("rcp_", KeyOrdering.Random));
+            //end sample
+        }
+
         public static async Task Keys10(IDatabase database)
         {
             //sample: Keys10
@@ -1458,15 +1466,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             var order = new PrefixedOrder { Total = 10m };
             await database.Table<PrefixedOrder>().Insert(order);
             // order.Id == "ord_" + 32 hexadecimal characters, e.g. "ord_018f4c3a9b0d7c2e8a1f5d6b7c8e9f01"
-            //end sample
-        }
-
-        public static async Task KeysPrefix2(IServiceCollection services, string connectionString)
-        {
-            //sample: KeysPrefix2
-            services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
-                .Entity<PrefixedInvoice>(e => e.Key(x => x.Id).Prefixed("inv_"))
-                .Entity<PrefixedReceipt>(e => e.Key(x => x.Id).Prefixed("rcp_", KeyOrdering.Random));
             //end sample
         }
 
@@ -2432,7 +2431,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.TypeHandlers
     using cl2j.Database.Keys;
     using cl2j.Database.SqlServer;
     using cl2j.Database.TypeHandlers;
-    using cl2j.Database;
 
     //sample: TypeHandlers1
     public sealed record Email(string Address);
@@ -2481,7 +2479,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.TypeHandlers
 
     public static class Samples
     {
-        public static async Task TypeHandlers2(IServiceCollection services, string connectionString, string id)
+        public static async Task TypeHandlers2(IServiceCollection services, string connectionString)
         {
             //sample: TypeHandlers2
             services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
