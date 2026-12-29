@@ -51,11 +51,11 @@ namespace cl2j.Database
     /// <summary>Keys that start with <c>fac_</c>.</summary>
     public sealed class FacKeys() : PrefixedTestKeys("fac_");
 
-    /// <summary>Keys that start with <c>ksa_</c>.</summary>
-    public sealed class KsaKeys() : PrefixedTestKeys("ksa_");
+    /// <summary>Keys that start with <c>ksg_</c>.</summary>
+    public sealed class KsGeneratedKeys() : PrefixedTestKeys("ksg_");
 
-    /// <summary>Keys that start with <c>kss_</c>.</summary>
-    public sealed class KssKeys() : PrefixedTestKeys("kss_");
+    /// <summary>Keys that start with <c>ksc_</c>.</summary>
+    public sealed class KsCallerKeys() : PrefixedTestKeys("ksc_");
 
     /// <summary>The key <c>g1</c>, always, for a test that needs to know the value.</summary>
     public sealed class FixedKeys : KeyGenerator<string>

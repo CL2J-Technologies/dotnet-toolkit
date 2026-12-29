@@ -32,8 +32,8 @@ namespace cl2j.Database.IntegrationTests
         public string Label { get; set; } = string.Empty;
     }
 
-    [Table("ViewSelf")]
-    public sealed class ViewSelf : ILabelled
+    [Table("ViewCaller")]
+    public sealed class ViewCaller : ILabelled
     {
         [Column(IsKey = true, KeySource = KeySource.Caller, Length = 40, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
