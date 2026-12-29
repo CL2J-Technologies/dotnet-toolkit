@@ -57,6 +57,8 @@ namespace cl2j.Database.Tests
 
             public override TextStatement GetQueryStatement(TableDescriptor table, Type paramType) => Mark(table, "QueryBy " + paramType.Name);
 
+            public override TextStatement GetQuerySingleStatement(TableDescriptor table, Type paramType) => Mark(table, "QuerySingleBy " + paramType.Name);
+
             public override TextStatement GetQueryByKeyStatement(TableDescriptor table) => Mark(table, "QueryByKey");
 
             public override TextStatement GetQueryByKeysStatement(TableDescriptor table, IEnumerable<object> values) => Mark(table, "QueryByKeys " + values.Count());
@@ -75,6 +77,7 @@ namespace cl2j.Database.Tests
             ["Delete"] = (b, t) => b.GetDeleteStatement(t),
             ["Query"] = (b, t) => b.GetQueryStatement(t),
             ["QueryBy Customer"] = (b, t) => b.GetQueryStatement(t, typeof(Customer)),
+            ["QuerySingleBy Customer"] = (b, t) => b.GetQuerySingleStatement(t, typeof(Customer)),
             ["QueryByKey"] = (b, t) => b.GetQueryByKeyStatement(t),
             ["QueryByKeys 2"] = (b, t) => b.GetQueryByKeysStatement(t, ["a", "b"]),
         };
@@ -102,9 +105,15 @@ namespace cl2j.Database.Tests
 
             Assert.Equal(InterfaceMembers.Count, statements.Count);
             Assert.All(statements, statement => Assert.Equal(
-                typeof(RelationalCommandBuilder),
+                LimitsOneRow(builder, statement.Name) ? builder : typeof(RelationalCommandBuilder),
                 builder.GetMethod(statement.Name, [.. statement.GetParameters().Select(p => p.ParameterType)])!.DeclaringType));
         }
+
+        //The one statement a provider writes itself: how its server is asked for a single row. It
+        //starts from the text of the table overload of GetQueryStatement, which is left to a derived
+        //builder.
+        private static bool LimitsOneRow(Type builder, string statement)
+            => statement == nameof(RelationalCommandBuilder.GetQuerySingleStatement) && builder != typeof(MySqlCommandBuilder);
 
         public static TheoryData<string> Providers => ["SqlServer", "MySql", "PostgreSql"];
 

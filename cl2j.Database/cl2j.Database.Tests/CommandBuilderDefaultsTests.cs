@@ -59,7 +59,7 @@ namespace cl2j.Database.Tests
         {
             var statements = StatementMethods();
 
-            Assert.Equal(11, statements.Count);
+            Assert.Equal(12, statements.Count);
             Assert.All(statements, m => Assert.Equal(typeof(TableDescriptor), m.GetParameters()[0].ParameterType));
         }
 
@@ -70,7 +70,7 @@ namespace cl2j.Database.Tests
             var statements = StatementMethods();
             var answers = map.InterfaceMethods.Zip(map.TargetMethods).Where(pair => statements.Contains(pair.First)).ToList();
 
-            Assert.Equal(11, answers.Count);
+            Assert.Equal(12, answers.Count);
             Assert.All(answers, pair =>
             {
                 Assert.True(pair.Second.IsPublic, pair.Second.Name);

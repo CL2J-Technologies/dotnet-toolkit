@@ -41,6 +41,13 @@ namespace cl2j.Database.CommandBuilders
         /// <summary>The <c>SELECT</c> of <paramref name="table"/> filtered by one equality predicate per column of <paramref name="paramType"/>.</summary>
         TextStatement GetQueryStatement(TableDescriptor table, Type paramType);
 
+        /// <summary>
+        ///     The <c>SELECT</c> of <c>Exists(filter)</c> and <c>QuerySingle(filter)</c>, which read one
+        ///     row: the text of <see cref="GetQueryStatement(TableDescriptor, Type)"/>, limited to one
+        ///     row where the builder knows how. By default it is that text unchanged.
+        /// </summary>
+        TextStatement GetQuerySingleStatement(TableDescriptor table, Type paramType) => GetQueryStatement(table, paramType);
+
         /// <summary>The <c>SELECT</c> of <paramref name="table"/> filtered by its key column(s).</summary>
         TextStatement GetQueryByKeyStatement(TableDescriptor table);
 

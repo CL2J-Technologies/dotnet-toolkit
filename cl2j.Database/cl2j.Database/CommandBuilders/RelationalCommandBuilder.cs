@@ -419,6 +419,21 @@ namespace cl2j.Database.CommandBuilders
         }
 
         /// <summary>
+        ///     The <c>SELECT</c> of <c>Exists(filter)</c> and <c>QuerySingle(filter)</c>, which read one
+        ///     row. Here it is the text of <see cref="GetQueryStatement(TableDescriptor, Type)"/>,
+        ///     unchanged. A provider overrides it to ask the server for one row, and only limits the text
+        ///     it writes itself: an override of <see cref="GetQueryStatement(TableDescriptor, Type)"/>
+        ///     keeps what it wrote.
+        /// </summary>
+        public virtual TextStatement GetQuerySingleStatement(TableDescriptor table, Type paramType)
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            //Through the interface, which a builder may have taken over by implementing it again.
+            return ((ICommandBuilder)this).GetQueryStatement(table, paramType);
+        }
+
+        /// <summary>
         ///     <c>SELECT</c> filtered by the key column(s).
         /// </summary>
         public virtual TextStatement GetQueryByKeyStatement(TableDescriptor table)
