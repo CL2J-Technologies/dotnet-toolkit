@@ -87,7 +87,7 @@ Every page lists what the repository's tests prove and says plainly what the lib
 | Rules for every class of one database: table and column naming, the key, the default string length | [Conventions](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/model-configuration.md#conventions) |
 | Who supplies a key (server, key generator, caller), key generators of any type, typed ids, `NewKey<TKey>`, identity, string keys | [Keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/keys.md) |
 | Queries by example, by key and by batch of keys, raw SQL, interpolated SQL with `Sql($"...")` (every hole a parameter), `AnsiString` for a `varchar` column, `Exists`, streaming with `IAsyncEnumerable<T>` | [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md) |
-| Insert, update (whole row or one column), delete | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
+| Insert, update (whole row or one column), delete, `Upsert` and `InsertIfNotExists` | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
 | Bulk insert from a list or a lazy sequence, streamed | [Bulk insert](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/bulk-insert.md) |
 | Properties stored as JSON | [JSON columns](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/json-columns.md) |
 | Properties of your own types (`Email`, `Money`, `OrderId`) through type handlers | [Type handlers](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md) |
@@ -314,6 +314,7 @@ Notes:
 - A query by example with a `null` property matches nothing (it becomes `= NULL`); write `IS NULL` in SQL for that.
 - `Insert<TOut>(item)` returns the value of the `IDENTITY` column for `int`/`long` keys. `Insert` also writes that value onto the entity's key property; `BulkInsert` does not read identities back.
 - `BulkInsert` leaves out the same key columns as `Insert`: the keys the server supplies. A key with a generator is generated as the rows are read, and a caller key is sent. The rows are streamed: a lazy sequence is read once, during the write, and until it is over no other operation of the library may use that connection. It uses `DatabaseOptions.BulkInsertTimeout` of the database or session that runs it, or the connection timeout when it is unset. It is not on `IDatabase`.
+- `Upsert(item)` adds the row or writes the one with its key, and `InsertIfNotExists(item)` adds it only when it is absent; both can name a unique column instead of the key (not on MySQL). See [Upsert and InsertIfNotExists](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md#upsert-and-insertifnotexists).
 - `CreateTable` generates a `CREATE TABLE` from the attributes; it does not migrate an existing table, and it does not create the schema.
 - `BuildSelectStatement(sql)` on a table view returns the `SELECT` the library would build for `T`, optionally followed by your own `WHERE`/`ORDER BY` text.
 

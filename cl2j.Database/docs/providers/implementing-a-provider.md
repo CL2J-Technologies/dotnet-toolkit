@@ -227,6 +227,8 @@ Each statement method takes the `TableDescriptor` of the table it is for: `GetIn
 so on for `GetTableExistsStatement`, `GetDropTableStatement`, `GetCreateTableStatement`, `GetUpdateStatement`,
 `GetUpdateColumnStatement`, `GetDeleteStatement`, `GetQueryStatement` (with and without a filter type),
 `GetQueryByKeyStatement` and `GetQueryByKeysStatement`. There is no overload that takes a `Type`.
+`GetUpsertStatement` and `GetInsertIfNotExistsStatement` take an `UpsertDescriptor` instead: see
+[Upsert statements](../extending.md#upsert-statements).
 
 - **Override the member that takes the `TableDescriptor`.** It serves the default table and any other one.
 - Take every name from the descriptor (`table.NameFormatted`, `table.Name`, `table.Schema`, the

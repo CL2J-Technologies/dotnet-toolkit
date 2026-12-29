@@ -27,6 +27,7 @@ Database errors reach you as they come from the driver (`SqlException`). The lib
 | A mapped static property or indexer | `X.Y is static or an indexer, so a read cannot fill it. Mark it [Ignore].` (before 6.7.0: a Roslyn compile error) |
 | A connection that is not a `SqlConnection` given to the SQL Server provider | `SqlConnection required. 'Y' received.` |
 | `UpdateColumn` with a column the entity does not have, or a key column | `ArgumentException: Column 'x' not found or is a key column.` |
+| `Upsert` or `InsertIfNotExists` refused: a null `match` value, no key and no `match`, a match the server cannot honour | `ArgumentException`, `InvalidOperationException` or `NotSupportedException`: see [the list](insert-update-delete.md#upsert-and-insertifnotexists) |
 
 Other things that surface from the database or the reader:
 

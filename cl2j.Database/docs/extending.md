@@ -854,6 +854,32 @@ insert and `CREATE TABLE` follow.
 otherwise with [`KeySource`](keys.md#who-supplies-the-value). Both members, and what else a new type needs:
 [Keys](keys.md#key-rules-a-provider-can-change).
 
+## Upsert statements
+
+**When.** The server writes "insert or update" differently, or a provider of your own has `Upsert` and
+`InsertIfNotExists` to offer. A builder that writes neither refuses both with `NotSupportedException`; a
+builder derived from a provider has the statements of that provider.
+
+**Behaviour.** Override `GetUpsertStatement` and `GetInsertIfNotExistsStatement`. Each takes an
+`UpsertDescriptor`, built from the `match` and `insertOnly` of the call: `Table`, `Match`, the `Insert` and
+`Update` columns, and `MatchesKey`. A statement is asked for once per pair of `match` and `insertOnly` columns.
+
+The result each statement must give:
+
+| Statement | Result |
+| --- | --- |
+| `Upsert`, matching the primary key | none |
+| `Upsert`, another match | one row: the key columns, by name, as stored (none for a table without a key) |
+| `InsertIfNotExists` | one row when the row was added, none otherwise; its first column is the identity to read back when the table has one, else `1` |
+
+- Bind every column by `FormatParameterName(column.ParameterName)`. A match column of another match than the
+  key is also bound as `UpsertDescriptor.SearchParameterName(column)`, typed as filters are.
+- Several connections must be able to write the same new row without an error and without a second row.
+- `Upsert` must never write a row the `match` did not name.
+
+**Cost and limits.** The library runs a call again only for the errors of the three providers's servers: see
+[Upsert and InsertIfNotExists](insert-update-delete.md#upsert-and-insertifnotexists).
+
 ## Another database engine
 
 **When.** The engine is not SQL Server, MySQL or PostgreSQL, nor close to one of them. A provider is a subclass of

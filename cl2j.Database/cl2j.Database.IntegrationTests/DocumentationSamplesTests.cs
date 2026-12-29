@@ -1032,6 +1032,34 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
     }
     //end sample
 
+    //sample: InsertUpdateDelete5
+    [Table("Setting")]
+    public class Setting
+    {
+        [Column(IsKey = true, KeySource = KeySource.Caller, Length = 100)]
+        public string Name { get; set; } = string.Empty;
+    
+        [Column(Length = 400)]
+        public string Value { get; set; } = string.Empty;
+    
+        public DateTimeOffset CreatedAt { get; set; }
+    }
+    
+    [Table("Subscriber")]
+    public class Subscriber
+    {
+        public int Id { get; set; }
+    
+        [Column(Length = 200)]
+        public string Email { get; set; } = string.Empty;
+    
+        [Column(Length = 100)]
+        public string Name { get; set; } = string.Empty;
+    
+        public DateTimeOffset CreatedAt { get; set; }
+    }
+    //end sample
+
     public static class Samples
     {
         public static async Task InsertUpdateDelete2(IDatabase database)
@@ -1072,6 +1100,38 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
             var counterId = await counters.Insert<int>(new Counter { Label = "b" });
             //end sample
         }
+
+        public static async Task InsertUpdateDelete6(IDatabase database)
+        {
+            //sample: InsertUpdateDelete6
+            var settings = database.Table<Setting>();
+            await settings.CreateTableIfRequired();
+            
+            // Adds the row, or writes every column outside the key on the row that has that key
+            await settings.Upsert(new Setting { Name = "theme", Value = "dark", CreatedAt = DateTimeOffset.UtcNow });
+            
+            // Adds the row only: false when the key is taken, and that row stays as it is
+            var added = await settings.InsertIfNotExists(new Setting { Name = "theme", Value = "light" });
+            
+            // CreatedAt is written when the row is added, and kept afterwards
+            await settings.Upsert(new Setting { Name = "theme", Value = "light", CreatedAt = DateTimeOffset.UtcNow },
+                insertOnly: x => x.CreatedAt);
+            //end sample
+        }
+
+        public static async Task InsertUpdateDelete7(IDatabase database)
+        {
+            //sample: InsertUpdateDelete7
+            var subscribers = database.Table<Subscriber>();
+            await subscribers.CreateTableIfRequired();
+            await database.Execute("CREATE UNIQUE INDEX [ux_Subscriber_Email] ON [Subscriber] ([Email])");
+            
+            var subscriber = new Subscriber { Email = "ada@example.com", Name = "Ada", CreatedAt = DateTimeOffset.UtcNow };
+            await subscribers.Upsert(subscriber, match: x => x.Email, insertOnly: x => x.CreatedAt);
+            // subscriber.Id is the number of the row, whether it was added or found
+            //end sample
+        }
+
 
     }
 }

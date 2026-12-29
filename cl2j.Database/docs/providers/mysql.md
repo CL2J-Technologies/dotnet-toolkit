@@ -150,6 +150,19 @@ Each line is pinned by a test in `MySqlBehaviourTests`, run against MySQL 8.4.
 - **`float`** is a `double` column (above); **`TimeSpan`** is a `time(6)` and holds up to
   +-838:59:59, so a span over a day is stored, not refused.
 
+## Upsert and InsertIfNotExists
+
+MySQL's `ON DUPLICATE KEY UPDATE` updates the row of whatever unique index conflicts, and gives no way to
+choose one. A new key with the email of another row would overwrite that other row. So:
+
+- Only the primary key can be matched. Another `match` throws `NotSupportedException`.
+- A table whose key the server supplies (`AUTO_INCREMENT`, `UUID()`) has neither operation.
+- An `Upsert` that would write another row fails as a whole, and the library reports a `DatabaseException`:
+  another unique index of the table already holds a value of the row. Its inner exception is the server's
+  error 1242, which the statement raises on purpose.
+- `InsertIfNotExists` on a table with a second unique index throws that same exception when the value is
+  held by a row of another key.
+
 ## Upgrading to 7.0 (MySqlConnector 3.0)
 
 cl2j.Database.MySql 7.0 depends on MySqlConnector 3.0, up from 2.6. No connection string default
