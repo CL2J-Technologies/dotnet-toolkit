@@ -1,10 +1,12 @@
 ﻿using System.Data.Common;
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
+using cl2j.Database.Keys;
 using Microsoft.Data.SqlClient;
 
 namespace cl2j.Database.SqlServer
@@ -149,6 +151,86 @@ namespace cl2j.Database.SqlServer
             command.CommandText = "SELECT @@TRANCOUNT";
             return (int)(await command.ExecuteScalarAsync(cancellationToken))! > 0;
         }
+
+        /// <summary>
+        ///     One batch: <c>UPDATE</c> under <c>UPDLOCK, SERIALIZABLE</c>, which holds the row or the
+        ///     place where it would be, then <c>INSERT</c> when nothing was updated. A call made in no
+        ///     transaction opens one, with <c>XACT_ABORT</c> so that a failure or a cancellation leaves
+        ///     nothing behind. For another match than the key, more than one matching row is refused
+        ///     before anything is written, and the key of the row is selected.
+        /// </summary>
+        public override TextStatement GetUpsertStatement(UpsertDescriptor upsert)
+        {
+            ArgumentNullException.ThrowIfNull(upsert);
+
+            var table = upsert.Table.NameFormatted;
+            var where = GetMatchClause(upsert);
+
+            //One statement that writes: it needs no transaction of its own.
+            if (upsert.MatchesKey && upsert.Update.Count == 0)
+                return new TextStatement { TableDescriptor = upsert.Table, Text = GetInsertWhereNoneText(upsert, where) + ";" };
+
+            var text = new StringBuilder("DECLARE @cl2j_own bit = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;\n")
+                .Append("IF @cl2j_own = 1 BEGIN SET XACT_ABORT ON; BEGIN TRANSACTION; END;\n");
+
+            if (!upsert.MatchesKey)
+            {
+                var message = $"More than one row of {table} matches: the match of an upsert names one row.".Replace("'", "''", StringComparison.Ordinal);
+                text.Append($"IF (SELECT COUNT(*) FROM (SELECT TOP (2) 1 AS [x] FROM {table} WITH (UPDLOCK, SERIALIZABLE) WHERE {where}) AS [m]) > 1")
+                    .Append($" THROW 50000, N'{message}', 1;\n");
+            }
+
+            if (upsert.Update.Count > 0)
+            {
+                var set = string.Join(", ", upsert.Update.Select(c => $"{c.NameFormatted}={FormatParameterName(c.ParameterName)}"));
+                text.Append($"UPDATE {table} WITH (UPDLOCK, SERIALIZABLE) SET {set} WHERE {where};\n")
+                    .Append($"IF @@ROWCOUNT = 0 INSERT INTO {table} ({GetInsertColumns(upsert)}) VALUES ({GetInsertValues(upsert)});\n");
+            }
+            else
+                text.Append(GetInsertWhereNoneText(upsert, where)).Append(";\n");
+
+            if (!upsert.MatchesKey && upsert.Table.Keys.Count > 0)
+                text.Append($"SELECT {string.Join(',', upsert.Table.Keys.Select(k => k.NameFormatted))} FROM {table} WHERE {where};\n");
+
+            text.Append("IF @cl2j_own = 1 COMMIT;");
+
+            return new TextStatement { TableDescriptor = upsert.Table, Text = text.ToString() };
+        }
+
+        /// <summary>
+        ///     <c>INSERT ... SELECT ... WHERE NOT EXISTS</c>, the search under
+        ///     <c>UPDLOCK, SERIALIZABLE</c>: one statement, so that it needs no transaction.
+        /// </summary>
+        public override TextStatement GetInsertIfNotExistsStatement(UpsertDescriptor upsert)
+        {
+            ArgumentNullException.ThrowIfNull(upsert);
+
+            var identity = upsert.Table.Keys.FirstOrDefault(k => k.KeySource == KeySource.Server && HasIdentityReadBack(k));
+            var answer = identity is null ? "SELECT 1" : GetIdentityRetrieval(upsert.Table, identity).TrimStart(';');
+
+            return new TextStatement
+            {
+                TableDescriptor = upsert.Table,
+                Text = $"{GetInsertWhereNoneText(upsert, GetMatchClause(upsert))};\nIF @@ROWCOUNT = 1 {answer};"
+            };
+        }
+
+        //Another match than the key is compared twice: the search parameter, typed as a filter, lets
+        //the index be sought, and the value parameter, typed as it is stored, decides the row.
+        private string GetMatchClause(UpsertDescriptor upsert)
+            => string.Join(" AND ", upsert.Match.Select(c => upsert.MatchesKey
+                ? $"{c.NameFormatted}={FormatParameterName(c.ParameterName)}"
+                : $"{c.NameFormatted}={FormatParameterName(UpsertDescriptor.SearchParameterName(c))} AND {c.NameFormatted}={FormatParameterName(c.ParameterName)}"));
+
+        private static string GetInsertColumns(UpsertDescriptor upsert)
+            => string.Join(',', upsert.Insert.Select(c => c.NameFormatted));
+
+        private string GetInsertValues(UpsertDescriptor upsert)
+            => string.Join(',', upsert.Insert.Select(c => FormatParameterName(c.ParameterName)));
+
+        private string GetInsertWhereNoneText(UpsertDescriptor upsert, string where)
+            => $"INSERT INTO {upsert.Table.NameFormatted} ({GetInsertColumns(upsert)}) SELECT {GetInsertValues(upsert)}"
+                + $" WHERE NOT EXISTS (SELECT 1 FROM {upsert.Table.NameFormatted} WITH (UPDLOCK, SERIALIZABLE) WHERE {where})";
 
         /// <inheritdoc />
         protected override string QuoteIdentifier(string name)

@@ -1407,13 +1407,16 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             Assert.Throws<ArgumentNullException>(() => builder.GetQueryStatement(default!, default!));
         }
 
+        //A table, or what an upsert is written from, which carries one.
+        private static readonly Type[] TableParameters = [typeof(TableDescriptor), typeof(UpsertDescriptor)];
+
         [Fact]
         public void Nothing_on_the_command_builder_takes_a_type_in_place_of_a_table()
         {
             var statements = typeof(ICommandBuilder).GetMethods().Where(m => m.Name.StartsWith("Get", StringComparison.Ordinal) && m.Name.EndsWith("Statement", StringComparison.Ordinal)).ToList();
 
-            Assert.Equal(12, statements.Count);
-            Assert.All(statements, m => Assert.Equal(typeof(TableDescriptor), m.GetParameters()[0].ParameterType));
+            Assert.Equal(14, statements.Count);
+            Assert.All(statements, m => Assert.Contains(m.GetParameters()[0].ParameterType, TableParameters));
         }
 
         #endregion

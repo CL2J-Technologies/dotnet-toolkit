@@ -434,6 +434,24 @@ namespace cl2j.Database.CommandBuilders
         }
 
         /// <summary>
+        ///     The statement of <c>Upsert</c>; what it must answer is what
+        ///     <see cref="ICommandBuilder.GetUpsertStatement"/> says. A provider overrides it: here it
+        ///     refuses.
+        /// </summary>
+        /// <exception cref="NotSupportedException">The builder writes no such statement.</exception>
+        public virtual TextStatement GetUpsertStatement(UpsertDescriptor upsert)
+            => throw new NotSupportedException($"'{GetType().Name}' does not support Upsert: it writes no statement for it.");
+
+        /// <summary>
+        ///     The statement of <c>InsertIfNotExists</c>; what it must answer is what
+        ///     <see cref="ICommandBuilder.GetInsertIfNotExistsStatement"/> says. A provider overrides it:
+        ///     here it refuses.
+        /// </summary>
+        /// <exception cref="NotSupportedException">The builder writes no such statement.</exception>
+        public virtual TextStatement GetInsertIfNotExistsStatement(UpsertDescriptor upsert)
+            => throw new NotSupportedException($"'{GetType().Name}' does not support InsertIfNotExists: it writes no statement for it.");
+
+        /// <summary>
         ///     <c>SELECT</c> filtered by the key column(s).
         /// </summary>
         public virtual TextStatement GetQueryByKeyStatement(TableDescriptor table)

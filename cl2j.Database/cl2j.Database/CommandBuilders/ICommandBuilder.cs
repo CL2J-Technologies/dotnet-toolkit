@@ -47,6 +47,29 @@ namespace cl2j.Database.CommandBuilders
         ///     row where the builder knows how. By default it is that text unchanged.
         /// </summary>
         TextStatement GetQuerySingleStatement(TableDescriptor table, Type paramType) => GetQueryStatement(table, paramType);
+        /// <summary>
+        ///     The statement of <c>Upsert</c>: updates the row that <paramref name="upsert"/> matches, or
+        ///     inserts one when none does, so that several callers at once get neither an error nor two
+        ///     rows. It answers no result when the match is the primary key
+        ///     (<see cref="UpsertDescriptor.MatchesKey"/>), and otherwise one row: the key columns of the
+        ///     table, by name, as stored (no result for a table without a key).
+        ///     A match column is bound under its parameter name and, for another match than the key,
+        ///     also under <see cref="UpsertDescriptor.SearchParameterName"/>.
+        /// </summary>
+        /// <exception cref="NotSupportedException">The builder writes no such statement, or not for this match.</exception>
+        TextStatement GetUpsertStatement(UpsertDescriptor upsert)
+            => throw new NotSupportedException($"'{GetType().Name}' does not support Upsert: it writes no statement for it.");
+
+        /// <summary>
+        ///     The statement of <c>InsertIfNotExists</c>: inserts the row unless one that
+        ///     <paramref name="upsert"/> matches is already there. It answers one row when the row was
+        ///     added and none otherwise; the first column of that row is the identity when the table has one
+        ///     to read back, else <c>1</c>. Parameters are bound as for <see cref="GetUpsertStatement"/>.
+        /// </summary>
+        /// <exception cref="NotSupportedException">The builder writes no such statement, or not for this match.</exception>
+        TextStatement GetInsertIfNotExistsStatement(UpsertDescriptor upsert)
+            => throw new NotSupportedException($"'{GetType().Name}' does not support InsertIfNotExists: it writes no statement for it.");
+
 
         /// <summary>The <c>SELECT</c> of <paramref name="table"/> filtered by its key column(s).</summary>
         TextStatement GetQueryByKeyStatement(TableDescriptor table);

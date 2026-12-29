@@ -62,6 +62,8 @@ namespace cl2j.Database.CommandBuilders
         private ConcurrentDictionary<string, TextStatement>? updateColumns;
         private ConcurrentDictionary<Type, TextStatement>? filters;
         private ConcurrentDictionary<Type, TextStatement>? singles;
+        private ConcurrentDictionary<string, (UpsertDescriptor Descriptor, TextStatement Statement)>? upserts;
+        private ConcurrentDictionary<string, (UpsertDescriptor Descriptor, TextStatement Statement)>? insertsIfNotExists;
 
         public ICommandBuilder CommandBuilder => commandBuilder;
 
@@ -90,6 +92,33 @@ namespace cl2j.Database.CommandBuilders
         /// <summary>As <see cref="SelectBy"/>, for a caller that reads one row.</summary>
         public TextStatement SelectSingleBy(Type filterType)
             => LazyInitializer.EnsureInitialized(ref singles).GetOrAdd(filterType, filter => commandBuilder.GetQuerySingleStatement(Descriptor, filter));
+
+        /// <summary>
+        ///     The statement of an upsert and what it is written from. match and insertOnly are names of
+        ///     properties, no match meaning the primary key.
+        /// </summary>
+        public (UpsertDescriptor Descriptor, TextStatement Statement) Upsert(IReadOnlyList<string>? match, IReadOnlyList<string>? insertOnly)
+            => Kept(ref upserts, match, insertOnly, static (builder, upsert) => builder.GetUpsertStatement(upsert));
+
+        /// <summary>As <see cref="Upsert"/>, for <c>InsertIfNotExists</c>.</summary>
+        public (UpsertDescriptor Descriptor, TextStatement Statement) InsertIfNotExists(IReadOnlyList<string>? match)
+            => Kept(ref insertsIfNotExists, match, null, static (builder, upsert) => builder.GetInsertIfNotExistsStatement(upsert));
+
+        //One statement for each pair of lists. A refusal is thrown again on the next call: nothing is kept.
+        private (UpsertDescriptor Descriptor, TextStatement Statement) Kept(
+            ref ConcurrentDictionary<string, (UpsertDescriptor Descriptor, TextStatement Statement)>? kept,
+            IReadOnlyList<string>? match, IReadOnlyList<string>? insertOnly,
+            Func<ICommandBuilder, UpsertDescriptor, TextStatement> write)
+        {
+            //No property name holds a comma or a semicolon.
+            var lists = (match is null ? string.Empty : string.Join(',', match) + ';') + string.Join(',', insertOnly ?? []);
+
+            return LazyInitializer.EnsureInitialized(ref kept).GetOrAdd(lists, _ =>
+            {
+                var upsert = UpsertDescriptor.Create(Descriptor, match, insertOnly);
+                return (upsert, write(commandBuilder, upsert));
+            });
+        }
 
         //Not kept: the text depends on how many keys there are, and the values travel with it.
         public TextStatement SelectByKeys(IEnumerable<object> keys)

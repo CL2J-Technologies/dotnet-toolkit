@@ -6,6 +6,7 @@ using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Domain;
 using cl2j.Database.Exceptions;
+using cl2j.Database.TypeMatrix;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -56,13 +57,16 @@ namespace cl2j.Database.Tests
         private static List<MethodInfo> StatementMethods()
             => typeof(ICommandBuilder).GetMethods().Where(m => m.Name.StartsWith("Get", StringComparison.Ordinal) && m.Name.EndsWith("Statement", StringComparison.Ordinal)).ToList();
 
+        //A table, or what an upsert is written from, which carries one.
+        private static readonly Type[] TableParameters = [typeof(TableDescriptor), typeof(UpsertDescriptor)];
+
         [Fact]
         public void The_interface_asks_for_the_statements_of_a_table_never_of_a_type()
         {
             var statements = StatementMethods();
 
-            Assert.Equal(12, statements.Count);
-            Assert.All(statements, m => Assert.Equal(typeof(TableDescriptor), m.GetParameters()[0].ParameterType));
+            Assert.Equal(14, statements.Count);
+            Assert.All(statements, m => Assert.Contains(m.GetParameters()[0].ParameterType, TableParameters));
         }
 
         [Fact]
@@ -72,12 +76,12 @@ namespace cl2j.Database.Tests
             var statements = StatementMethods();
             var answers = map.InterfaceMethods.Zip(map.TargetMethods).Where(pair => statements.Contains(pair.First)).ToList();
 
-            Assert.Equal(12, answers.Count);
+            Assert.Equal(14, answers.Count);
             Assert.All(answers, pair =>
             {
                 Assert.True(pair.Second.IsPublic, pair.Second.Name);
                 Assert.True(pair.Second.IsVirtual, pair.Second.Name);
-                Assert.Equal(typeof(TableDescriptor), pair.Second.GetParameters()[0].ParameterType);
+                Assert.Contains(pair.Second.GetParameters()[0].ParameterType, TableParameters);
             });
         }
 
@@ -99,6 +103,16 @@ namespace cl2j.Database.Tests
             var statement = builder.GetQuerySingleStatement(new TableDescriptor(), typeof(object));
 
             Assert.Same(bare.Filtered, statement);
+        }
+
+        [Fact]
+        public void A_builder_written_for_7_0_refuses_an_upsert_by_its_name()
+        {
+            ICommandBuilder builder = new BareCommandBuilder();
+            var upsert = UpsertDescriptor.Create(TableDescriptorFactory.Create(typeof(MxInt), new cl2j.Database.SqlServer.SqlServerCommandBuilder()), [nameof(MxInt.V)], null);
+
+            foreach (var call in new Action[] { () => builder.GetUpsertStatement(upsert), () => builder.GetInsertIfNotExistsStatement(upsert) })
+                Assert.Contains(nameof(BareCommandBuilder), Assert.Throws<NotSupportedException>(call).Message, StringComparison.Ordinal);
         }
 
         [Fact]

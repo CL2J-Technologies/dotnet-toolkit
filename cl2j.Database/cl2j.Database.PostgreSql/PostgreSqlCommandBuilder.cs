@@ -5,6 +5,7 @@ using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
+using cl2j.Database.Keys;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -67,6 +68,48 @@ namespace cl2j.Database.PostgreSql
         //current_schema() reports.
         /// <inheritdoc />
         protected override string CurrentSchemaExpression => "current_schema()";
+
+        /// <summary>
+        ///     <c>INSERT ... ON CONFLICT (match) DO UPDATE</c>: the match needs a unique index. For
+        ///     another match than the key, <c>RETURNING</c> gives the key of the row.
+        /// </summary>
+        public override TextStatement GetUpsertStatement(UpsertDescriptor upsert)
+        {
+            ArgumentNullException.ThrowIfNull(upsert);
+
+            var readKey = !upsert.MatchesKey && upsert.Table.Keys.Count > 0;
+            var set = string.Join(", ", upsert.Update.Select(c => $"{c.NameFormatted}=EXCLUDED.{c.NameFormatted}"));
+
+            //DO NOTHING answers no row. To read the key, the row is assigned its own value: that of
+            //the call may differ from it where the column compares them as equal.
+            if (set.Length == 0 && readKey)
+                set = $"{upsert.Match[0].NameFormatted}={QuoteIdentifier(upsert.Table.Name)}.{upsert.Match[0].NameFormatted}";
+
+            var text = GetInsertOnConflictText(upsert) + (set.Length == 0 ? " DO NOTHING" : " DO UPDATE SET " + set);
+            if (readKey)
+                text += " RETURNING " + string.Join(',', upsert.Table.Keys.Select(k => k.NameFormatted));
+
+            return new TextStatement { TableDescriptor = upsert.Table, Text = text };
+        }
+
+        /// <summary>
+        ///     <c>INSERT ... ON CONFLICT (match) DO NOTHING RETURNING</c>, which answers a row only
+        ///     for one that was added.
+        /// </summary>
+        public override TextStatement GetInsertIfNotExistsStatement(UpsertDescriptor upsert)
+        {
+            ArgumentNullException.ThrowIfNull(upsert);
+
+            var identity = upsert.Table.Keys.FirstOrDefault(k => k.KeySource == KeySource.Server && HasIdentityReadBack(k));
+            var answer = identity is null ? " RETURNING 1" : GetIdentityRetrieval(upsert.Table, identity);
+
+            return new TextStatement { TableDescriptor = upsert.Table, Text = GetInsertOnConflictText(upsert) + " DO NOTHING" + answer };
+        }
+
+        private string GetInsertOnConflictText(UpsertDescriptor upsert)
+            => $"INSERT INTO {upsert.Table.NameFormatted} ({string.Join(',', upsert.Insert.Select(c => c.NameFormatted))})"
+                + $" VALUES ({string.Join(',', upsert.Insert.Select(c => FormatParameterName(c.ParameterName)))})"
+                + $" ON CONFLICT ({string.Join(',', upsert.Match.Select(c => c.NameFormatted))})";
 
         /// <summary>
         ///     A double quote inside a name is doubled. Quoting also stops PostgreSQL folding the
