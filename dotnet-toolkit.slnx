@@ -6,6 +6,8 @@
   </Configurations>
   <Folder Name="/cl2j.Database/">
     <Project Path="cl2j.Database/cl2j.Database.SqlServer/cl2j.Database.SqlServer.csproj" />
+    <Project Path="cl2j.Database/cl2j.Database.SqlServer.Maintenance/cl2j.Database.SqlServer.Maintenance.csproj" />
+    <Project Path="cl2j.Database/cl2j.Database.SqlServer.Maintenance.Tests/cl2j.Database.SqlServer.Maintenance.Tests.csproj" />
     <Project Path="cl2j.Database/cl2j.Database.MySql/cl2j.Database.MySql.csproj" />
     <Project Path="cl2j.Database/cl2j.Database.MySql.IntegrationTests/cl2j.Database.MySql.IntegrationTests.csproj" />
     <Project Path="cl2j.Database/cl2j.Database.Testing.DerivedMySql/cl2j.Database.Testing.DerivedMySql.csproj" />
