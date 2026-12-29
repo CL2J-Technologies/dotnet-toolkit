@@ -15,8 +15,8 @@ namespace cl2j.Database.PostgreSql.Tests
     /// </summary>
     public class PostgreSqlStatementTests
     {
-        [Table("SelfKeyed")]
-        private sealed class SelfKeyedRow
+        [Table("CallerKeyed")]
+        private sealed class CallerKeyedRow
         {
             [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller)]
             public int Id { get; set; }
@@ -113,7 +113,7 @@ namespace cl2j.Database.PostgreSql.Tests
         public void Insert_does_not_ask_for_an_identity_that_does_not_exist()
         {
             Assert.DoesNotContain("RETURNING", Builder().InsertStatement(typeof(Customer)).Text, StringComparison.Ordinal);
-            Assert.DoesNotContain("RETURNING", Builder().InsertStatement(typeof(SelfKeyedRow)).Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("RETURNING", Builder().InsertStatement(typeof(CallerKeyedRow)).Text, StringComparison.Ordinal);
         }
 
         [Fact]

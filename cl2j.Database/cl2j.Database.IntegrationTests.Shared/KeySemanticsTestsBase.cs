@@ -23,7 +23,7 @@ namespace cl2j.Database.IntegrationTests
     {
         private static readonly TestTable[] Tables =
         [
-            TestTable.Of<KsAutoRow>(), TestTable.Of<KsSelfRow>(), TestTable.Of<KsIntRow>(), TestTable.Of<KsLongRow>(), TestTable.Of<KsGuidRow>(), TestTable.Of<KsStringRow>()
+            TestTable.Of<KsGeneratedRow>(), TestTable.Of<KsCallerRow>(), TestTable.Of<KsIntRow>(), TestTable.Of<KsLongRow>(), TestTable.Of<KsGuidRow>(), TestTable.Of<KsStringRow>()
         ];
 
         public async ValueTask InitializeAsync()
@@ -33,8 +33,8 @@ namespace cl2j.Database.IntegrationTests
             foreach (var table in Tables)
                 await table.DropIfExists(session, CancellationToken.None);
 
-            await session.Table<KsAutoRow>().CreateTable();
-            await session.Table<KsSelfRow>().CreateTable();
+            await session.Table<KsGeneratedRow>().CreateTable();
+            await session.Table<KsCallerRow>().CreateTable();
             await session.Table<KsIntRow>().CreateTable();
             await session.Table<KsLongRow>().CreateTable();
             await session.Table<KsGuidRow>().CreateTable();
@@ -58,9 +58,9 @@ namespace cl2j.Database.IntegrationTests
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
 
-            var key = await session.Table<KsAutoRow>().NewKey();
+            var key = await session.Table<KsGeneratedRow>().NewKey();
 
-            Assert.StartsWith("ksa_", key, StringComparison.Ordinal);
+            Assert.StartsWith("ksg_", key, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -68,9 +68,9 @@ namespace cl2j.Database.IntegrationTests
         {
             var database = fixture.CreateDatabase(new DatabaseOptions(), NullLogger.Instance);
 
-            var key = await database.Table<KsAutoRow>().NewKey();
+            var key = await database.Table<KsGeneratedRow>().NewKey();
 
-            Assert.StartsWith("ksa_", key, StringComparison.Ordinal);
+            Assert.StartsWith("ksg_", key, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -78,12 +78,12 @@ namespace cl2j.Database.IntegrationTests
         {
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
-            var row = new KsAutoRow { Label = "x" };
+            var row = new KsGeneratedRow { Label = "x" };
 
-            await session.Table<KsAutoRow>().Insert(row);
+            await session.Table<KsGeneratedRow>().Insert(row);
 
-            Assert.StartsWith("ksa_", row.Id, StringComparison.Ordinal);
-            Assert.Equal("x", (await session.Table<KsAutoRow>().QueryKey(row.Id))!.Label);
+            Assert.StartsWith("ksg_", row.Id, StringComparison.Ordinal);
+            Assert.Equal("x", (await session.Table<KsGeneratedRow>().QueryKey(row.Id))!.Label);
         }
 
         [Fact]
@@ -91,14 +91,14 @@ namespace cl2j.Database.IntegrationTests
         {
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
-            var row = new KsAutoRow { Id = "mine", Label = "x" };
+            var row = new KsGeneratedRow { Id = "mine", Label = "x" };
 
-            await session.Table<KsAutoRow>().Insert(row);
+            await session.Table<KsGeneratedRow>().Insert(row);
 
             Assert.NotEqual("mine", row.Id);
-            Assert.StartsWith("ksa_", row.Id, StringComparison.Ordinal);
-            Assert.Null(await session.Table<KsAutoRow>().QueryKey("mine"));
-            Assert.NotNull(await session.Table<KsAutoRow>().QueryKey(row.Id));
+            Assert.StartsWith("ksg_", row.Id, StringComparison.Ordinal);
+            Assert.Null(await session.Table<KsGeneratedRow>().QueryKey("mine"));
+            Assert.NotNull(await session.Table<KsGeneratedRow>().QueryKey(row.Id));
         }
 
         [Fact]
@@ -106,14 +106,14 @@ namespace cl2j.Database.IntegrationTests
         {
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
-            var rows = Enumerable.Range(0, 5).Select(i => new KsAutoRow { Label = $"row{i}" }).ToList();
+            var rows = Enumerable.Range(0, 5).Select(i => new KsGeneratedRow { Label = $"row{i}" }).ToList();
 
-            await session.Table<KsAutoRow>().BulkInsert(rows);
+            await session.Table<KsGeneratedRow>().BulkInsert(rows);
 
-            Assert.All(rows, r => Assert.StartsWith("ksa_", r.Id, StringComparison.Ordinal));
+            Assert.All(rows, r => Assert.StartsWith("ksg_", r.Id, StringComparison.Ordinal));
             Assert.Equal(5, rows.Select(r => r.Id).Distinct().Count());
             foreach (var row in rows)
-                Assert.Equal(row.Label, (await session.Table<KsAutoRow>().QueryKey(row.Id))!.Label);
+                Assert.Equal(row.Label, (await session.Table<KsGeneratedRow>().QueryKey(row.Id))!.Label);
         }
 
         #endregion
@@ -127,11 +127,11 @@ namespace cl2j.Database.IntegrationTests
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
 
-            var first = await session.Table<KsSelfRow>().NewKey();
-            var second = await session.Table<KsSelfRow>().NewKey();
+            var first = await session.Table<KsCallerRow>().NewKey();
+            var second = await session.Table<KsCallerRow>().NewKey();
 
-            Assert.StartsWith("kss_", first, StringComparison.Ordinal);
-            Assert.StartsWith("kss_", second, StringComparison.Ordinal);
+            Assert.StartsWith("ksc_", first, StringComparison.Ordinal);
+            Assert.StartsWith("ksc_", second, StringComparison.Ordinal);
             Assert.NotEqual(first, second);
         }
 
@@ -140,13 +140,13 @@ namespace cl2j.Database.IntegrationTests
         {
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
-            var key = await session.Table<KsSelfRow>().NewKey();
-            var row = new KsSelfRow { Id = key, Label = "x" };
+            var key = await session.Table<KsCallerRow>().NewKey();
+            var row = new KsCallerRow { Id = key, Label = "x" };
 
-            await session.Table<KsSelfRow>().Insert(row);
+            await session.Table<KsCallerRow>().Insert(row);
 
             Assert.Equal(key, row.Id);
-            Assert.Equal("x", (await session.Table<KsSelfRow>().QueryKey(key))!.Label);
+            Assert.Equal("x", (await session.Table<KsCallerRow>().QueryKey(key))!.Label);
         }
 
         [Fact]
@@ -154,16 +154,16 @@ namespace cl2j.Database.IntegrationTests
         {
             await using var connection = await fixture.OpenAsync();
             var session = fixture.Database.Use(connection);
-            var rows = new List<KsSelfRow>();
+            var rows = new List<KsCallerRow>();
             for (var i = 0; i < 5; i++)
-                rows.Add(new KsSelfRow { Id = await session.Table<KsSelfRow>().NewKey(), Label = $"row{i}" });
+                rows.Add(new KsCallerRow { Id = await session.Table<KsCallerRow>().NewKey(), Label = $"row{i}" });
             var keys = rows.Select(r => r.Id).ToList();
 
-            await session.Table<KsSelfRow>().BulkInsert(rows);
+            await session.Table<KsCallerRow>().BulkInsert(rows);
 
             Assert.Equal(keys, rows.Select(r => r.Id).ToList());
             foreach (var row in rows)
-                Assert.Equal(row.Label, (await session.Table<KsSelfRow>().QueryKey(row.Id))!.Label);
+                Assert.Equal(row.Label, (await session.Table<KsCallerRow>().QueryKey(row.Id))!.Label);
         }
 
         #endregion
@@ -275,20 +275,20 @@ namespace cl2j.Database.IntegrationTests
         #endregion
     }
 
-    [Table("KsAuto")]
-    public sealed class KsAutoRow
+    [Table("KsGenerated")]
+    public sealed class KsGeneratedRow
     {
-        [Column(Name = "Id", IsKey = true, Length = 40, KeyGenerator = typeof(KsaKeys))]
+        [Column(Name = "Id", IsKey = true, Length = 40, KeyGenerator = typeof(KsGeneratedKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 50)]
         public string Label { get; set; } = string.Empty;
     }
 
-    [Table("KsSelf")]
-    public sealed class KsSelfRow
+    [Table("KsCaller")]
+    public sealed class KsCallerRow
     {
-        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 40, KeyGenerator = typeof(KssKeys))]
+        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 40, KeyGenerator = typeof(KsCallerKeys))]
         public string Id { get; set; } = string.Empty;
 
         [Column(Name = "Label", Length = 50)]

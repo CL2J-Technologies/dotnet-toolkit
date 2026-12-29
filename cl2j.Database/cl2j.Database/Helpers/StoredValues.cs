@@ -24,7 +24,7 @@ namespace cl2j.Database.Helpers
             if (v is null)
                 return DBNull.Value;
             if (column.Json)
-                return ConnectionExtensions.ToJsonString(v);
+                return JsonColumnText.ToJsonString(v);
             if (column.TypeHandler is { } handler)
                 return handler.ToStoredValue(v) ?? DBNull.Value;
 

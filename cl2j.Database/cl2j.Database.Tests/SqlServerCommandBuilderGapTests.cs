@@ -16,8 +16,8 @@ namespace cl2j.Database.Tests
     /// </summary>
     public class SqlServerCommandBuilderGapTests
     {
-        [Table("SelfKeyed")]
-        private sealed class SelfKeyedRow
+        [Table("CallerKeyed")]
+        private sealed class CallerKeyedRow
         {
             [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller)]
             public int Id { get; set; }
@@ -79,10 +79,10 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
-        public void Insert_does_not_ask_for_an_identity_when_the_key_is_not_a_plain_key()
+        public void Insert_does_not_ask_for_an_identity_when_the_caller_supplies_the_key()
         {
-            //A self-generated key is supplied by the caller, so there is no identity to read back.
-            var statement = Builder().InsertStatement(typeof(SelfKeyedRow));
+            //A KeySource.Caller key is supplied by the caller, so there is no identity to read back.
+            var statement = Builder().InsertStatement(typeof(CallerKeyedRow));
 
             Assert.DoesNotContain("SCOPE_IDENTITY", statement.Text, StringComparison.Ordinal);
         }

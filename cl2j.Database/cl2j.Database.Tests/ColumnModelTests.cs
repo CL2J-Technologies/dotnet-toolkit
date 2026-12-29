@@ -80,8 +80,8 @@ namespace cl2j.Database.Tests
         }
 
         [Theory]
-        [InlineData(typeof(AutoKeyedRow))]
-        [InlineData(typeof(SelfKeyedRow))]
+        [InlineData(typeof(GeneratedKeyedRow))]
+        [InlineData(typeof(CallerKeyedRow))]
         public void A_generated_key_is_a_key(Type type)
         {
             Assert.True(Column(type, "Code").IsKey);
@@ -213,7 +213,7 @@ namespace cl2j.Database.Tests
         public string Name { get; set; } = string.Empty;
     }
 
-    public sealed class AutoKeyedRow
+    public sealed class GeneratedKeyedRow
     {
         [Column(IsKey = true, Length = 40, KeyGenerator = typeof(DashKeys))]
         public string Code { get; set; } = string.Empty;
@@ -221,7 +221,7 @@ namespace cl2j.Database.Tests
         public string Label { get; set; } = string.Empty;
     }
 
-    public sealed class SelfKeyedRow
+    public sealed class CallerKeyedRow
     {
         [Column(IsKey = true, KeySource = KeySource.Caller, Length = 40, KeyGenerator = typeof(StringKeys))]
         public string Code { get; set; } = string.Empty;

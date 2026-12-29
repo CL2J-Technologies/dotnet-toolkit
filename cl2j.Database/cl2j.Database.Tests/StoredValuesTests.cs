@@ -68,7 +68,7 @@ namespace cl2j.Database.Tests
         {
             var stored = Stored(new StoredRow { Body = new Payload { Text = "hi" } }, "Body");
 
-            Assert.Equal(ConnectionExtensions.ToJsonString(new Payload { Text = "hi" }), stored);
+            Assert.Equal(JsonColumnText.ToJsonString(new Payload { Text = "hi" }), stored);
             Assert.Contains("hi", (string)stored, StringComparison.Ordinal);
         }
 
@@ -82,7 +82,7 @@ namespace cl2j.Database.Tests
         public void A_json_value_is_written_with_the_system_text_json_attributes_of_its_type()
         {
             //The write options are fixed, so a type reshapes what it stores with its own attributes.
-            Assert.Equal("{\"note\":\"hi\"}", ConnectionExtensions.ToJsonString(new Renamed { Text = "hi" }));
+            Assert.Equal("{\"note\":\"hi\"}", JsonColumnText.ToJsonString(new Renamed { Text = "hi" }));
         }
         [Fact]
         public void A_DateTimeOffset_without_a_default_keeps_the_value_it_has()

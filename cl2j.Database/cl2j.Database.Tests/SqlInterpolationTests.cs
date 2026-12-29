@@ -757,7 +757,7 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Only_Sql_takes_the_interpolated_handler()
         {
-            var takers = new[] { typeof(IDatabase), typeof(IDatabaseSession), typeof(BaseDatabase), typeof(ConnectionExtensions), typeof(IDatabaseTable<>) }
+            var takers = new[] { typeof(IDatabase), typeof(IDatabaseSession), typeof(BaseDatabase), typeof(TableOperations), typeof(IDatabaseTable<>) }
                 .SelectMany(type => type.GetMethods())
                 .Where(method => method.GetParameters().Any(p => (p.ParameterType.IsByRef ? p.ParameterType.GetElementType() : p.ParameterType) == typeof(SqlInterpolatedStringHandler)))
                 .Select(method => $"{method.DeclaringType!.Name}.{method.Name}")

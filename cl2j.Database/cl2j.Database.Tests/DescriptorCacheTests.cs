@@ -63,9 +63,24 @@ namespace cl2j.Database.Tests
             Assert.Equal("`TenantScopedRow`", other.NameFormatted);
         }
 
+        [Fact]
+        public void Two_formatters_that_compare_equal_each_get_a_descriptor_of_their_own()
+        {
+            //Formatters are matched by reference, as IDatabaseFormatter says: one that overrides
+            //Equals does not share what the library keeps for another.
+            var first = new BackquoteFormatter();
+            var second = new BackquoteFormatter();
+            Assert.Equal(first, second);
+
+            var descriptor = TableDescriptorFactory.Create(typeof(Customer), first);
+
+            Assert.NotSame(descriptor, TableDescriptorFactory.Create(typeof(Customer), second));
+            Assert.Same(descriptor, TableDescriptorFactory.Create(typeof(Customer), first));
+        }
+
         /// <summary>
         ///     Quotes with backquotes rather than brackets, which is enough to tell two descriptors
-        ///     apart. Nothing else on it is exercised.
+        ///     apart, and equals every other of its kind. Nothing else on it is exercised.
         /// </summary>
         private sealed class BackquoteFormatter : IDatabaseFormatter
         {
@@ -79,6 +94,10 @@ namespace cl2j.Database.Tests
             public string GetColumnDataType(ColumnDescriptor column) => "text";
 
             public string GetColumnKeyType(ColumnDescriptor column) => " NOT NULL";
+
+            public override bool Equals(object? obj) => obj is BackquoteFormatter;
+
+            public override int GetHashCode() => 0;
         }
     }
 }

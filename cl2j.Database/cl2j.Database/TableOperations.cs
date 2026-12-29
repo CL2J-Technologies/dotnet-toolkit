@@ -2,8 +2,6 @@
 using System.Data.Common;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
@@ -16,19 +14,11 @@ using Microsoft.Extensions.Logging;
 namespace cl2j.Database
 {
     /// <summary>
-    ///     The JSON serialization the library stores a <c>Json</c> column with. The operations on a
-    ///     database are on <see cref="Databases.IDatabase"/>, its table views and its sessions.
+    ///     The operations on a table and the raw statements, written once for a database, its table
+    ///     views and its sessions, with the binding of their parameters.
     /// </summary>
-    internal static class ConnectionExtensions
+    internal static class TableOperations
     {
-        //No DefaultIgnoreCondition: every property is written. WhenWritingDefault used to skip a
-        //value equal to its type's default, so Count = 0 on a class whose initializer is 3 was
-        //stored as {} and read back as 3, silently.
-        internal static readonly JsonSerializerOptions JsonSerializeOptions = new()
-        {
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-        };
-
         /// <summary>
         ///     <see cref="CommandBehavior.SequentialAccess"/> is deliberately absent from both.
         ///
@@ -49,15 +39,6 @@ namespace cl2j.Database
         private const CommandBehavior ReadBehavior = CommandBehavior.SingleResult;
 
         private const CommandBehavior ReadSingleBehavior = CommandBehavior.SingleResult | CommandBehavior.SingleRow;
-
-        #region Helpers
-
-        internal static string ToJsonString<T>(T value)
-        {
-            return JsonSerializer.Serialize(value, JsonSerializeOptions);
-        }
-
-        #endregion
 
         #region DDL
 
@@ -582,7 +563,7 @@ namespace cl2j.Database
         private static void BindFiltered(DbCommand command, ICommandBuilder commandBuilder, string name, ColumnDescriptor column, object? value)
         {
             if (column.Json)
-                Bind(command, commandBuilder, name, column, ToJsonString(value), DbType.String);
+                Bind(command, commandBuilder, name, column, JsonColumnText.ToJsonString(value), DbType.String);
             else
                 Bind(command, commandBuilder, name, column, value, filter: true);
         }
@@ -630,7 +611,7 @@ namespace cl2j.Database
         private static void CreateParameter(this DbCommand command, ColumnDescriptor column, object? value, string name, ICommandBuilder commandBuilder)
         {
             if (column.Json)
-                Bind(command, commandBuilder, name, column, ToJsonString(value), DbType.String);
+                Bind(command, commandBuilder, name, column, JsonColumnText.ToJsonString(value), DbType.String);
             else if (value is null && column.Property.PropertyType == Types.TypeDateTimeOffset && string.IsNullOrEmpty(column.Default))
                 Bind(command, commandBuilder, name, column, DateTimeOffset.UtcNow);
             else

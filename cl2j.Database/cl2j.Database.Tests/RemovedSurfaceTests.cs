@@ -30,7 +30,8 @@ namespace cl2j.Database.Tests
         [Fact]
         public void The_json_write_options_and_the_type_constants_are_not_public()
         {
-            Assert.False(typeof(ConnectionExtensions).IsVisible);
+            Assert.False(typeof(TableOperations).IsVisible);
+            Assert.False(typeof(JsonColumnText).IsVisible);
             Assert.False(typeof(Types).IsVisible);
         }
 

@@ -219,7 +219,7 @@ namespace cl2j.Database.Tests
         [InlineData(typeof(ServerLongRow), "INSERT INTO [KmServerLong] ([Label]) VALUES (@Label);SELECT CAST(SCOPE_IDENTITY() AS bigint)")]
         [InlineData(typeof(ServerGuidRow), "INSERT INTO [KmServerGuid] ([Label]) VALUES (@Label)")]
         [InlineData(typeof(CallerIntRow), "INSERT INTO [KmCallerInt] ([Id],[Label]) VALUES (@Id,@Label)")]
-        [InlineData(typeof(SelfIntRow), "INSERT INTO [KmSelfInt] ([Id],[Label]) VALUES (@Id,@Label)")]
+        [InlineData(typeof(KeyCallerIntRow), "INSERT INTO [KmKeyCallerInt] ([Id],[Label]) VALUES (@Id,@Label)")]
         [InlineData(typeof(GeneratedGuidRow), "INSERT INTO [KmGeneratedGuid] ([Id],[Label]) VALUES (@Id,@Label)")]
         public void Insert_leaves_out_server_keys_only(Type type, string expected)
         {
@@ -231,7 +231,7 @@ namespace cl2j.Database.Tests
         [InlineData(typeof(ServerLongRow), "[Id] bigint IDENTITY(1,1) PRIMARY KEY", false)]
         [InlineData(typeof(ServerGuidRow), "[Id] uniqueidentifier DEFAULT NEWID() PRIMARY KEY", false)]
         [InlineData(typeof(CallerIntRow), "[Id] int NOT NULL", true)]
-        [InlineData(typeof(SelfIntRow), "[Id] int NOT NULL", true)]
+        [InlineData(typeof(KeyCallerIntRow), "[Id] int NOT NULL", true)]
         [InlineData(typeof(GeneratedGuidRow), "[Id] uniqueidentifier NOT NULL", true)]
         [InlineData(typeof(GeneratedExplicitRow), "[Id] bigint NOT NULL", true)]
         public void Create_table_declares_a_key_by_its_source_and_type(Type type, string key, bool constraint)
@@ -248,13 +248,13 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_single_int_key_supplied_by_the_caller_is_created_without_identity()
         {
-            var text = Normalise(SqlServerBuilder().CreateTableStatement(typeof(SelfIntRow)).Text);
+            var text = Normalise(SqlServerBuilder().CreateTableStatement(typeof(KeyCallerIntRow)).Text);
 
             var expected =
-                "CREATE TABLE [KmSelfInt] \n" +
+                "CREATE TABLE [KmKeyCallerInt] \n" +
                 "(\n" +
                 "\t[Id] int NOT NULL\n" +
-                "\t,CONSTRAINT [PK_KmSelfInt] PRIMARY KEY ([Id])\n" +
+                "\t,CONSTRAINT [PK_KmKeyCallerInt] PRIMARY KEY ([Id])\n" +
                 "\t,[Label] varchar(20)\n" +
                 ")\n";
             Assert.Equal(expected, text);
@@ -565,8 +565,8 @@ namespace cl2j.Database.Tests
             public int LineNo { get; set; }
         }
 
-        [Table("KmSelfInt")]
-        private sealed class SelfIntRow
+        [Table("KmKeyCallerInt")]
+        private sealed class KeyCallerIntRow
         {
             [Column(IsKey = true, KeySource = KeySource.Caller)]
             public int Id { get; set; }
