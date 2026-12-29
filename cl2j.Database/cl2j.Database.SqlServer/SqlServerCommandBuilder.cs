@@ -1,5 +1,6 @@
 ﻿using System.Data.Common;
 using System.Globalization;
+using System.Numerics;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
@@ -41,6 +42,38 @@ namespace cl2j.Database.SqlServer
                 single.Parameters.Add(parameter);
 
             return single;
+        }
+
+        /// <summary>
+        ///     The <c>SELECT</c> of <c>QueryKeys</c>. SQL Server keeps a plan for each number of
+        ///     parameters, so beyond sixteen keys the list is rounded up by repeating its last key,
+        ///     which changes no row: at most an eighth more parameters than keys,
+        ///     never above <see cref="RelationalCommandBuilder.MaxKeysPerStatement"/>.
+        /// </summary>
+        public override TextStatement GetQueryByKeysStatement(TableDescriptor table, IEnumerable<object> values)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+
+            List<object> keys = [.. values];
+            var length = PaddedLength(keys.Count);
+            while (keys.Count < length)
+                keys.Add(keys[^1]);
+
+            return base.GetQueryByKeysStatement(table, keys);
+        }
+
+        //Up to 16 keys as they are, then eight lengths between a power of two and the next: at most an
+        //eighth of parameters more than asked, and 72 statements per table up to 2,000 keys.
+        private int PaddedLength(int count)
+        {
+            if (count <= 16)
+                return count;
+
+            var step = (int)BitOperations.RoundUpToPowerOf2((uint)count) / 16;
+            var length = Math.Min((count + step - 1) / step * step, MaxKeysPerStatement);
+
+            //A caller of its own may give more keys than one statement takes.
+            return Math.Max(length, count);
         }
 
         //The server compares parameter names by its collation, which takes more for one than case:

@@ -105,15 +105,19 @@ namespace cl2j.Database.Tests
 
             Assert.Equal(InterfaceMembers.Count, statements.Count);
             Assert.All(statements, statement => Assert.Equal(
-                LimitsOneRow(builder, statement.Name) ? builder : typeof(RelationalCommandBuilder),
+                WrittenByTheProvider(builder, statement.Name) ? builder : typeof(RelationalCommandBuilder),
                 builder.GetMethod(statement.Name, [.. statement.GetParameters().Select(p => p.ParameterType)])!.DeclaringType));
         }
 
-        //The one statement a provider writes itself: how its server is asked for a single row. It
-        //starts from the text of the table overload of GetQueryStatement, which is left to a derived
-        //builder.
-        private static bool LimitsOneRow(Type builder, string statement)
-            => statement == nameof(RelationalCommandBuilder.GetQuerySingleStatement) && builder != typeof(MySqlCommandBuilder);
+        //The statements a provider writes itself. A single row is asked of SQL Server and PostgreSQL
+        //starting from the text of the table overload of GetQueryStatement, which is left to a derived
+        //builder. SQL Server also rounds the number of keys before the base writes the IN list.
+        private static bool WrittenByTheProvider(Type builder, string statement) => statement switch
+        {
+            nameof(RelationalCommandBuilder.GetQuerySingleStatement) => builder != typeof(MySqlCommandBuilder),
+            nameof(RelationalCommandBuilder.GetQueryByKeysStatement) => builder == typeof(SqlServerCommandBuilder),
+            _ => false
+        };
 
         public static TheoryData<string> Providers => ["SqlServer", "MySql", "PostgreSql"];
 
