@@ -30,8 +30,19 @@ column.
 
 ## Strings are `varchar`, not `nvarchar`
 
-`string` and `char` columns are non-Unicode. A character outside the column collation (Windows-1252 by default)
-is stored as `?` or a look-alike, **with no error**. Declare a Unicode column when you need it:
+On SQL Server, `string` and `char` columns are non-Unicode. A character that the code page of the column collation
+(Windows-1252 by default) does not hold is stored as `?` or a look-alike, **with no error**. French accents are held
+by the default code page. Other alphabets, emoji and some accented letters are not: `ādmin` is stored as `admin`.
+
+On a key, or on a column you [`match`](insert-update-delete.md#upsert-and-insertifnotexists) on, the value you
+gave then no longer finds the row it wrote: `QueryKey` returns null. A second `Upsert` or `InsertIfNotExists` of the
+same value throws a duplicate key error when a unique index covers the column, and adds another row when none does.
+
+**The rule: a key or a `match` column whose values come from people is declared `TypeName = "nvarchar(n)"`.** A code
+or an identifier in ASCII stays `varchar`. An accented value that the code page holds is found on a `varchar` key,
+but the [column is converted and its index can be scanned](edge-cases.md#querying).
+
+Declare a Unicode column so:
 
 <!-- compiled: TypeMapping1 -->
 ```cs

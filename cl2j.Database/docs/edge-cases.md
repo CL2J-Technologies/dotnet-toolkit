@@ -63,6 +63,9 @@ whether it was observed against SQL Server 2022 while writing these docs (**obse
   (`TypeEdgeValueTests`). JSON columns are `nvarchar(max)` since 6.6.0 and keep non-Latin text; a table
   created before then keeps `varchar` until you migrate the column. See [JSON columns](json-columns.md#unicode).
   (`DefectFixTests`.)
+- **On SQL Server, a `varchar` key or `match` column does not find a value it could not hold**: declare it
+  `nvarchar` when its values come from people. See
+  [Type mapping](type-mapping.md#strings-are-varchar-not-nvarchar). (`SqlServerUpsertUnicodeTests`.)
 - **JSON writes every property**, including `0`/`false`/`null`, so a non-default initializer no longer wins on read
   (fixed in 6.6.0; rows written earlier are unchanged). See [JSON columns](json-columns.md#write-options).
 - **A JSON `null`** is the text `null` on `Insert` and SQL `NULL` on `BulkInsert`; both read back as `null`.

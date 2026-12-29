@@ -169,6 +169,9 @@ await subscribers.Upsert(subscriber, match: x => x.Email, insertOnly: x => x.Cre
 - **On SQL Server, declare a `varchar` column you match on**, as `Email` above: it is the type the
   library creates for a string. Undeclared, the value is compared as `nvarchar`, the index is scanned
   under range locks, and calls made at the same time can deadlock.
+- **On SQL Server, a column you match on whose values come from people is `TypeName = "nvarchar(n)"`**, not
+  `varchar`: a `varchar` column stores a character it does not hold as another one, and the same value no longer
+  finds its row ([which characters](type-mapping.md#strings-are-varchar-not-nvarchar)). The same goes for a string key.
 - **What an update writes:** every column except the primary key, the `match` columns and the
   `insertOnly` columns. When none is left, `Upsert` leaves the row as it is.
 - **A value the library generates** (see [Keys](keys.md#key-generators)) is kept when the key has one and

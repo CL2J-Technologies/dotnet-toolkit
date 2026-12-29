@@ -614,8 +614,8 @@ if (one is not null)
   holding any other character is sent as `nvarchar`: it reaches the server whole, and the column's collation says what
   it equals. See
   [Parameters and the plan cache](parameters-and-plan-cache.md).
-- On SQL Server, a `varchar` column stores what its code page holds: the server converts any other
-  character when the row is written, and the value given then no longer finds it. Declare such a key `TypeName = "nvarchar(n)"`.
+- On SQL Server, a key whose values come from people is declared `TypeName = "nvarchar(n)"`: a `varchar` column does
+  not hold every character ([which ones, and what happens](type-mapping.md#strings-are-varchar-not-nvarchar)).
 
 ## Limits
 

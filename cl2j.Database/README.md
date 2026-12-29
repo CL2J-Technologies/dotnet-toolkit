@@ -246,7 +246,7 @@ A string key a generator makes is a prefix and 32 hexadecimal characters, which 
 
 Three things to know:
 
-- **`string` and `char` columns are `varchar`, not `nvarchar`** (JSON columns are `nvarchar`). A character outside the column collation is stored as `?` with no error. Use `TypeName = "nvarchar(100)"` when you need Unicode.
+- **`string` and `char` columns are `varchar`, not `nvarchar`** (JSON columns are `nvarchar`). A character outside the column collation is stored as `?` or a look-alike, with no error. Use `TypeName = "nvarchar(100)"` when you need Unicode, and on a key or a `match` column whose values come from people ([which values](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-mapping.md#strings-are-varchar-not-nvarchar)).
 - **`Default` is appended to the DDL as `DEFAULT <value>`, but the library's own `Insert` never relies on it:** it sends every column the server does not supply, so a `null` property is written as `NULL`.
 - **A key of type `Guid` the server supplies is left to the server** (`DEFAULT NEWID()`): on `Insert`, a value set on the property is ignored.
 
