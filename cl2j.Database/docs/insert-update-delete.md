@@ -92,8 +92,8 @@ var id = await database.Table<Counter>().Insert<int>(new Counter { Label = "a" }
 
 ## Upsert and InsertIfNotExists
 
-Two operations write a row that may already be there, in one call that several connections can make at
-the same time:
+Since 7.1, two operations write a row that may already be there, in one call that several connections can
+make at the same time:
 
 | Call | The row is absent | The row is there |
 | --- | --- | --- |

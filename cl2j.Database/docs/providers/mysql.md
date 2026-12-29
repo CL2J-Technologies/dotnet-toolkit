@@ -166,6 +166,19 @@ choose one. A new key with the email of another row would overwrite that other r
 - A call on the database that the server ends with a deadlock (1213) is run again. On a session or in a
   transaction, the error reaches you.
 
+## Upgrading to 7.1 (MySqlConnector 3.1)
+
+cl2j.Database.MySql 7.1 depends on MySqlConnector 3.1.0, up from 3.0.0, which has security advisories. An
+application that referenced 3.1.0 itself to get the fix can drop that reference. What your application can notice:
+
+- With `SslMode=VerifyCA` or `VerifyFull`, an untrusted server certificate now fails the handshake. The
+  zero-configuration TLS of MariaDB needs `DeferCertificateValidation=True`.
+- With `SslMode=VerifyFull` and `SslCa`, a revoked certificate is rejected.
+- GSSAPI authentication is used only if `ServerSPN` is set or no password is given.
+- A command on a connection whose ambient transaction has completed now throws instead of running outside any
+  transaction.
+- `CertificatePassword` is removed from `ConnectionString` once the connection is open.
+
 ## Upgrading to 7.0 (MySqlConnector 3.0)
 
 cl2j.Database.MySql 7.0 depends on MySqlConnector 3.0, up from 2.6. No connection string default

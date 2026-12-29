@@ -85,7 +85,7 @@ bool there = await customers.Exists(new { Id = id });
   true. Write `WHERE [Name] IS NULL` yourself. (A `null` example object, `Query((object?)null)`, returns every
   row.)
 - `Exists` returns `true` when at least one row matches.
-- `QuerySingle` and `Exists` read one row: on SQL Server the statement the library writes starts with
+- `QuerySingle` and `Exists` read one row: since 7.1, on SQL Server the statement the library writes starts with
   `SELECT TOP (1)`, on PostgreSQL it ends with `LIMIT 1`. MySQL's text is that of `Query`. Without an
   `ORDER BY` the server chooses which of several matching rows comes first.
 - SQL you write is sent as written: `QuerySingle<T>(sql)` reads the first row of whatever the statement

@@ -183,7 +183,7 @@ assert something new, and a high number is not a reason to skip writing one.
 | Toolkit | the eleven other packages | `Directory.Build.props` (root) |
 | Database family | `cl2j.Database`, `.SqlServer`, `.MySql`, `.PostgreSql`, `.SqlServer.Maintenance` | `cl2j.Database/Directory.Build.props` |
 
-The toolkit line is 7.0.0 and the Database family 7.0.0 for that release. To release: bump the
+The toolkit line is 7.1.0 and the Database family 7.1.0 for that release. To release: bump the
 number of each line that changed, commit to `main`, and the workflow publishes. `--skip-duplicate`
 makes a family number that did not move a no-op, so a toolkit-only release does not republish the
 Database packages.

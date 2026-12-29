@@ -2,7 +2,8 @@
 
 Package `cl2j.Database.SqlServer.Maintenance` refreshes the statistics that need it and rebuilds the half-empty
 indexes, within a time budget. It is for a database with no agent to schedule that work, such as Azure SQL
-Database. It runs nothing by itself: the application calls it, from a timer or a background service.
+Database. It runs nothing by itself: the application calls it, from a timer or a background service. The package
+is new in 7.1.
 
 ## What it does, and does not
 

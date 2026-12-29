@@ -30,7 +30,7 @@ actually caches. What a value reaches is tested on the three servers by `KeyChar
 ## Lists of keys
 
 `QueryKeys` writes one parameter per key, so each number of keys would be another statement, with a plan of its own.
-On SQL Server the library rounds the list up by repeating its last key, which changes no row:
+On SQL Server, since 7.1, the library rounds the list up by repeating its last key, which changes no row:
 
 | Keys asked for | Parameters sent |
 |---|---|
@@ -61,7 +61,7 @@ declared `varchar`, and the server converts it. A column can have a collation th
 another code page), while a `varchar` parameter is encoded in the code page of the database: what that page does not
 hold would be stored as `?`.
 
-**A value outside ASCII is sent as `nvarchar`**, for a key as for a filter. A `varchar` parameter holds only what the
+**Since 7.1, a value outside ASCII is sent as `nvarchar`**, for a key as for a filter. A `varchar` parameter holds only what the
 code page of the database does, which the library does not know; every code page holds ASCII. The server then compares
 the value whole, by converting the column: with the collation of the SQL Server the tests run on
 (`SQL_Latin1_General_CP1_CI_AS`), that lookup scans the index instead of seeking it

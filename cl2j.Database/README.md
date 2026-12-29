@@ -406,6 +406,20 @@ public class Ticket
 
 Keep the generated length within the column `Length`. Each database has its own instance of a generator. [Keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/keys.md#key-generators) has the rules: where the instance comes from, generators of other key types and typed ids.
 
+# Upgrading from 7.0 to 7.1
+
+No signature of 7.0 was removed or changed. Move every `cl2j.*` reference to 7.1.0 together. What can behave
+differently:
+
+- **SQL Server**: on a key or a `varchar` column, a string holding a character outside ASCII is now compared as
+  `nvarchar`, so that it matches only its own row, and the index of the column may be scanned. Declare `nvarchar`
+  a column whose values are often accented.
+- `Exists(filter)` and `QuerySingle(filter)` ask for one row.
+- **MySQL**: the driver moves to [MySqlConnector 3.1](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/mysql.md#upgrading-to-71-mysqlconnector-31).
+
+The [release notes](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/docs/releases/7.1.0.md) give the
+whole list.
+
 # Migrating to 7.0
 
 7.0 removes the surface that 6.x offered twice, and breaks cleanly: no `[Obsolete]` shims, a removed member fails to compile. In short:
