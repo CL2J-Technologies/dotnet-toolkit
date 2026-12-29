@@ -126,14 +126,15 @@ namespace cl2j.Database.SqlServer.Maintenance
             var row = await database.QuerySingle<MeasureRow>(
                 """
                 SELECT SUM(s.avg_page_space_used_in_percent * s.page_count) / SUM(s.page_count) AS FullnessPercent,
-                    SUM(s.avg_record_size_in_bytes * s.page_count) / SUM(s.page_count) AS AverageRowBytes
+                    SUM(s.avg_record_size_in_bytes * s.page_count) / SUM(s.page_count) AS AverageRowBytes,
+                    MIN(s.min_record_size_in_bytes) AS SmallestRowBytes, MAX(s.max_record_size_in_bytes) AS LargestRowBytes
                 FROM sys.indexes i
                 CROSS APPLY sys.dm_db_index_physical_stats(DB_ID(), i.object_id, i.index_id, NULL, 'SAMPLED') s
                 WHERE i.object_id = OBJECT_ID(@Table) AND i.name = @Index AND s.index_level = 0 AND s.alloc_unit_type_desc = 'IN_ROW_DATA'
                 HAVING SUM(s.page_count) > 0
                 """, new { Table = Quoted(index.Schema, index.Table), Index = index.Name }, cancellationToken);
 
-            return row is null ? null : new IndexFacts(index, row.FullnessPercent, row.AverageRowBytes);
+            return row is null ? null : new IndexFacts(index, row.FullnessPercent, row.AverageRowBytes, row.SmallestRowBytes, row.LargestRowBytes);
         }
 
         public Task UpdateStatistic(StatisticFacts statistic, bool fullScan, CancellationToken cancellationToken)
@@ -236,6 +237,8 @@ namespace cl2j.Database.SqlServer.Maintenance
         {
             public double FullnessPercent { get; set; }
             public double AverageRowBytes { get; set; }
+            public int SmallestRowBytes { get; set; }
+            public int LargestRowBytes { get; set; }
         }
     }
 }

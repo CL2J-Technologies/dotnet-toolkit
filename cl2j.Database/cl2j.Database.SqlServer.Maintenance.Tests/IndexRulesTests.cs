@@ -47,6 +47,30 @@ namespace cl2j.Database.SqlServer.Maintenance.Tests
             Assert.False(IndexRules.IsDue(Facts(IndexRules.ReachableFullness(100, 70), fillFactor: 70), options));
         }
 
+        //Rows of different sizes leave room unused where a long one does not fit after short ones.
+        [Theory]
+        //Half of the difference of the sizes.
+        [InlineData(3600, 3000, 4200, 82.5, 82.7)]
+        //No more than a size between the average and the longest, when a few rows are long.
+        [InlineData(288, 115, 7015, 72.3, 72.6)]
+        //No more than a quarter of a page.
+        [InlineData(3500, 500, 6500, 64.9, 65.1)]
+        public void The_fullness_a_rebuild_can_reach_is_lower_for_rows_of_varying_width(double average, double smallest, double largest, double atLeast, double atMost)
+        {
+            var index = new IndexFacts(Size(), atLeast, average, smallest, largest);
+            var threshold = 75 / 90.0;
+
+            Assert.False(IndexRules.IsDue(index with { FullnessPercent = threshold * atMost }, options));
+            Assert.True(IndexRules.IsDue(index with { FullnessPercent = threshold * atLeast - 0.01 }, options));
+        }
+
+        [Fact]
+        public void A_fill_factor_above_that_of_the_options_does_not_raise_the_threshold()
+        {
+            Assert.True(IndexRules.IsDue(Facts(74.9, fillFactor: 100), options));
+            Assert.False(IndexRules.IsDue(Facts(75, fillFactor: 100), options));
+        }
+
         [Theory]
         [InlineData(3000)]
         [InlineData(5000)]

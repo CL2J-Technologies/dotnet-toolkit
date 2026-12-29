@@ -16,11 +16,25 @@ namespace cl2j.Database.SqlServer.Maintenance.IntegrationTests.DocumentationSamp
         //Six fields, the first being the seconds. The times are UTC.
         [Function("UpdateStatistics")]
         public async Task Statistics([TimerTrigger("0 0 6 * * *")] TimerInfo timer, CancellationToken cancellationToken)
-            => logger.LogReport(await maintenance.UpdateStatistics(cancellationToken));
+        {
+            if (!Missed(timer))
+                logger.LogReport(await maintenance.UpdateStatistics(cancellationToken));
+        }
 
         [Function("RebuildIndexes")]
         public async Task Indexes([TimerTrigger("0 30 6 * * *")] TimerInfo timer, CancellationToken cancellationToken)
-            => logger.LogReport(await maintenance.RebuildIndexes(cancellationToken));
+        {
+            if (!Missed(timer))
+                logger.LogReport(await maintenance.RebuildIndexes(cancellationToken));
+        }
+
+        //A run made late, the application having been stopped at its hour, would work in the day.
+        private bool Missed(TimerInfo timer)
+        {
+            if (timer.IsPastDue)
+                logger.LogWarning("A maintenance run was missed: nothing is done until the next one.");
+            return timer.IsPastDue;
+        }
     }
     //end sample
 
@@ -161,21 +175,38 @@ namespace cl2j.Database.SqlServer.Maintenance.IntegrationTests.DocumentationSamp
             var log = new RecordingLogger<NightlyMaintenance>();
             var functions = new NightlyMaintenance(provider.GetRequiredService<ISqlServerMaintenance>(), log);
 
-            await functions.Statistics(null!, Token);
-            await functions.Indexes(null!, Token);
+            await functions.Statistics(new TimerInfo(), Token);
+            await functions.Indexes(new TimerInfo(), Token);
 
-            Assert.Equal(2, log.Count);
+            Assert.Equal([LogLevel.Information, LogLevel.Information], log.Levels);
+        }
+
+        [Fact]
+        public async Task The_timer_function_leaves_a_missed_run_to_the_next_one()
+        {
+            var services = new ServiceCollection();
+            //A database that cannot be reached: a pass that started would throw.
+            const string nowhere = "Server=127.0.0.1,1;Database=none;User Id=none;Password=none;Connect Timeout=1";
+            Samples.Registration(services, nowhere, nowhere);
+            await using var provider = services.BuildServiceProvider();
+            var log = new RecordingLogger<NightlyMaintenance>();
+            var functions = new NightlyMaintenance(provider.GetRequiredService<ISqlServerMaintenance>(), log);
+
+            await functions.Statistics(new TimerInfo { IsPastDue = true }, Token);
+            await functions.Indexes(new TimerInfo { IsPastDue = true }, Token);
+
+            Assert.Equal([LogLevel.Warning, LogLevel.Warning], log.Levels);
         }
 
         private sealed class RecordingLogger<T> : ILogger<T>
         {
-            public int Count { get; private set; }
+            public List<LogLevel> Levels { get; } = [];
 
             public IDisposable? BeginScope<TState>(TState state) where TState : notnull => NullLogger.Instance.BeginScope(state);
 
             public bool IsEnabled(LogLevel logLevel) => true;
 
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Count++;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Levels.Add(logLevel);
         }
     }
 }

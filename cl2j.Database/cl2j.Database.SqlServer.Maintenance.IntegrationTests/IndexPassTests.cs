@@ -80,6 +80,67 @@ namespace cl2j.Database.SqlServer.Maintenance.IntegrationTests
             Assert.Equal(2, second.Examined);
         }
 
+        [Theory]
+        //Rows of 500 to 6,500 bytes in no order.
+        [InlineData(3000, "500 + CONVERT(int, SUBSTRING(HASHBYTES('MD5', CONVERT(varchar(10), id)), 1, 3)) % 6000")]
+        //One row of 7,000 bytes for 39 of 100 bytes: each long one ends the page before it early.
+        [InlineData(8000, "CASE WHEN id % 40 = 0 THEN 7000 ELSE 100 END")]
+        public async Task A_second_pass_on_rows_of_varying_width_rebuilds_nothing(int rows, string width)
+        {
+            var database = await server.CreateDatabase();
+            await database.Execute(
+                "CREATE TABLE dbo.mixed (id int NOT NULL CONSTRAINT pk_mixed PRIMARY KEY, filler varchar(7000) NOT NULL)",
+                $"INSERT dbo.mixed SELECT TOP ({rows}) ROW_NUMBER() OVER (ORDER BY (SELECT 1)), REPLICATE(CONVERT(varchar(max), 'a'), 7000) FROM sys.all_columns a CROSS JOIN sys.all_columns b",
+                //Every row had a page of its own: the rows shrink where they are, and the first pass has work to do.
+                $"UPDATE dbo.mixed SET filler = REPLICATE(CONVERT(varchar(max), 'a'), {width})");
+            var maintenance = Passes.Maintenance(database.ConnectionString);
+
+            var first = await maintenance.RebuildIndexes(Token);
+            var reached = await database.Fullness("dbo.mixed");
+            var second = await maintenance.RebuildIndexes(Token);
+
+            Assert.Equal([("mixed", "pk_mixed", Done)], Passes.Outcomes(first));
+            //Under the 74 percent that rows of one width would be held to.
+            Assert.InRange(reached, 55, 74);
+            Assert.Empty(second.Operations);
+        }
+
+        [Theory]
+        [InlineData(1024)]
+        [InlineData(1)]
+        public async Task A_statistic_that_is_not_recomputed_or_is_incremental_stays_so(int fullScanMaxSizeMB)
+        {
+            var database = await server.CreateDatabase();
+            await database.Execute(
+                "CREATE PARTITION FUNCTION pf (int) AS RANGE RIGHT FOR VALUES (1001)",
+                "CREATE PARTITION SCHEME ps AS PARTITION pf ALL TO ([PRIMARY])",
+                "CREATE TABLE dbo.part (id int NOT NULL, v int NOT NULL DEFAULT 0, filler varchar(400) NOT NULL) ON ps(id)",
+                "CREATE CLUSTERED INDEX cix ON dbo.part (id) WITH (STATISTICS_INCREMENTAL = ON) ON ps(id)",
+                "INSERT dbo.part (id, filler) SELECT TOP (8000) ROW_NUMBER() OVER (ORDER BY (SELECT 1)), REPLICATE('a', 400) FROM sys.all_columns a CROSS JOIN sys.all_columns b",
+                "CREATE STATISTICS by_value ON dbo.part (v) WITH INCREMENTAL = ON",
+                "CREATE STATISTICS frozen ON dbo.part (filler) WITH NORECOMPUTE",
+                "CREATE TABLE dbo.kept (id int NOT NULL, filler varchar(400) NOT NULL)",
+                "CREATE CLUSTERED INDEX cix ON dbo.kept (id) WITH (STATISTICS_NORECOMPUTE = ON)",
+                "INSERT dbo.kept SELECT TOP (2000) ROW_NUMBER() OVER (ORDER BY (SELECT 1)), REPLICATE('a', 400) FROM sys.all_columns",
+                "UPDATE STATISTICS dbo.part cix WITH FULLSCAN, INCREMENTAL = ON",
+                "UPDATE dbo.part SET filler = REPLICATE('a', 150), v = id",
+                "UPDATE dbo.kept SET filler = REPLICATE('a', 150)");
+            const string settings = "SELECT STRING_AGG(CONCAT(OBJECT_NAME(object_id), '.', name, ':', no_recompute, is_incremental), ' ') WITHIN GROUP (ORDER BY OBJECT_NAME(object_id), name) FROM sys.stats WHERE auto_created = 0 AND OBJECTPROPERTY(object_id, 'IsUserTable') = 1";
+            var before = await database.Scalar<string>(settings);
+            Assert.Equal("kept.cix:10 part.by_value:01 part.cix:01 part.frozen:10", before);
+            var maintenance = Passes.Maintenance(database.ConnectionString, o => o.StatisticsFullScanMaxSizeMB = fullScanMaxSizeMB);
+
+            var rebuilt = await maintenance.RebuildIndexes(Token);
+            var afterRebuild = await database.Scalar<string>(settings);
+            await database.Execute("UPDATE dbo.part SET id = id + 1, v = v + 1, filler = REPLICATE('b', 150)", "UPDATE dbo.kept SET id = id + 1, filler = REPLICATE('b', 150)");
+            var updated = await maintenance.UpdateStatistics(Token);
+
+            Assert.All(rebuilt.Operations.Concat(updated.Operations), o => Assert.Equal((Done, null), (o.Outcome, o.Error?.Message)));
+            Assert.Equal((2, 4), (rebuilt.Operations.Count, updated.Operations.Count));
+            Assert.Equal(before, afterRebuild);
+            Assert.Equal(before, await database.Scalar<string>(settings));
+        }
+
         [Fact]
         public async Task A_rebuild_behind_a_long_read_gives_up_and_other_reads_go_on()
         {
@@ -221,6 +282,8 @@ namespace cl2j.Database.SqlServer.Maintenance.IntegrationTests
 
             Assert.Equal([("good", "pk_good", Done), ("old", "pk_old", MaintenanceOutcome.Failed)], Passes.Outcomes(report));
             Assert.NotNull(report.Operations.Single(o => o.Table == "old").Error);
+            //The lock is free after a failure.
+            Assert.Equal(MaintenancePassStatus.Completed, (await Passes.Maintenance(database.ConnectionString).RebuildIndexes(Token)).Status);
         }
 
         [Fact]

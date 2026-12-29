@@ -13,7 +13,7 @@ namespace cl2j.Database.SqlServer.Maintenance
     //FillFactor 0: none of its own.
     internal sealed record IndexSize(string Schema, string Table, string Name, long Pages, int FillFactor);
 
-    internal sealed record IndexFacts(IndexSize Index, double FullnessPercent, double AverageRowBytes);
+    internal sealed record IndexFacts(IndexSize Index, double FullnessPercent, double AverageRowBytes, double SmallestRowBytes = 0, double LargestRowBytes = 0);
 
     //A table the login lacks the rights on. Pages are those of the table.
     internal sealed record RefusedTable(string Schema, string Table, long Pages);

@@ -47,8 +47,8 @@ namespace cl2j.Database.SqlServer.Maintenance
 
         /// <summary>
         ///     An index whose pages are filled below this percentage is rebuilt. The limit is lowered
-        ///     for an index that cannot reach <see cref="IndexFillFactor"/>: one with a fill factor of
-        ///     its own, or with wide rows.
+        ///     for an index that cannot reach <see cref="IndexFillFactor"/>: one with a lower fill factor
+        ///     of its own, with wide rows, or with rows of very different sizes. It is never raised.
         /// </summary>
         public int IndexMinFullnessPercent { get; set; } = 75;
 

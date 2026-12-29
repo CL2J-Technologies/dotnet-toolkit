@@ -89,11 +89,25 @@ public class NightlyMaintenance(ISqlServerMaintenance maintenance, ILogger<Night
     //Six fields, the first being the seconds. The times are UTC.
     [Function("UpdateStatistics")]
     public async Task Statistics([TimerTrigger("0 0 6 * * *")] TimerInfo timer, CancellationToken cancellationToken)
-        => logger.LogReport(await maintenance.UpdateStatistics(cancellationToken));
+    {
+        if (!Missed(timer))
+            logger.LogReport(await maintenance.UpdateStatistics(cancellationToken));
+    }
 
     [Function("RebuildIndexes")]
     public async Task Indexes([TimerTrigger("0 30 6 * * *")] TimerInfo timer, CancellationToken cancellationToken)
-        => logger.LogReport(await maintenance.RebuildIndexes(cancellationToken));
+    {
+        if (!Missed(timer))
+            logger.LogReport(await maintenance.RebuildIndexes(cancellationToken));
+    }
+
+    //A run made late, the application having been stopped at its hour, would work in the day.
+    private bool Missed(TimerInfo timer)
+    {
+        if (timer.IsPastDue)
+            logger.LogWarning("A maintenance run was missed: nothing is done until the next one.");
+        return timer.IsPastDue;
+    }
 }
 ```
 
@@ -122,9 +136,12 @@ public static class MaintenanceLog
   Consumption or Flex Consumption plan: there, write the UTC time.
 - **First run.** The first occurrence after the deployment: leave `RunOnStartup` unset, or each restart starts a pass
   in the middle of the day.
+- **Missed run.** When the application was stopped at the hour of a run, the timer makes it up at the next start. The
+  sample leaves it to the next night.
 - **Function timeout.** The function must outlive the budget, 25 minutes by default. Set `functionTimeout` in
-  `host.json` to `00:30:00`. A Consumption plan stops at 10 minutes: set `TimeBudget` to 8 minutes there, and
-  `IndexLockWait` to 1 minute.
+  `host.json` to `00:30:00`. A Consumption plan stops a function after 5 minutes unless told otherwise, and 10
+  minutes at most: set `functionTimeout` to `00:10:00` there, `TimeBudget` to 8 minutes, and `IndexLockWait` to
+  1 minute.
 
 ## Background service
 
@@ -209,6 +226,9 @@ A rebuild is started only if its estimate plus `IndexLockWait` fits in the time 
 A rebuilt index keeps the fill factor it was rebuilt with: it then has one of its own, and a later change of
 `IndexFillFactor` does not reach it.
 
+A rebuild cannot always fill the pages to the fill factor: wide rows, or rows of very different sizes, leave room
+unused. `IndexMinFullnessPercent` is lowered for such an index, and never raised.
+
 Keep `IndexMinPages` well above a few hundred. A parallel rebuild leaves some pages part filled, about one per
 processor, mostly on tables with `xml`, spatial or `max` columns. On a tiny index that is enough to make it due
 again at every pass.
@@ -244,6 +264,9 @@ makes it rebuild offline instead.
 `UpdateStatistics` and `DryRun` work on every edition.
 
 ## Limits
+
+- An index whose rows differ extremely in size, a few very long ones among many short ones, may still be rebuilt at
+  every pass: how full a rebuild leaves it cannot be told in advance.
 
 - The clustered index of a table with an `image`, `text` or `ntext` column cannot be rebuilt online: when due, it is
   reported `Failed` at every pass.

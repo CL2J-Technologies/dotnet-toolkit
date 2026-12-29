@@ -405,6 +405,40 @@ namespace cl2j.Database.SqlServer.Maintenance.Tests
         }
 
         [Fact]
+        public async Task A_pass_that_fails_frees_the_lock()
+        {
+            store.OnList = _ => Task.FromException(new InvalidTimeZoneException("broken"));
+
+            await Assert.ThrowsAsync<InvalidTimeZoneException>(() => Maintenance.UpdateStatistics(Token));
+
+            Assert.Equal(["rights", "lock", "statistics", "release"], store.Calls);
+        }
+
+        //A timer may fire a few milliseconds before the clock says its time has come.
+        [Fact]
+        public async Task A_measure_cut_a_moment_before_half_of_the_budget_has_not_failed()
+        {
+            var early = new EarlyTimers(TimeSpan.FromMilliseconds(15));
+            store.Indexes.Add(Index("a"));
+            store.OnMeasure = (_, token) =>
+            {
+                early.Advance(options.TimeBudget / 2 - TimeSpan.FromMilliseconds(10));
+                token.ThrowIfCancellationRequested();
+                return Task.FromResult<IndexFacts?>(null);
+            };
+
+            var report = await new SqlServerMaintenance(options, store, early, log).RebuildIndexes(Token);
+
+            Assert.Equal((MaintenancePassStatus.TimeBudgetReached, 0, 0), (report.Status, report.Examined, report.Operations.Count));
+        }
+
+        private sealed class EarlyTimers(TimeSpan lead) : FakeTimeProvider
+        {
+            public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+                => base.CreateTimer(callback, state, dueTime > lead ? dueTime - lead : dueTime, period);
+        }
+
+        [Fact]
         public async Task A_database_that_cannot_be_read_throws()
         {
             store.OnRights = _ => Task.FromException(new InvalidTimeZoneException("unreachable"));

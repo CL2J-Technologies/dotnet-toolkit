@@ -126,7 +126,8 @@ namespace cl2j.Database.SqlServer.Maintenance
                 }
                 catch (Exception exception) when (!caller.IsCancellationRequested)
                 {
-                    if (pass.Elapsed >= half)
+                    //The timer may fire a moment before the clock reaches half of the budget.
+                    if (limit.IsCancellationRequested || pass.Elapsed >= half)
                     {
                         pass.LeaveSome();
                         break;
