@@ -26,6 +26,9 @@ namespace cl2j.Database.Descriptors
         /// <summary>Set when <see cref="Name"/> can be the name of a parameter as it is.</summary>
         internal bool KeepsName { get; set; }
 
+        //The second parameter of a column that an upsert matches on, given with the first.
+        internal string? SearchName { get; set; }
+
         //What a parameter object of raw SQL is bound under. The caller wrote the names of its
         //properties in the SQL, so a name stays even where another differs by case alone.
         //A convention renames the column, never a parameter the caller wrote in SQL.

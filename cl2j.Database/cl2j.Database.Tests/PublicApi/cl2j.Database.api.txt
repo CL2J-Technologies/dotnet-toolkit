@@ -179,6 +179,7 @@ method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.Data
 method public static cl2j.Database.Descriptors.TableDescriptor cl2j.Database.Descriptors.TableDescriptorFactory.Create(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
 method public static cl2j.Database.Helpers.DbRowReader<T> cl2j.Database.Helpers.DbReaderExtensions.GetRowReader<T>(cl2j.Database.Descriptors.TableDescriptor tableDescriptor)
 method public static float cl2j.Database.Helpers.DbReaderValues.ToSingle(object value)
+method public static string cl2j.Database.CommandBuilders.UpsertDescriptor.SearchParameterName(cl2j.Database.Descriptors.ColumnDescriptor column)
 method public static string cl2j.Database.Configuration.NamingConventions.SnakeCase(string name)
 method public static void cl2j.Database.Helpers.GeneratedDbReaders.Register<T>(string shape, string[] columnNames, System.Func<System.Data.Common.DbDataReader, int[], object?[]?, T> read)
 method public string cl2j.Database.Descriptors.IDatabaseFormatter.FormatColumnName(string name)
@@ -226,6 +227,9 @@ property public Microsoft.Extensions.Logging.LogLevel cl2j.Database.Databases.Da
 property public Microsoft.Extensions.Logging.LogLevel cl2j.Database.Databases.DatabaseOptions.TraceLevel { get; set; }
 property public System.Collections.Generic.IList<cl2j.Database.CommandBuilders.StatementParameter> cl2j.Database.CommandBuilders.TextStatement.Parameters { get; }
 property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.CommandBuilders.BulkWrite.Columns { get; }
+property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.CommandBuilders.UpsertDescriptor.Insert { get; }
+property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.CommandBuilders.UpsertDescriptor.Match { get; }
+property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.CommandBuilders.UpsertDescriptor.Update { get; }
 property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.Descriptors.TableDescriptor.Columns { get; init; }
 property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.Descriptors.TableDescriptor.Keys { get; init; }
 property public System.Collections.Generic.IReadOnlyList<string> cl2j.Database.Helpers.DbRowReader<T>.ColumnNames { get; }
@@ -242,6 +246,7 @@ property public System.Type cl2j.Database.Keys.KeyGenerator<TKey>.KeyType { get;
 property public System.Type? cl2j.Database.DataAnnotations.ColumnAttribute.KeyGenerator { get; set; }
 property public abstract System.Type cl2j.Database.TypeHandlers.TypeHandler.ClrType { get; }
 property public abstract System.Type cl2j.Database.TypeHandlers.TypeHandler.StoredType { get; }
+property public bool cl2j.Database.CommandBuilders.UpsertDescriptor.MatchesKey { get; }
 property public bool cl2j.Database.DataAnnotations.ColumnAttribute.IsKey { get; set; }
 property public bool cl2j.Database.DataAnnotations.ColumnAttribute.Json { get; set; }
 property public bool cl2j.Database.DataAnnotations.ColumnAttribute.Required { get; set; }
@@ -257,6 +262,7 @@ property public cl2j.Database.Descriptors.IDatabaseFormatter cl2j.Database.Comma
 property public cl2j.Database.Descriptors.IDatabaseFormatter cl2j.Database.CommandBuilders.RelationalCommandBuilder.DatabaseFormatter { get; }
 property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.BulkWrite.Table { get; }
 property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.TextStatement.TableDescriptor { get; set; }
+property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.UpsertDescriptor.Table { get; }
 property public cl2j.Database.Keys.IKeyGenerator? cl2j.Database.Descriptors.ColumnDescriptor.KeyGenerator { get; }
 property public cl2j.Database.Keys.KeyOrdering cl2j.Database.DataAnnotations.ColumnAttribute.KeyOrdering { get; set; }
 property public cl2j.Database.Keys.KeyOrdering cl2j.Database.Keys.PrefixedStringKeyGenerator.Ordering { get; }
@@ -338,6 +344,7 @@ type public readonly record struct cl2j.Database.AnsiString : System.IEquatable<
 type public ref struct cl2j.Database.SqlInterpolatedStringHandler
 type public sealed class cl2j.Database.CommandBuilders.BulkWrite
 type public sealed class cl2j.Database.CommandBuilders.StatementParameter
+type public sealed class cl2j.Database.CommandBuilders.UpsertDescriptor
 type public sealed class cl2j.Database.Configuration.ColumnBuilder<T> where T : class
 type public sealed class cl2j.Database.Configuration.ConventionsBuilder
 type public sealed class cl2j.Database.Configuration.EntityBuilder<T> where T : class
