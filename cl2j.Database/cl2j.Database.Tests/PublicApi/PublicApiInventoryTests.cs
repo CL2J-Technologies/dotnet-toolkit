@@ -21,6 +21,7 @@ namespace cl2j.Database.Tests.PublicApi
         [InlineData("cl2j.Database.SqlServer")]
         [InlineData("cl2j.Database.MySql")]
         [InlineData("cl2j.Database.PostgreSql")]
+        [InlineData("cl2j.Database.SqlServer.Maintenance")]
         public void Each_assembly_matches_its_checked_in_public_api(string assemblyName)
         {
             var fileName = assemblyName + ".api.txt";

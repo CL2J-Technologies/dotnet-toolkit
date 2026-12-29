@@ -8,6 +8,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The attributes of the timer function sample of the documentation page. -->
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Core" Version="2.52.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Timer" Version="4.3.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.1" />
     <PackageReference Include="Testcontainers.MsSql" Version="4.17.0" />

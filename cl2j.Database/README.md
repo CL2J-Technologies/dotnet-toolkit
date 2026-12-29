@@ -69,6 +69,8 @@ Install-Package cl2j.Database.SqlServer   # or cl2j.Database.MySql, or cl2j.Data
   | `cl2j.Database.MySql` | MySQL 8.0 or later | `MySqlConnector` | [MySQL provider](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/mysql.md) |
   | `cl2j.Database.PostgreSql` | PostgreSQL 13 or later | `Npgsql` | [PostgreSQL provider](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/postgresql.md) |
 
+- Optional, for SQL Server and Azure SQL Database: [`cl2j.Database.SqlServer.Maintenance`](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/sqlserver-maintenance.md) refreshes stale statistics and rebuilds half-empty indexes within a time budget, for a database with no agent to schedule that work.
+
   The examples below use SQL Server; the provider pages show the same wiring for the other two. To write another provider, see [Implementing a provider](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/implementing-a-provider.md); a related engine can be supported by [deriving one of these three](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/implementing-a-provider.md#a-related-engine-derive-a-provider) and overriding what differs.
 - Target framework: `net10.0`. It replaces `cl2j.DataStore.Database-deprecated` (see [Migrating](#migrating-from-cl2jdatastoredatabase-deprecated)).
 
