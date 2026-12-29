@@ -12,6 +12,10 @@ name: Publish NuGet Packages
 # The build and test steps below stay: this workflow must never pack an artifact it has not
 # compiled and tested itself. ci.yml having passed on the pull request is not a substitute — main
 # can differ from the branch that was reviewed.
+#
+# Once the packages are pushed, a second job creates the tag and the GitHub release of the version,
+# with docs/releases/<version>.md as its notes (CONTRIBUTING.md, Releases). Writing to the
+# repository is that job's right alone: the one that can publish to NuGet.org only reads it.
 on:
   push:
     branches: [main]
@@ -59,3 +63,31 @@ jobs:
         run: dotnet nuget push ./artifacts/*.nupkg --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
     env:
       DOTNET_NOLOGO: true
+
+  release:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Creates the tag and the release.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The script looks for the tag of the version: a shallow checkout has none.
+          fetch-depth: 0
+
+      # When the tag exists there is nothing to do, so a merge that brings no new version, or a
+      # run started again, changes nothing.
+      - name: Release notes
+        id: notes
+        run: node .github/scripts/release-notes.mjs
+
+      - name: Create the release
+        if: steps.notes.outputs.action == 'create'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.notes.outputs.tag }}
+          TITLE: ${{ steps.notes.outputs.version }}
+          NOTES: ${{ steps.notes.outputs.notes }}
+          TARGET: ${{ github.sha }}
+        run: gh release create "$TAG" --title "$TITLE" --target "$TARGET" --notes-file "$NOTES"
