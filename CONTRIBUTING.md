@@ -187,6 +187,41 @@ branch, where the family number is settled in the release PR.
 It only compares the family number with the base branch's; it cannot know whether the bump is the
 right size, which stays the reviewer's call.
 
+### Releases
+
+Every version has a GitHub release, and nobody creates it by hand: after `publish.yml` has pushed
+the packages to NuGet.org, its `release` job creates the tag `v<version>` on the published commit
+and the release, titled `<version>`.
+
+**One tag covers both lines.** The version of a release is the higher of the two. A release
+therefore raises that number: a bump of the lower line alone, which stays at or under it, finds the
+tag already there and creates nothing.
+
+**The notes are `docs/releases/<version>.md`**, in English, written in the release pull request and
+reviewed with it. They are for the people who use the packages:
+
+- what is new;
+- breaking changes;
+- bugs fixed;
+- known issues.
+
+Their links point to the tag (`.../blob/v<version>/...`), not to a branch, so that they still show
+that version later. Internal checks (test runs, coverage, review results) stay in the pull request.
+
+To make a release:
+
+1. Bump `<Version>` in each line that changed.
+2. Write `docs/releases/<version>.md`. `ci.yml` fails a pull request into `main` whose version has
+   no tag and no notes, or empty ones.
+3. Merge into `main`. `publish.yml` publishes, then creates the tag and the release.
+
+If the `release` job fails, run the failed job again before anything else is merged into `main`:
+a later run would put the tag on its own commit. A merge that brings no new version, and a run
+started again once the release exists, create nothing.
+
+`.github/scripts/release-notes.mjs` makes these decisions; its tests are in
+`release-notes.test.mjs` (`node --test`).
+
 ### Why shared, and not per package
 
 `dotnet pack` turns each `ProjectReference` into a `PackageReference` at the referenced project's
