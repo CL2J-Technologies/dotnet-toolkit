@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using cl2j.Database.CommandBuilders;
 using Microsoft.Extensions.Logging;
 
@@ -45,5 +46,15 @@ namespace cl2j.Database.Databases
 
         /// <summary>Writes <paramref name="text"/> to the logger, at the trace level of the options.</summary>
         public void Trace(string text) => Logger.Log(Options.TraceLevel, text);
+
+        /// <summary>
+        ///     Writes an interpolated text to the logger, at the trace level of the options. The text is
+        ///     only built, and its values only formatted, when the logger takes that level.
+        /// </summary>
+        public void Trace([InterpolatedStringHandlerArgument("")] ref TraceText text)
+        {
+            if (text.Enabled)
+                Trace(text.ToStringAndClear());
+        }
     }
 }

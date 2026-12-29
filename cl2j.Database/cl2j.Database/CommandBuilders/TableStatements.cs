@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
@@ -7,14 +8,23 @@ using cl2j.Database.Exceptions;
 namespace cl2j.Database.CommandBuilders
 {
     /// <summary>
-    ///     The statements one view builds, for the command builder that serves its connections.
+    ///     The statements one view uses, for the command builder that serves its connections. Those of
+    ///     the default table of a type are kept per command builder, so every view of that type shares
+    ///     them; those of a table named at run time are the view's own.
     /// </summary>
     internal sealed class ViewStatements(Type type, TableName? table)
     {
+        //Weak on the builder: a collected builder takes its statements with it.
+        private static readonly ConditionalWeakTable<ICommandBuilder, ConcurrentDictionary<Type, TableStatements>> DefaultTables = new();
+
         private TableStatements? statements;
 
         public TableStatements For(ICommandBuilder commandBuilder)
         {
+            if (table is null)
+                return DefaultTables.GetValue(commandBuilder, static _ => new())
+                    .GetOrAdd(type, static (key, builder) => new TableStatements(builder, key, null), commandBuilder);
+
             var current = Volatile.Read(ref statements);
             if (current is null || !ReferenceEquals(current.CommandBuilder, commandBuilder))
             {
@@ -28,8 +38,8 @@ namespace cl2j.Database.CommandBuilders
 
     /// <summary>
     ///     The statements of one type in one table, each built when first asked for and kept for as
-    ///     long as the view is. Nothing here is process-wide: a table name only known at run time must
-    ///     leave nothing behind.
+    ///     long as this object is: as long as the command builder for the default table of the type,
+    ///     as long as the view for a table named at run time, which must leave nothing behind.
     ///
     ///     <para>
     ///     Without a table, the statements are those the command builder gives for the descriptor of the

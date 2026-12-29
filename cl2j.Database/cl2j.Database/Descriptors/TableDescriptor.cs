@@ -76,6 +76,19 @@
             }
         }
 
+        private ColumnDescriptor[]? keyColumns;
+
+        /// <summary>The columns marked as keys, in column order: what a key is bound from.</summary>
+        internal ColumnDescriptor[] KeyColumns => keyColumns ??= [.. Columns.Where(c => c.IsKey)];
+
+        /// <summary>
+        ///     The key an insert reads back, as the formatter last asked about decided it;
+        ///     <see cref="CommandBuilders.KeyRules.ReadBackKey"/> keeps it here.
+        /// </summary>
+        internal ReadBack? KnownReadBack { get; set; }
+
+        internal sealed record ReadBack(IDatabaseFormatter Formatter, ColumnDescriptor? Key);
+
         public bool IsKey(ColumnDescriptor column)
         {
             return Keys.Any(c => c == column);

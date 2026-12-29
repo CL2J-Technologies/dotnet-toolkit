@@ -569,18 +569,15 @@ namespace cl2j.Database
         }
 
         private static void CreateKeyParameters<T>(this DbCommand command, T t, TableDescriptor tableDescriptor, ICommandBuilder commandBuilder)
-        {
-            var columns = tableDescriptor.Columns.Where(c => c.IsKey);
-            CreateParameters(command, t!, columns, commandBuilder);
-        }
+            => CreateParameters(command, t!, tableDescriptor.KeyColumns, commandBuilder);
 
         private static void CreateKeyParameter<T>(this DbCommand command, object key, TableDescriptor tableDescriptor, ICommandBuilder commandBuilder)
         {
-            var columns = tableDescriptor.Columns.Where(c => c.IsKey);
-            if (columns.Count() != 1)
-                throw new DatabaseException($"{tableDescriptor.Name} : Must have exactly one key, found {columns.Count()}");
+            var columns = tableDescriptor.KeyColumns;
+            if (columns.Length != 1)
+                throw new DatabaseException($"{tableDescriptor.Name} : Must have exactly one key, found {columns.Length}");
 
-            var column = columns.First();
+            var column = columns[0];
 
             Bind(command, commandBuilder, column.ParameterName, column, key);
         }

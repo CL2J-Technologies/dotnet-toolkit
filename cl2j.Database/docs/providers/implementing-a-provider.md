@@ -236,6 +236,8 @@ so on for `GetTableExistsStatement`, `GetDropTableStatement`, `GetCreateTableSta
   `TableDescriptor` (and `ColumnDescriptor`) with an object initializer. The `ColumnAttribute` of a described
   column (`column.ColumnAttribute`, and the one `GetJsonColumnType` receives) is frozen too: writing to one of
   its settings throws `InvalidOperationException`.
+- **The text depends on the table alone.** For the default table of a type, each statement is asked for once and
+  kept with the command builder: a method is not called again when something else changes.
 - Keep the parameter names the base uses: the core binds by name. The parameter of a column is
   `FormatParameterName(column.ParameterName)`, not `column.Name`.
 - Calling one with `null` or `default` binds to this member and throws `ArgumentNullException`: there is no table
