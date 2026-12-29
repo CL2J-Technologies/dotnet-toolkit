@@ -21,6 +21,28 @@ namespace cl2j.Database.SqlServer
             return connection is SqlConnection;
         }
 
+        /// <summary>
+        ///     The text of <c>GetQueryStatement</c> with <c>TOP (1)</c>, so that the server sends one row
+        ///     of those that match. A text written by an override is left as it is.
+        /// </summary>
+        public override TextStatement GetQuerySingleStatement(TableDescriptor table, Type paramType)
+        {
+            var statement = base.GetQuerySingleStatement(table, paramType);
+            if (statement.Text != base.GetQueryStatement(table, paramType).Text)
+                return statement;
+
+            //A new one: an override may give the same statement to every caller.
+            var single = new TextStatement
+            {
+                TableDescriptor = statement.TableDescriptor,
+                Text = "SELECT TOP (1) " + statement.Text["SELECT ".Length..]
+            };
+            foreach (var parameter in statement.Parameters)
+                single.Parameters.Add(parameter);
+
+            return single;
+        }
+
         //The server compares parameter names by its collation, which takes more for one than case:
         //a width, a kana, a character that weighs nothing. Not everything a collation folds is here
         //(ß and ss stay apart): a database that folds names so refuses two columns named that way.

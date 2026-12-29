@@ -422,7 +422,7 @@ namespace cl2j.Database
             await context.Prepare(cancellationToken);
 
             var commandBuilder = context.CommandBuilder;
-            var statement = view.For(commandBuilder).SelectBy(param.GetType());
+            var statement = view.For(commandBuilder).SelectSingleBy(param.GetType());
 
             await using var cmd = context.CreateCommand(statement.Text);
             cmd.CreateObjectParameters(param, statement.TableDescriptor, commandBuilder);

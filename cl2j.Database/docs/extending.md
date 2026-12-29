@@ -821,6 +821,11 @@ tested against MariaDB.
 **Behaviour.** Everything the builder does not override is the provider's, bulk insert included. The handlers,
 mappings and entity configurations of the database apply to it.
 
+`Exists(filter)` and `QuerySingle(filter)` ask `GetQuerySingleStatement(table, filterType)`, which is the text
+of `GetQueryStatement(table, filterType)` limited to one row where the provider knows how: `TOP (1)` on SQL
+Server, `LIMIT 1` on PostgreSQL. A query your builder writes itself is left as it is; override
+`GetQuerySingleStatement` too to limit it, or to take the limit away for an engine that spells it differently.
+
 **Cost and limits.** The factory must return a new builder for each database: create one per database, once,
 since every instance is kept for the life of the process, and an instance shared by two is refused when the
 second database is resolved. A connection you give to `database.Use(...)` gets the handlers and the builder of that database. The whole class, what can be overridden and what to watch for:

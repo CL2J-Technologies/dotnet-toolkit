@@ -61,6 +61,7 @@ namespace cl2j.Database.CommandBuilders
         private TextStatement? selectByKey;
         private ConcurrentDictionary<string, TextStatement>? updateColumns;
         private ConcurrentDictionary<Type, TextStatement>? filters;
+        private ConcurrentDictionary<Type, TextStatement>? singles;
 
         public ICommandBuilder CommandBuilder => commandBuilder;
 
@@ -85,6 +86,10 @@ namespace cl2j.Database.CommandBuilders
 
         public TextStatement SelectBy(Type filterType)
             => LazyInitializer.EnsureInitialized(ref filters).GetOrAdd(filterType, filter => commandBuilder.GetQueryStatement(Descriptor, filter));
+
+        /// <summary>As <see cref="SelectBy"/>, for a caller that reads one row.</summary>
+        public TextStatement SelectSingleBy(Type filterType)
+            => LazyInitializer.EnsureInitialized(ref singles).GetOrAdd(filterType, filter => commandBuilder.GetQuerySingleStatement(Descriptor, filter));
 
         //Not kept: the text depends on how many keys there are, and the values travel with it.
         public TextStatement SelectByKeys(IEnumerable<object> keys)

@@ -35,6 +35,28 @@ namespace cl2j.Database.PostgreSql
             return connection is NpgsqlConnection;
         }
 
+        /// <summary>
+        ///     The text of <c>GetQueryStatement</c> with <c>LIMIT 1</c>, so that the server sends one row
+        ///     of those that match. A text written by an override is left as it is.
+        /// </summary>
+        public override TextStatement GetQuerySingleStatement(TableDescriptor table, Type paramType)
+        {
+            var statement = base.GetQuerySingleStatement(table, paramType);
+            if (statement.Text != base.GetQueryStatement(table, paramType).Text)
+                return statement;
+
+            //A new one: an override may give the same statement to every caller.
+            var single = new TextStatement
+            {
+                TableDescriptor = statement.TableDescriptor,
+                Text = statement.Text + " LIMIT 1"
+            };
+            foreach (var parameter in statement.Parameters)
+                single.Parameters.Add(parameter);
+
+            return single;
+        }
+
         //What Npgsql reads after the @. It compares parameter names without case, which the base
         //does too.
         /// <inheritdoc />
