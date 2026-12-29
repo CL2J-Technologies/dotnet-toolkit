@@ -63,5 +63,29 @@ namespace cl2j.Database.IntegrationTests
 
             Assert.False(await session.Table<TransactedRow>().TableExists());
         }
+
+        [Fact]
+        public async Task A_filter_that_matches_several_rows_answers_Exists_and_QuerySingle()
+        {
+            await using var connection = await fixture.OpenAsync();
+            var session = fixture.Database.Use(connection);
+            var table = session.Table<TransactedRow>();
+            await table.DropTableIfExists(CancellationToken.None);
+            await table.CreateTable();
+            try
+            {
+                await table.Insert(new TransactedRow { Id = "1", Label = "same" });
+                await table.Insert(new TransactedRow { Id = "2", Label = "same" });
+
+                Assert.True(await table.Exists(new { Label = "same" }, CancellationToken.None));
+                Assert.Equal("same", (await table.QuerySingle(new { Label = "same" }, CancellationToken.None))!.Label);
+                Assert.False(await table.Exists(new { Label = "other" }, CancellationToken.None));
+                Assert.Null(await table.QuerySingle(new { Label = "other" }, CancellationToken.None));
+            }
+            finally
+            {
+                await table.DropTableIfExists(CancellationToken.None);
+            }
+        }
     }
 }

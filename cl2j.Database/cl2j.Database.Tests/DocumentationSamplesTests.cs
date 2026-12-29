@@ -1412,7 +1412,7 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
         {
             var statements = typeof(ICommandBuilder).GetMethods().Where(m => m.Name.StartsWith("Get", StringComparison.Ordinal) && m.Name.EndsWith("Statement", StringComparison.Ordinal)).ToList();
 
-            Assert.Equal(11, statements.Count);
+            Assert.Equal(12, statements.Count);
             Assert.All(statements, m => Assert.Equal(typeof(TableDescriptor), m.GetParameters()[0].ParameterType));
         }
 

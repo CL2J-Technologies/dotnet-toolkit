@@ -1,4 +1,5 @@
-﻿using System.Collections.Concurrent;
+﻿using System.Buffers;
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Runtime.CompilerServices;
 using cl2j.Database.Descriptors;
@@ -36,15 +37,42 @@ namespace cl2j.Database.Helpers
                 //Resolved once, before the loop: the ordinals are a property of the result set, not of
                 //the row.
                 var ordinals = rowReader.GetOrdinals(reader);
-                List<T> list = [];
-                while (reader.Read())
-                    list.Add(rowReader.Read(reader, ordinals));
-                return list;
+
+                //The rows are gathered in arrays of the pool, so that the list is made once, at its
+                //final size, and nothing large is allocated to be thrown away.
+                var rows = ArrayPool<T>.Shared.Rent(16);
+                try
+                {
+                    var count = 0;
+                    while (reader.Read())
+                    {
+                        if (count == rows.Length)
+                            rows = Grow(rows);
+                        rows[count++] = rowReader.Read(reader, ordinals);
+                    }
+
+                    var list = new List<T>(count);
+                    list.AddRange(rows.AsSpan(0, count));
+                    return list;
+                }
+                finally
+                {
+                    //Cleared: the pool must not keep the rows alive, nor hand them to who rents next.
+                    ArrayPool<T>.Shared.Return(rows, clearArray: true);
+                }
             }
             finally
             {
                 await reader.CloseAsync();
             }
+        }
+
+        private static T[] Grow<T>(T[] rows)
+        {
+            var larger = ArrayPool<T>.Shared.Rent(rows.Length * 2);
+            rows.AsSpan().CopyTo(larger);
+            ArrayPool<T>.Shared.Return(rows, clearArray: true);
+            return larger;
         }
 
         public static async Task<T?> ReadSingle<T>(this DbDataReader reader, TableDescriptor tableDescriptor)

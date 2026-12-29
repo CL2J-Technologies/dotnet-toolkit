@@ -419,6 +419,21 @@ namespace cl2j.Database.CommandBuilders
         }
 
         /// <summary>
+        ///     The <c>SELECT</c> of <c>Exists(filter)</c> and <c>QuerySingle(filter)</c>, which read one
+        ///     row. Here it is the text of <see cref="GetQueryStatement(TableDescriptor, Type)"/>,
+        ///     unchanged. A provider overrides it to ask the server for one row, and only limits the text
+        ///     it writes itself: an override of <see cref="GetQueryStatement(TableDescriptor, Type)"/>
+        ///     keeps what it wrote.
+        /// </summary>
+        public virtual TextStatement GetQuerySingleStatement(TableDescriptor table, Type paramType)
+        {
+            ArgumentNullException.ThrowIfNull(table);
+
+            //Through the interface, which a builder may have taken over by implementing it again.
+            return ((ICommandBuilder)this).GetQueryStatement(table, paramType);
+        }
+
+        /// <summary>
         ///     <c>SELECT</c> filtered by the key column(s).
         /// </summary>
         public virtual TextStatement GetQueryByKeyStatement(TableDescriptor table)
@@ -451,9 +466,9 @@ namespace cl2j.Database.CommandBuilders
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="items"/> or <paramref name="options"/> is null.</exception>
         public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, DatabaseOptions options, CancellationToken cancellationToken, DbTransaction? transaction = null)
-            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, options, transaction, cancellationToken);
+            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, options, transaction, false, cancellationToken);
 
-        internal async Task BulkInsertInto<TIn>(DbConnection connection, TableDescriptor tableDescriptor, IEnumerable<TIn> items, DatabaseOptions options, DbTransaction? transaction, CancellationToken cancellationToken)
+        internal async Task BulkInsertInto<TIn>(DbConnection connection, TableDescriptor tableDescriptor, IEnumerable<TIn> items, DatabaseOptions options, DbTransaction? transaction, bool openedForThisCall, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(items);
             ArgumentNullException.ThrowIfNull(options);
@@ -473,7 +488,7 @@ namespace cl2j.Database.CommandBuilders
             using var writing = BulkWriteGuard.Enter(connection);
             var timeout = options.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
 
-            await WriteBulkAsync(new BulkWrite(connection, transaction, tableDescriptor, columns, rows, timeout), cancellationToken);
+            await WriteBulkAsync(new BulkWrite(connection, transaction, tableDescriptor, columns, rows, timeout, openedForThisCall), cancellationToken);
         }
 
         //Statements sent together by InsertDefaultRowsAsync: more makes a long text for no gain.

@@ -84,11 +84,11 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Every_key_of_a_long_list_is_a_parameter_and_none_is_text()
         {
-            var keys = Enumerable.Range(0, 50).Select(i => (object)$"O'Brien-{i}").ToArray();
+            var keys = Enumerable.Range(0, 48).Select(i => (object)$"O'Brien-{i}").ToArray();
 
             var statement = Builder().QueryByKeysStatement(typeof(Customer), keys);
 
-            Assert.Equal(50, statement.Parameters.Count);
+            Assert.Equal(48, statement.Parameters.Count);
             Assert.DoesNotContain("'", statement.Text, StringComparison.Ordinal);
             Assert.Equal(keys, statement.Parameters.Select(p => p.Value));
         }

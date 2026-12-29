@@ -161,7 +161,8 @@ exception of a source is the one you get, and the connection stays usable.
 - **SQL Server.** Without a caller's transaction, the copy runs in a transaction of its own. It does not when
   the connection is already in one (a `TransactionScope`, or `EnlistTransaction`): the rows are then part of
   that transaction, and go when it rolls back. The provider asks the server with `SELECT @@TRANCOUNT`, one more
-  round trip.
+  round trip, on a connection you hand over or keep (`Use`, a session) and under a `TransactionScope`. On a
+  connection opened for the call with no ambient transaction, there is nothing to ask and it does not.
 - **MySQL.** The provider begins a transaction and commits it after the last row.
 - **PostgreSQL.** The `COPY` is one statement.
 

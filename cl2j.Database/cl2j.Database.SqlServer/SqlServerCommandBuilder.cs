@@ -1,5 +1,6 @@
 ﻿using System.Data.Common;
 using System.Globalization;
+using System.Numerics;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
@@ -19,6 +20,60 @@ namespace cl2j.Database.SqlServer
         public override bool Support(DbConnection connection)
         {
             return connection is SqlConnection;
+        }
+
+        /// <summary>
+        ///     The text of <c>GetQueryStatement</c> with <c>TOP (1)</c>, so that the server sends one row
+        ///     of those that match. A text written by an override is left as it is.
+        /// </summary>
+        public override TextStatement GetQuerySingleStatement(TableDescriptor table, Type paramType)
+        {
+            var statement = base.GetQuerySingleStatement(table, paramType);
+            if (statement.Text != base.GetQueryStatement(table, paramType).Text)
+                return statement;
+
+            //A new one: an override may give the same statement to every caller.
+            var single = new TextStatement
+            {
+                TableDescriptor = statement.TableDescriptor,
+                Text = "SELECT TOP (1) " + statement.Text["SELECT ".Length..]
+            };
+            foreach (var parameter in statement.Parameters)
+                single.Parameters.Add(parameter);
+
+            return single;
+        }
+
+        /// <summary>
+        ///     The <c>SELECT</c> of <c>QueryKeys</c>. SQL Server keeps a plan for each number of
+        ///     parameters, so beyond sixteen keys the list is rounded up by repeating its last key,
+        ///     which changes no row: at most an eighth more parameters than keys,
+        ///     never above <see cref="RelationalCommandBuilder.MaxKeysPerStatement"/>.
+        /// </summary>
+        public override TextStatement GetQueryByKeysStatement(TableDescriptor table, IEnumerable<object> values)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+
+            List<object> keys = [.. values];
+            var length = PaddedLength(keys.Count);
+            while (keys.Count < length)
+                keys.Add(keys[^1]);
+
+            return base.GetQueryByKeysStatement(table, keys);
+        }
+
+        //Up to 16 keys as they are, then eight lengths between a power of two and the next: at most an
+        //eighth of parameters more than asked, and 72 statements per table up to 2,000 keys.
+        private int PaddedLength(int count)
+        {
+            if (count <= 16)
+                return count;
+
+            var step = (int)BitOperations.RoundUpToPowerOf2((uint)count) / 16;
+            var length = Math.Min((count + step - 1) / step * step, MaxKeysPerStatement);
+
+            //A caller of its own may give more keys than one statement takes.
+            return Math.Max(length, count);
         }
 
         //The server compares parameter names by its collation, which takes more for one than case:
@@ -68,7 +123,10 @@ namespace cl2j.Database.SqlServer
 
             //Outside any transaction the copy has one of its own, so that a copy that fails or is
             //cancelled writes nothing: it would keep the rows it had sent.
-            var options = write.Transaction is null && !await IsInATransaction(sqlConnection, cancellationToken)
+            //A connection opened for this call is in no transaction unless one is ambient, which needs no
+            //question to the server.
+            var isOutsideOfAny = write.OpenedForThisCall && System.Transactions.Transaction.Current is null;
+            var options = write.Transaction is null && (isOutsideOfAny || !await IsInATransaction(sqlConnection, cancellationToken))
                 ? SqlBulkCopyOptions.UseInternalTransaction
                 : SqlBulkCopyOptions.Default;
             using var bulkCopy = new SqlBulkCopy(sqlConnection, options, write.Transaction as SqlTransaction);

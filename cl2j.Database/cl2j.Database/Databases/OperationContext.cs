@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using cl2j.Database.CommandBuilders;
 using Microsoft.Extensions.Logging;
 
@@ -23,6 +24,12 @@ namespace cl2j.Database.Databases
         /// </summary>
         public Func<CancellationToken, Task>? BeforeOperation { get; init; }
 
+        /// <summary>
+        ///     Whether the database opened the connection for this operation alone, so that nothing but an
+        ///     ambient transaction can be on it.
+        /// </summary>
+        public bool OpenedForThisCall { get; init; }
+
         /// <summary>Runs <see cref="BeforeOperation"/>, or opens the connection when it is closed.</summary>
         public Task Prepare(CancellationToken cancellationToken)
             => BeforeOperation?.Invoke(cancellationToken) ?? TableOperations.EnsureConnectionOpen(Connection, cancellationToken);
@@ -45,5 +52,15 @@ namespace cl2j.Database.Databases
 
         /// <summary>Writes <paramref name="text"/> to the logger, at the trace level of the options.</summary>
         public void Trace(string text) => Logger.Log(Options.TraceLevel, text);
+
+        /// <summary>
+        ///     Writes an interpolated text to the logger, at the trace level of the options. The text is
+        ///     only built, and its values only formatted, when the logger takes that level.
+        /// </summary>
+        public void Trace([InterpolatedStringHandlerArgument("")] ref TraceText text)
+        {
+            if (text.Enabled)
+                Trace(text.ToStringAndClear());
+        }
     }
 }

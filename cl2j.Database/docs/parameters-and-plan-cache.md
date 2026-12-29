@@ -27,6 +27,26 @@ actually caches.
 - A raw `Query<T>(sql, new { ... })` gets the same declarations from the **property types** of the anonymous
   object: a `string` is `nvarchar`, a `DateTime` is `datetime2`.
 
+## Lists of keys
+
+`QueryKeys` writes one parameter per key, so each number of keys would be another statement, with a plan of its own.
+On SQL Server the library rounds the list up by repeating its last key, which changes no row:
+
+| Keys asked for | Parameters sent |
+|---|---|
+| 1 to 16 | the same number |
+| 17 to 2,000 | rounded up to one of eight lengths between a power of two and the next: 18, 20 … 32, 36, 40 … 64, 72 … |
+
+That is at most 72 statements for a table, and at most an eighth more parameters than keys. The number never goes
+above `MaxKeysPerStatement`, and longer lists are cut in several statements as before.
+
+The first call for a number of keys no longer compiles a plan when another number of the same step already did. A call
+that reuses a plan may cost a little more when it was rounded up, so an application that always asks for the same number
+of keys gains nothing.
+
+PostgreSQL and MySQL send the keys as given: rounding gained nothing there when measured.
+`QueryKeysPlanTests` counts the plans the server keeps.
+
 ## Filters, raw SQL and `varchar` columns
 
 A filter of a table view (`Table<T>().Query(new { ... })`, `QuerySingle`, `QueryStream`, `Exists`) binds each

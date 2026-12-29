@@ -9,7 +9,7 @@ namespace cl2j.Database.CommandBuilders
     /// </summary>
     public sealed class BulkWrite
     {
-        internal BulkWrite(DbConnection connection, DbTransaction? transaction, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DbDataReader rows, int timeoutSeconds)
+        internal BulkWrite(DbConnection connection, DbTransaction? transaction, TableDescriptor table, IReadOnlyList<ColumnDescriptor> columns, DbDataReader rows, int timeoutSeconds, bool openedForThisCall)
         {
             Connection = connection;
             Transaction = transaction;
@@ -17,6 +17,7 @@ namespace cl2j.Database.CommandBuilders
             Columns = columns;
             Rows = rows;
             TimeoutSeconds = timeoutSeconds;
+            OpenedForThisCall = openedForThisCall;
         }
 
         /// <summary>An open connection that <see cref="RelationalCommandBuilder.Support"/> accepted.</summary>
@@ -51,5 +52,8 @@ namespace cl2j.Database.CommandBuilders
         ///     means no limit.
         /// </summary>
         public int TimeoutSeconds { get; }
+
+        //Internal, read by the SQL Server provider: see OperationContext.OpenedForThisCall.
+        internal bool OpenedForThisCall { get; }
     }
 }
