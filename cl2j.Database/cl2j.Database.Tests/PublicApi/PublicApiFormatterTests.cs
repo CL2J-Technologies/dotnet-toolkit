@@ -167,7 +167,8 @@ namespace cl2j.Database.Tests.PublicApi
             Assert.Contains("type public static class cl2j.Database.DatabaseExtensions", lines);
             // An internal type of the package, absent: the JSON options and the constants are not public.
             Assert.DoesNotContain(lines, l => l.Contains("cl2j.Database.Helpers.ParameterTyping ", StringComparison.Ordinal));
-            Assert.DoesNotContain(lines, l => l.Contains("cl2j.Database.ConnectionExtensions", StringComparison.Ordinal));
+            Assert.DoesNotContain(lines, l => l.Contains("cl2j.Database.TableOperations", StringComparison.Ordinal));
+            Assert.DoesNotContain(lines, l => l.Contains("cl2j.Database.JsonColumnText", StringComparison.Ordinal));
         }
 
         private static class Generics

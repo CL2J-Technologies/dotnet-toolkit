@@ -17,9 +17,10 @@ namespace cl2j.Database.IntegrationTests
     ///
     ///     <para>
     ///     These tests exist because everything in cl2j.Database.Tests stops at the text of a
-    ///     statement. Sixteen public operations on ConnectionExtensions, and the whole of
-    ///     DbReaderExtensions, are only reachable with a server: that is where "the query ran but
-    ///     the object is wrong" lives, and reading the code does not find that class of defect.
+    ///     statement. The operations of a database, its
+    ///     table views and its sessions, and the whole of DbReaderExtensions, are only reachable with
+    ///     a server: that is where "the query ran but the object is wrong" lives, and reading the
+    ///     code does not find that class of defect.
     ///     </para>
     ///
     ///     <para>

@@ -25,7 +25,7 @@ namespace cl2j.Database.Databases
 
         /// <summary>Runs <see cref="BeforeOperation"/>, or opens the connection when it is closed.</summary>
         public Task Prepare(CancellationToken cancellationToken)
-            => BeforeOperation?.Invoke(cancellationToken) ?? ConnectionExtensions.EnsureConnectionOpen(Connection, cancellationToken);
+            => BeforeOperation?.Invoke(cancellationToken) ?? TableOperations.EnsureConnectionOpen(Connection, cancellationToken);
 
         /// <summary>
         ///     A command of <paramref name="sql"/> on the connection, in the transaction. Every command

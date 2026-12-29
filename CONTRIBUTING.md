@@ -100,8 +100,8 @@ as a passing one in a summary line, and the skip becomes permanent — which is 
 green without having exercised anything.
 
 They exist because everything in `cl2j.Database.Tests` stops at the text of a statement. The
-sixteen public operations on `ConnectionExtensions`, and the whole of `DbReaderExtensions`, are
-only reachable with a server.
+operations of a database, its table views and its sessions, and the whole of `DbReaderExtensions`,
+are only reachable with a server.
 
 ## CI
 

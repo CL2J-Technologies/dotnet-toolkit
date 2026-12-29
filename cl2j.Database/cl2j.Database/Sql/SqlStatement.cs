@@ -67,7 +67,7 @@ namespace cl2j.Database
             => target.Run(this, $"Query<{typeof(T).Name}>", async (context, rendered) =>
             {
                 var watch = Stopwatch.StartNew();
-                var rows = await ConnectionExtensions.ReadRows<T>(context, rendered.Text, rendered, null, cancellationToken);
+                var rows = await TableOperations.ReadRows<T>(context, rendered.Text, rendered, null, cancellationToken);
                 context.Trace($"Sql.Query<{typeof(T).Name}>: {rendered.Text} --> {rows.Count} rows [{watch.ElapsedMilliseconds}ms]");
                 return rows;
             }, cancellationToken);
@@ -77,7 +77,7 @@ namespace cl2j.Database
             => target.Run(this, $"QuerySingle<{typeof(T).Name}>", async (context, rendered) =>
             {
                 var watch = Stopwatch.StartNew();
-                var row = await ConnectionExtensions.ReadRow<T>(context, rendered.Text, rendered, cancellationToken);
+                var row = await TableOperations.ReadRow<T>(context, rendered.Text, rendered, cancellationToken);
                 context.Trace($"Sql.QuerySingle<{typeof(T).Name}>: {rendered.Text} [{watch.ElapsedMilliseconds}ms]");
                 return row;
             }, cancellationToken);
@@ -89,14 +89,14 @@ namespace cl2j.Database
         ///     session's connection.
         /// </summary>
         public IAsyncEnumerable<T> QueryStream<T>(CancellationToken cancellationToken = default)
-            => target.Stream(this, $"QueryStream<{typeof(T).Name}>", (context, rendered) => ConnectionExtensions.StreamRows<T>(context, rendered.Text, rendered, null, cancellationToken), cancellationToken);
+            => target.Stream(this, $"QueryStream<{typeof(T).Name}>", (context, rendered) => TableOperations.StreamRows<T>(context, rendered.Text, rendered, null, cancellationToken), cancellationToken);
 
         /// <summary>Runs the statement. Returns the number of rows affected, as the provider reports it.</summary>
         public Task<int> Execute(CancellationToken cancellationToken = default)
             => target.Run(this, "Execute", async (context, rendered) =>
             {
                 var watch = Stopwatch.StartNew();
-                var affected = await ConnectionExtensions.Execute(context, rendered.Text, rendered, cancellationToken);
+                var affected = await TableOperations.Execute(context, rendered.Text, rendered, cancellationToken);
                 context.Trace($"Sql.Execute: {rendered.Text} --> {affected} rows affected [{watch.ElapsedMilliseconds}ms]");
                 return affected;
             }, cancellationToken);

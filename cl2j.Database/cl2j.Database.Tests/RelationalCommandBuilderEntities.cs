@@ -133,7 +133,7 @@ namespace cl2j.Database.Tests
     }
 
     /// <summary>
-    ///     The entity the <c>ConnectionExtensions</c> paths run against.
+    ///     The entity the <c>TableOperations</c> paths run against.
     /// </summary>
     [Table("TpPrep")]
     public sealed class TpPrepRow

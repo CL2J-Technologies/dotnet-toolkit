@@ -8,7 +8,7 @@ namespace cl2j.Database.Tests
     /// <summary>
     ///     A connection, open until it is closed, that talks to nothing. Commands made from it accept parameters, report
     ///     one affected row, return no scalar and read an empty result set with the columns the test
-    ///     gives it. It exists so the public paths of <c>ConnectionExtensions</c> can be run end to
+    ///     gives it. It exists so the public paths of <c>TableOperations</c> can be run end to
     ///     end, as far as the point where a server would be needed.
     /// </summary>
     internal sealed class RecordingDbConnection : DbConnection

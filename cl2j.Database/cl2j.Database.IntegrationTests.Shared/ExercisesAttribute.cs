@@ -12,7 +12,7 @@ namespace cl2j.Database.IntegrationTests
     ///     type parameters in angle brackets, because two overloads can differ only by them
     ///     (<c>Insert&lt;TIn&gt;</c> and <c>Insert&lt;TIn, TOut&gt;</c> take the same parameters).
     ///     For example
-    ///     <c>"ConnectionExtensions.Query&lt;T&gt;(DbConnection, String, Object, CancellationToken, DbTransaction)"</c>.
+    ///     <c>"IDatabase.Query&lt;T&gt;(String, Object, CancellationToken)"</c>.
     ///     The failure message of the map test lists missing keys ready to paste.
     ///     </para>
     /// </summary>

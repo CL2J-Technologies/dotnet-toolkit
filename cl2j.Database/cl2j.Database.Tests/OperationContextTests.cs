@@ -151,7 +151,7 @@ namespace cl2j.Database.Tests
                 BeforeOperation = _ => Task.FromException(refused)
             };
 
-            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => ConnectionExtensions.Insert(context, NewView(), NewParcel(), Token));
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => TableOperations.Insert(context, NewView(), NewParcel(), Token));
 
             Assert.Same(refused, thrown);
             Assert.Equal(ConnectionState.Closed, connection.State);
@@ -166,10 +166,10 @@ namespace cl2j.Database.Tests
             await using var transaction = new RecordingTransaction(connection);
             var context = new OperationContext(connection, transaction, builder, new DatabaseOptions(), NullLogger.Instance);
 
-            await ConnectionExtensions.Execute(context, Sql, new { Id = 3 }, Token);
-            await ConnectionExtensions.ReadRow<Parcel>(context, Sql, new { Id = 3 }, Token);
-            await ConnectionExtensions.ReadRows<Parcel>(context, Sql, null, null, Token);
-            await Drain(ConnectionExtensions.StreamRows<Parcel>(context, Sql, new { Id = 3 }, null, Token));
+            await TableOperations.Execute(context, Sql, new { Id = 3 }, Token);
+            await TableOperations.ReadRow<Parcel>(context, Sql, new { Id = 3 }, Token);
+            await TableOperations.ReadRows<Parcel>(context, Sql, null, null, Token);
+            await Drain(TableOperations.StreamRows<Parcel>(context, Sql, new { Id = 3 }, null, Token));
 
             Assert.Equal(4, connection.Commands.Count);
             Assert.All(connection.Commands, command => Assert.Same(transaction, command.Transaction));
@@ -184,7 +184,7 @@ namespace cl2j.Database.Tests
             var connection = new RecordingDatabase(builder, logger: ofTheConnection).Open();
             var context = new OperationContext(connection, null, builder, new DatabaseOptions { TraceLevel = LogLevel.Warning }, ofTheContext);
 
-            await ConnectionExtensions.Insert(context, NewView(), NewParcel(), Token);
+            await TableOperations.Insert(context, NewView(), NewParcel(), Token);
 
             Assert.Empty(ofTheConnection.Entries);
             var entry = Assert.Single(ofTheContext.Entries);
