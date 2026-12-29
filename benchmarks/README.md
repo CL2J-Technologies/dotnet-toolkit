@@ -19,9 +19,29 @@ All benchmarks are async, return what they read (so nothing is optimised away), 
 | `MappingBenchmarks` | map 1 / 100 / 10,000 rows from an in-memory `DataTableReader`, **no database** | cl2j `Read<T>`, Dapper `Parse<T>` |
 | `BulkInsertBenchmarks` | insert 10,000 / 100,000 / 1,000,000 rows into an empty table | cl2j `BulkInsert`, hand-written `SqlBulkCopy` (baseline), the same hand-written copy in a transaction (`UseInternalTransaction`), EF Core `AddRange` + `SaveChangesAsync` |
 | `DapperBulkInsertBenchmarks` | insert 10,000 rows | Dapper `ExecuteAsync` over the list in one transaction, hand-written `SqlBulkCopy` |
+| `FilterBenchmarks` | does a row match a filter, and the first one that does; 1 / 1,000 / 100,000 matching rows of 200,000, on a column **with no index** | cl2j `Exists` and `QuerySingle` by filter, Dapper `ExecuteScalarAsync` and `QueryFirstOrDefaultAsync`, EF Core LINQ `AnyAsync` and `FirstOrDefaultAsync` (`AsNoTracking`) |
+
+The filter suite keeps the table at 200,000 rows and marks, evenly spread, the rows that match. The
+column it filters on is neither a key nor indexed, so the server scans the table until it has its row:
+with a single match, which is the last row, every contender makes it read the whole table, and the
+time is that scan. With 1,000 matches the first one is at row 200, with 100,000 at row 2. Every
+contender asks for one row. What the server received, read from its plan cache:
+
+| Contender | `Exists` | `QuerySingle` by filter |
+| --- | --- | --- |
+| ADO.NET and Dapper | `SELECT TOP (1) 1 FROM [Client] WHERE [Balance]=@Balance` | `SELECT TOP (1) [Id], [Name], [Balance], [Active], [CreatedOn] FROM [Client] WHERE [Balance]=@Balance` |
+| cl2j.Database 7.1.0 | `SELECT TOP (1) [Id],[Name],[Balance],[Active],[CreatedOn] FROM [Client] WHERE [Balance]=@Balance` | the same statement |
+| cl2j.Database 7.0.0 | the same without `TOP (1)` | the same without `TOP (1)` |
+| EF Core | `SELECT CASE WHEN EXISTS (SELECT 1 FROM [Client] AS [c] WHERE [c].[Balance] = @marker) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END` | `SELECT TOP(1) [c].[Id], ... FROM [Client] AS [c] WHERE [c].[Balance] = @marker` |
+
+cl2j's `Exists` asks for the columns of the row, where the others ask for a constant. The parameter of
+the `decimal(12,2)` column is declared `decimal(12,2)` by the hand-written code and EF Core,
+`decimal(38,18)` by cl2j.Database and `decimal(1,0)` by Dapper; none of them makes the server convert
+the column, and in 7.1.0 every contender reads the same pages: 1,557, 9 and 3 at 1, 1,000 and 100,000
+matches.
 
 The mapping suite isolates the library's own overhead, which the network round trip hides in the
-three end-to-end suites. EF Core cannot take part in it: it builds its own readers and has no
+four end-to-end suites. EF Core cannot take part in it: it builds its own readers and has no
 "map this reader" entry point.
 
 Each end-to-end suite drops and recreates its `Client` table in `[GlobalSetup]` (using
@@ -60,12 +80,13 @@ docker rm -f cl2j-bench
 the mapping suite is selected, which needs no server). Pass BenchmarkDotNet arguments after `--`
 to select suites, for example `-- --filter "*Mapping*"` or `-- --filter "*ByKey*"`.
 
-The whole run takes about 6 minutes. The three end-to-end suites use BenchmarkDotNet's
+The whole run takes about 6 minutes without `FilterBenchmarks`, whose time with this job was not
+measured. The end-to-end suites use BenchmarkDotNet's
 `ShortRun` job (1 launch, 3 warm-ups, 3 iterations) to stay in that budget; the mapping suite,
 which is quiet, uses 3 warm-ups and 15 iterations. Treat the `Error` column of the end-to-end
 results as real: with three iterations, differences of a few percent are noise. Set
 `CL2J_BENCH_JOB=default` to run the end-to-end suites with BenchmarkDotNet's default job instead:
-it takes longer (about 20 minutes for everything, bulk insert included) and gives much tighter
+it takes longer (about 30 minutes for everything, bulk insert and the filter suite, about 9 minutes, included) and gives much tighter
 error bars, which is what the results below use.
 
 ### Cold start
