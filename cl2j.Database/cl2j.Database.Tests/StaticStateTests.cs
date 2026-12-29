@@ -81,6 +81,24 @@ namespace cl2j.Database.Tests
             Assert.False(builder.IsAlive);
         }
 
+        [Fact]
+        public void A_cached_statement_does_not_keep_its_command_builder_alive()
+        {
+            var builder = BuildAStatementWithANewBuilder();
+
+            Collect();
+
+            Assert.False(builder.IsAlive);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference BuildAStatementWithANewBuilder()
+        {
+            var builder = new TestProviderCommandBuilder();
+            Assert.NotNull(new ViewStatements(typeof(Parcel), null).For(builder).Insert);
+            return new WeakReference(builder);
+        }
+
         //Apart from the tests, so that nothing of theirs still refers to the builder.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static WeakReference DescribeWithANewBuilder()
