@@ -1,6 +1,6 @@
 <Project>
-  <!-- The Database family: cl2j.Database, cl2j.Database.SqlServer, cl2j.Database.MySql and
-       cl2j.Database.PostgreSql (and their tests, which are not packed). It has a version of its
+  <!-- The Database family: cl2j.Database, cl2j.Database.SqlServer, cl2j.Database.MySql,
+       cl2j.Database.PostgreSql and cl2j.Database.SqlServer.Maintenance (and their tests, which are not packed). It has a version of its
        own, so a change here does not republish the other eleven packages, and a breaking change
        here does not force a new major on cl2j.FileStorage (#93). Every other package keeps the
        toolkit version in the root Directory.Build.props, which this file imports first.

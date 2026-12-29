@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>cl2j.Database.SqlServer.Maintenance</PackageId>
+    <Description>Statistics and index maintenance for SQL Server and Azure SQL Database, run by the application within a time budget.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\cl2j.Database.SqlServer\cl2j.Database.SqlServer.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="cl2j.Database.SqlServer.Maintenance.Tests" />
+    <InternalsVisibleTo Include="cl2j.Database.SqlServer.Maintenance.IntegrationTests" />
+  </ItemGroup>
+</Project>

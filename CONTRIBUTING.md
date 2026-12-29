@@ -41,7 +41,7 @@ A test project goes in the domain folder of the library it tests, never at the r
 Per-family settings (a version, CI path filters) can then cover a family's packages and its tests
 together. A single top-level `tests/` folder was considered and rejected for that reason.
 
-`benchmarks/`, `Samples/` and `Tools/` hold the projects that are not packages. They are in
+`benchmarks/` and `Samples/` hold the projects that are not packages. They are in
 `dotnet-toolkit.slnx` as well, so CI keeps them compiling.
 
 ## Warnings are errors
@@ -73,7 +73,7 @@ that state and had never executed in CI.
 
 `cl2j.Database.Tests/PublicApi` holds one list per package (`cl2j.Database.api.txt`,
 `cl2j.Database.SqlServer.api.txt`, `cl2j.Database.MySql.api.txt`,
-`cl2j.Database.PostgreSql.api.txt`): every public type and every public or protected member, one
+`cl2j.Database.PostgreSql.api.txt`, `cl2j.Database.SqlServer.Maintenance.api.txt`): every public type and every public or protected member, one
 line each, with modifiers, parameters, default values and nullable annotations.
 `PublicApiInventoryTests` fails when a package no longer matches its list, and prints the lines
 that are new (`+`) and gone (`-`).
@@ -161,7 +161,7 @@ assert something new, and a high number is not a reason to skip writing one.
 | Line | Packages | Held in |
 |---|---|---|
 | Toolkit | the eleven other packages | `Directory.Build.props` (root) |
-| Database family | `cl2j.Database`, `.SqlServer`, `.MySql`, `.PostgreSql` | `cl2j.Database/Directory.Build.props` |
+| Database family | `cl2j.Database`, `.SqlServer`, `.MySql`, `.PostgreSql`, `.SqlServer.Maintenance` | `cl2j.Database/Directory.Build.props` |
 
 The toolkit line is 7.0.0 and the Database family 7.0.0 for that release. To release: bump the
 number of each line that changed, commit to `main`, and the workflow publishes. `--skip-duplicate`
