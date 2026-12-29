@@ -23,5 +23,7 @@ namespace cl2j.Database.SqlServer.Maintenance
     {
         //Enterprise and Developer, Azure SQL Database, Azure SQL Managed Instance.
         public bool HasOnlineRebuild => EngineEdition is 3 or 5 or 8;
+
+        public bool Permits(string schema, string table) => !Refused.Any(t => t.Schema == schema && t.Table == table);
     }
 }

@@ -6,7 +6,19 @@ using Microsoft.Extensions.Logging;
 namespace cl2j.Database.SqlServer.Maintenance
 {
     //All the SQL of the package. Every name it puts in a statement is quoted.
-    internal sealed class MaintenanceStore(string connectionString, TimeSpan commandTimeout, ILogger logger)
+    //What a pass asks of the database.
+    internal interface IMaintenanceStore
+    {
+        Task<IAsyncDisposable?> TryLock(CancellationToken cancellationToken);
+        Task<Rights> GetRights(CancellationToken cancellationToken);
+        Task<IReadOnlyList<StatisticFacts>> GetStatistics(CancellationToken cancellationToken);
+        Task<IReadOnlyList<IndexSize>> GetIndexes(long minPages, CancellationToken cancellationToken);
+        Task<IndexFacts?> Measure(IndexSize index, CancellationToken cancellationToken);
+        Task UpdateStatistic(StatisticFacts statistic, bool fullScan, CancellationToken cancellationToken);
+        Task RebuildIndex(IndexSize index, int fillFactor, bool online, TimeSpan lockWait, CancellationToken cancellationToken);
+    }
+
+    internal sealed class MaintenanceStore(string connectionString, TimeSpan commandTimeout, ILogger logger) : IMaintenanceStore
     {
         private const string LockResource = "cl2j.Database.SqlServer.Maintenance";
 

@@ -10,23 +10,41 @@ namespace cl2j.Database.SqlServer.Maintenance.IntegrationTests
     ///     One SQL Server container for the whole assembly, and a database of its own for each test.
     ///     The tests fail rather than skip without Docker.
     /// </summary>
-    public sealed class ServerFixture : IAsyncLifetime
+    public class ServerFixture : IAsyncLifetime
     {
-        private readonly MsSqlContainer container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+        private MsSqlContainer container = null!;
         private int databases;
 
-        public async ValueTask InitializeAsync() => await container.StartAsync();
+        protected virtual string Edition => "Developer";
 
-        public async ValueTask DisposeAsync() => await container.DisposeAsync();
+        public async ValueTask InitializeAsync()
+        {
+            container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").WithEnvironment("MSSQL_PID", Edition).Build();
+            await container.StartAsync();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await container.DisposeAsync();
+            GC.SuppressFinalize(this);
+        }
 
         public async Task<TestDatabase> CreateDatabase()
         {
             var name = "db" + Interlocked.Increment(ref databases).ToString(CultureInfo.InvariantCulture);
-            await new TestDatabase(container.GetConnectionString(), name).Execute($"CREATE DATABASE {name}");
+            //No automatic statistic: a test says which there are, and when they are refreshed.
+            await new TestDatabase(container.GetConnectionString(), name).Execute($"CREATE DATABASE {name}",
+                $"ALTER DATABASE {name} SET AUTO_UPDATE_STATISTICS OFF, AUTO_CREATE_STATISTICS OFF");
 
             var builder = new SqlConnectionStringBuilder(container.GetConnectionString()) { InitialCatalog = name };
             return new TestDatabase(builder.ConnectionString, name);
         }
+    }
+
+    //An edition without online rebuild.
+    public sealed class ExpressFixture : ServerFixture
+    {
+        protected override string Edition => "Express";
     }
 
     [SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "xUnit collection definition, not a collection type.")]

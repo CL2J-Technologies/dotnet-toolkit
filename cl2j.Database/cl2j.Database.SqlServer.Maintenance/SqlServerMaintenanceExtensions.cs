@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace cl2j.Database.SqlServer.Maintenance
@@ -76,6 +78,16 @@ namespace cl2j.Database.SqlServer.Maintenance
             return services.Add(name, configure);
         }
 
+        private static SqlServerMaintenance Create(IServiceProvider provider, string optionsName)
+        {
+            var options = provider.GetRequiredService<IOptionsMonitor<SqlServerMaintenanceOptions>>().Get(optionsName);
+            var logger = provider.GetService<ILoggerFactory>()?.CreateLogger<SqlServerMaintenance>() ?? (ILogger)NullLogger.Instance;
+
+            //Longer than the budget, whose end cancels first: the 30 seconds of SqlClient would stop a rebuild.
+            var store = new MaintenanceStore(options.ConnectionString, options.TimeBudget + TimeSpan.FromMinutes(1), logger);
+            return new SqlServerMaintenance(options, store, provider.GetService<TimeProvider>() ?? TimeProvider.System, logger);
+        }
+
         private static IServiceCollection Add(this IServiceCollection services, string? name, Action<IServiceProvider, SqlServerMaintenanceOptions> configure)
         {
             ArgumentNullException.ThrowIfNull(services);
@@ -92,9 +104,9 @@ namespace cl2j.Database.SqlServer.Maintenance
                     .Services.AddSingleton<IValidateOptions<SqlServerMaintenanceOptions>>(new SqlServerMaintenanceOptionsValidator(optionsName));
 
             if (name is null)
-                services.AddSingleton<ISqlServerMaintenance>(_ => new SqlServerMaintenance());
+                services.AddSingleton<ISqlServerMaintenance>(provider => Create(provider, optionsName));
             else
-                services.AddKeyedSingleton<ISqlServerMaintenance>(name, (_, _) => new SqlServerMaintenance());
+                services.AddKeyedSingleton<ISqlServerMaintenance>(name, (provider, _) => Create(provider, optionsName));
 
             return services;
         }
