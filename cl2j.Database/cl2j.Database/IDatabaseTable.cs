@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
 
@@ -113,6 +114,70 @@ namespace cl2j.Database
         /// </summary>
         Task BulkInsert(IEnumerable<T> items, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        ///     Updates the row with the primary key of the item, or inserts the item when there is none:
+        ///     <see cref="Upsert(T, Expression{Func{T, object}}, Expression{Func{T, object}}, CancellationToken)"/>
+        ///     with no match and nothing written by the insert only.
+        /// </summary>
+        /// <remarks>The token has no default: a call without one is a call of the other overload.</remarks>
+        /// <exception cref="NotSupportedException">The implementation does not offer the operation.</exception>
+        Task Upsert(T item, CancellationToken cancellationToken)
+            => throw NotOffered(nameof(Upsert));
+
+        /// <summary>
+        ///     Updates the row the item matches, or inserts the item when there is none. An update writes
+        ///     every column but the primary key, those of <paramref name="match"/> and those of
+        ///     <paramref name="insertOnly"/>; when none is left, the row found is left as it is. Two calls
+        ///     at the same time on the same new row both succeed.
+        /// </summary>
+        /// <param name="item">The row. A key it gets from a key generator is set on it.</param>
+        /// <param name="match">
+        ///     The properties that say which row is meant, <c>x =&gt; x.Email</c> or
+        ///     <c>x =&gt; new { x.CallId, x.UserId }</c>: the primary key when <c>null</c>. Any other needs a
+        ///     unique index, which the library does not create, and the key of the row written is then read
+        ///     back into the item.
+        /// </param>
+        /// <param name="insertOnly">The properties an insert writes and an update leaves as they are.</param>
+        /// <param name="cancellationToken">Cancels the operation.</param>
+        /// <exception cref="ArgumentException">An expression does not name columns, or a match value is null.</exception>
+        /// <exception cref="InvalidOperationException">No <paramref name="match"/>, and <typeparamref name="T"/> has no key.</exception>
+        /// <exception cref="NotSupportedException">
+        ///     The match holds a key the server supplies; the command builder has no such statement (MySQL
+        ///     takes no match but the primary key); or the implementation does not offer the operation.
+        /// </exception>
+        /// <exception cref="Exceptions.DatabaseException">
+        ///     MySQL: another unique index of the table already holds a value of the item. Elsewhere the
+        ///     error of the server reaches the caller as it is.
+        /// </exception>
+        Task Upsert(T item, Expression<Func<T, object?>>? match = null, Expression<Func<T, object?>>? insertOnly = null, CancellationToken cancellationToken = default)
+            => throw NotOffered(nameof(Upsert));
+
+        /// <summary>
+        ///     Inserts the item unless a row has its primary key:
+        ///     <see cref="InsertIfNotExists(T, Expression{Func{T, object}}, CancellationToken)"/> with no match.
+        /// </summary>
+        /// <exception cref="NotSupportedException">The implementation does not offer the operation.</exception>
+        Task<bool> InsertIfNotExists(T item, CancellationToken cancellationToken = default)
+            => throw NotOffered(nameof(InsertIfNotExists));
+
+        /// <summary>
+        ///     Inserts the item unless a row matches it, and returns whether it was added. The row that was
+        ///     there is left as it is. Two calls at the same time on the same new row both succeed, and one
+        ///     of them returns <c>true</c>.
+        /// </summary>
+        /// <param name="item">
+        ///     The row. Added, it gets what <see cref="Insert(T, CancellationToken)"/> gives it: generated
+        ///     keys and the identity. Not added, its key values are those it had before the call.
+        /// </param>
+        /// <param name="match">As in <see cref="Upsert(T, Expression{Func{T, object}}, Expression{Func{T, object}}, CancellationToken)"/>.</param>
+        /// <param name="cancellationToken">Cancels the operation.</param>
+        /// <exception cref="ArgumentException">The expression does not name columns, or a match value is null.</exception>
+        /// <exception cref="InvalidOperationException">No <paramref name="match"/>, and <typeparamref name="T"/> has no key.</exception>
+        /// <exception cref="NotSupportedException">As for <c>Upsert</c>.</exception>
+        /// <exception cref="Exceptions.DatabaseException">As for <c>Upsert</c>.</exception>
+        Task<bool> InsertIfNotExists(T item, Expression<Func<T, object?>>? match, CancellationToken cancellationToken = default)
+            => throw NotOffered(nameof(InsertIfNotExists));
+
         /// <summary>Updates every non-key column of the row with the keys of the item. Returns the number of rows changed.</summary>
         Task<int> Update(T item, CancellationToken cancellationToken = default);
 
@@ -192,5 +257,8 @@ namespace cl2j.Database
         Task<bool> Exists(object filter, CancellationToken cancellationToken = default);
 
         #endregion
+
+        private NotSupportedException NotOffered(string member)
+            => new($"'{GetType().Name}' does not offer {member}: it was written before the member existed, or its source has no such operation.");
     }
 }

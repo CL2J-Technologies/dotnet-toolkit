@@ -227,8 +227,8 @@ namespace cl2j.Database.Tests
             => Assert.Equal(
                 "DO LAST_INSERT_ID(0);"
                 + "INSERT INTO `Product` (`Id`,`Code`,`Label`) VALUES (@Id,@Code,@Label) ON DUPLICATE KEY UPDATE"
-                + $" `Id`=IF(`Id`=@Id AND LAST_INSERT_ID(1)=1, `Id`, {Fail});"
-                + "SELECT 1 FROM DUAL WHERE LAST_INSERT_ID()=0",
+                + $" `Id`=IF(`Id`=@Id AND LAST_INSERT_ID(18446744073709551615)>0, `Id`, {Fail});"
+                + "SELECT 1 FROM DUAL WHERE LAST_INSERT_ID()<>18446744073709551615",
                 InsertIfNotExists<Product>(MySql));
 
         [Fact]

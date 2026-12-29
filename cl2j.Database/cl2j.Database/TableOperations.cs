@@ -203,6 +203,167 @@ namespace cl2j.Database
             return result;
         }
 
+        #region Upsert
+
+        //Read before a connection is opened: a value that is not there compares with nothing.
+        internal static void RefuseNullMatch<TIn>(UpsertDescriptor upsert, TIn item)
+        {
+            foreach (var column in upsert.Match)
+            {
+                //A key from a generator is filled before it is bound.
+                if (column.KeySource == Keys.KeySource.Generator)
+                    continue;
+
+                var value = column.Property.GetValue(item);
+                if (value is not null && column.TypeHandler is { } handler && handler.ClrType.IsInstanceOfType(value))
+                    value = handler.ToStoredValue(value);
+
+                if (value is null or DBNull)
+                    throw new ArgumentException($"{column.Property.ReflectedType!.Name}.{column.Property.Name} is null: a value of the match is compared with its column, and null matches no row.", nameof(item));
+            }
+        }
+
+        internal static async Task<bool> Upsert<TIn>(OperationContext context, UpsertDescriptor upsert, TextStatement statement, TIn item, CancellationToken cancellationToken)
+        {
+            await context.Prepare(cancellationToken);
+            GenerateUpsertKeys(item, upsert);
+
+            await using var cmd = context.CreateCommand(statement.Text);
+            CreateUpsertParameters(cmd, item, upsert, context.CommandBuilder);
+
+            //The item takes the keys once the whole batch has succeeded.
+            (DbRowReader<TIn> Reader, TIn Row)? stored = null;
+            try
+            {
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (!upsert.MatchesKey && await reader.ReadAsync(cancellationToken))
+                {
+                    var keys = KeyReader<TIn>(upsert);
+                    stored = (keys, keys.Read(reader, keys.GetOrdinals(reader)));
+                }
+
+                await ReadToEnd(reader, cancellationToken);
+            }
+            catch (DbException error) when (UpsertFailure(context.CommandBuilder, error, upsert) is { } failure)
+            {
+                throw failure;
+            }
+
+            context.Trace(statement.Text);
+
+            if (stored is { } read)
+                foreach (var key in upsert.Table.Keys)
+                    if (key.Property.CanWrite)
+                        key.Property.SetValue(item, key.Property.GetValue(read.Row));
+
+            return true;
+        }
+
+        internal static async Task<bool> InsertIfNotExists<TIn>(OperationContext context, UpsertDescriptor upsert, TextStatement statement, TIn item, CancellationToken cancellationToken)
+        {
+            await context.Prepare(cancellationToken);
+            var commandBuilder = context.CommandBuilder;
+            var replaced = GenerateUpsertKeys(item, upsert);
+
+            await using var cmd = context.CreateCommand(statement.Text);
+            CreateUpsertParameters(cmd, item, upsert, commandBuilder);
+
+            //One row when the item was added: its identity, or 1 where there is none.
+            bool added;
+            object? result = null;
+            try
+            {
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                added = await reader.ReadAsync(cancellationToken);
+                if (added)
+                    result = reader.GetValue(0);
+
+                await ReadToEnd(reader, cancellationToken);
+            }
+            catch (DbException error) when (UpsertFailure(commandBuilder, error, upsert) is { } failure)
+            {
+                throw failure;
+            }
+
+            context.Trace($"{statement.Text} --> '{result}'");
+
+            if (!added)
+            {
+                //Nothing was written: the item keeps the keys it came with.
+                foreach (var (key, value) in replaced)
+                    key.Property.SetValue(item, value);
+                return false;
+            }
+
+            var identity = KeyRules.ReadBackKey(upsert.Table, commandBuilder.DatabaseFormatter);
+            if (identity is not null && identity.Property.CanWrite)
+                identity.Property.SetValue(item, identity.TypeHandler is { } handler
+                    ? handler.FromStoredValue(result!)
+                    : IdentityConversion.To(result, identity.Property.PropertyType));
+
+            return true;
+        }
+
+        //An error of a later statement of the batch is only raised once its result is reached.
+        private static async Task ReadToEnd(DbDataReader reader, CancellationToken cancellationToken)
+        {
+            while (await reader.NextResultAsync(cancellationToken))
+            {
+            }
+        }
+
+        private static DatabaseException? UpsertFailure(ICommandBuilder commandBuilder, DbException error, UpsertDescriptor upsert)
+            => (commandBuilder as RelationalCommandBuilder)?.UpsertFailure(error, upsert.Table);
+
+        //The key columns alone, read as a query reads them.
+        private static DbRowReader<TIn> KeyReader<TIn>(UpsertDescriptor upsert)
+            => (DbRowReader<TIn>)(upsert.KeyReader ??= RuntimeRowReader.Create<TIn>(new TableDescriptor { Columns = upsert.Table.Keys }));
+
+        //A generated key that is part of the match says which row is meant: it is made only when the
+        //item holds none. Any other is made for the insert, as Insert does. Returns what was replaced.
+        private static List<(ColumnDescriptor Key, object? Value)> GenerateUpsertKeys<TIn>(TIn item, UpsertDescriptor upsert)
+        {
+            var replaced = new List<(ColumnDescriptor Key, object? Value)>();
+            foreach (var key in upsert.Table.Keys)
+            {
+                if (key.KeySource != Keys.KeySource.Generator)
+                    continue;
+
+                var value = key.Property.GetValue(item);
+                if (upsert.Match.Contains(key) && !IsUnset(value))
+                    continue;
+
+                replaced.Add((key, value));
+                key.Property.SetValue(item, ToPropertyValue(key, NewGeneratedKey(key)));
+            }
+
+            return replaced;
+        }
+
+        private static bool IsUnset(object? value)
+            => value switch
+            {
+                null => true,
+                string text => text.Length == 0,
+                ValueType number => number.Equals(Activator.CreateInstance(number.GetType())),
+                _ => false,
+            };
+
+        private static void CreateUpsertParameters<TIn>(DbCommand command, TIn item, UpsertDescriptor upsert, ICommandBuilder commandBuilder)
+        {
+            foreach (var column in upsert.Insert)
+                command.CreateParameter(item!, column, commandBuilder);
+
+            if (upsert.MatchesKey)
+                return;
+
+            //A match other than the key is also compared as a filter is.
+            foreach (var column in upsert.Match)
+                BindFiltered(command, commandBuilder, UpsertDescriptor.SearchParameterName(column), column, column.Property.GetValue(item));
+        }
+
+        #endregion
+
         internal static async Task BulkInsert<TIn>(OperationContext context, ViewStatements view, IEnumerable<TIn> items, CancellationToken cancellationToken)
         {
             await context.Prepare(cancellationToken);

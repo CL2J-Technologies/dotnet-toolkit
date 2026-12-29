@@ -62,6 +62,10 @@ namespace cl2j.Database.MySql
         //More than one row where one value is wanted: the server fails the statement.
         private const string FailedCheck = "(SELECT 1 UNION ALL SELECT 2)";
 
+        //What LAST_INSERT_ID holds when InsertIfNotExists found the row. A row added leaves 0, or the number
+        //the server gave a column outside the key: never this one, the largest there is.
+        private const string Found = "18446744073709551615";
+
         /// <summary>
         ///     <c>INSERT ... ON DUPLICATE KEY UPDATE</c>, matched on the primary key only: MySQL cannot
         ///     choose the index. A duplicate found on another unique index fails the statement instead
@@ -89,10 +93,16 @@ namespace cl2j.Database.MySql
             return new TextStatement
             {
                 TableDescriptor = upsert.Table,
-                Text = "DO LAST_INSERT_ID(0);" + GetInsertOnKeyText(upsert, " AND LAST_INSERT_ID(1)=1")
-                    + ";SELECT 1 FROM DUAL WHERE LAST_INSERT_ID()=0"
+                Text = "DO LAST_INSERT_ID(0);" + GetInsertOnKeyText(upsert, $" AND LAST_INSERT_ID({Found})>0")
+                    + $";SELECT 1 FROM DUAL WHERE LAST_INSERT_ID()<>{Found}"
             };
         }
+
+        //The check that no other unique index was met answers as a subquery of several rows does.
+        internal override DatabaseException? UpsertFailure(DbException error, TableDescriptor table)
+            => error is MySqlException { Number: 1242 }
+                ? new DatabaseException($"'{table.Name}': another unique index already holds a value of the row, so it was not written.", error)
+                : null;
 
         //The insert, up to the assignment that fails unless the row found has the key of the call.
         private string GetInsertOnKeyText(UpsertDescriptor upsert, string alsoWhenFound)

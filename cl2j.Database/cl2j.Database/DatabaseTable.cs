@@ -1,7 +1,9 @@
 using System.Data.Common;
+using System.Linq.Expressions;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.Databases;
 using cl2j.Database.Descriptors;
+using cl2j.Database.Helpers;
 
 namespace cl2j.Database
 {
@@ -79,6 +81,26 @@ namespace cl2j.Database
 
         public Task BulkInsert(IEnumerable<T> items, CancellationToken cancellationToken = default)
             => Run(nameof(BulkInsert), c => Done(TableOperations.BulkInsert(c, view, items, cancellationToken)), cancellationToken);
+
+        public Task Upsert(T item, CancellationToken cancellationToken)
+            => Upsert(item, null, null, cancellationToken);
+
+        public Task Upsert(T item, Expression<Func<T, object?>>? match = null, Expression<Func<T, object?>>? insertOnly = null, CancellationToken cancellationToken = default)
+            => Keyed(nameof(Upsert), item,
+                statements => statements.Upsert(
+                    match is null ? null : PropertyList.Names(match),
+                    insertOnly is null ? null : PropertyList.Names(insertOnly)),
+                (c, upsert, statement) => TableOperations.Upsert(c, upsert, statement, item, cancellationToken),
+                cancellationToken);
+
+        public Task<bool> InsertIfNotExists(T item, CancellationToken cancellationToken = default)
+            => InsertIfNotExists(item, null, cancellationToken);
+
+        public Task<bool> InsertIfNotExists(T item, Expression<Func<T, object?>>? match, CancellationToken cancellationToken = default)
+            => Keyed(nameof(InsertIfNotExists), item,
+                statements => statements.InsertIfNotExists(match is null ? null : PropertyList.Names(match)),
+                (c, upsert, statement) => TableOperations.InsertIfNotExists(c, upsert, statement, item, cancellationToken),
+                cancellationToken);
 
         public Task<int> Update(T item, CancellationToken cancellationToken = default)
             => Run(nameof(Update), c => TableOperations.Update(c, view, item, cancellationToken), cancellationToken);
@@ -215,6 +237,30 @@ namespace cl2j.Database
             {
                 Log(ex, operation);
                 throw;
+            }
+        }
+
+        //The statement is written and the match checked before a connection is opened: a refusal
+        //sends nothing. It is logged, and answered by the task, as a failure of Run is.
+        private Task<bool> Keyed(string operation, T item,
+            Func<TableStatements, (UpsertDescriptor Descriptor, TextStatement Statement)> write,
+            Func<OperationContext, UpsertDescriptor, TextStatement, Task<bool>> run,
+            CancellationToken cancellationToken)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return Task.FromCanceled<bool>(cancellationToken);
+
+            try
+            {
+                ArgumentNullException.ThrowIfNull(item);
+                var (upsert, statement) = write(view.For(session?.Context.CommandBuilder ?? database!.CommandBuilder));
+                TableOperations.RefuseNullMatch(upsert, item);
+                return Run(operation, c => run(c, upsert, statement), cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                Log(ex, operation);
+                return Task.FromException<bool>(ex);
             }
         }
 

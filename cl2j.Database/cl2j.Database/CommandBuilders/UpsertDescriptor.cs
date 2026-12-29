@@ -33,6 +33,9 @@ namespace cl2j.Database.CommandBuilders
         /// <summary>True when <see cref="Match"/> is the primary key, all of it and nothing else.</summary>
         public bool MatchesKey { get; }
 
+        //The reader of the key columns, built on the first call that reads them back.
+        internal object? KeyReader { get; set; }
+
         /// <summary>
         ///     The name of the second parameter of a match column, for a statement that compares the
         ///     column with the value typed as a filter is (<c>varchar</c> for a <c>varchar</c> column)

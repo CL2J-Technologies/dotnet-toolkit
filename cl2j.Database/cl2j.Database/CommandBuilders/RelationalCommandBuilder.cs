@@ -451,6 +451,10 @@ namespace cl2j.Database.CommandBuilders
         public virtual TextStatement GetInsertIfNotExistsStatement(UpsertDescriptor upsert)
             => throw new NotSupportedException($"'{GetType().Name}' does not support InsertIfNotExists: it writes no statement for it.");
 
+        //The provider's reading of an error of an upsert, for one whose own message would not say
+        //what happened. Null leaves the error as it is.
+        internal virtual DatabaseException? UpsertFailure(DbException error, TableDescriptor table) => null;
+
         /// <summary>
         ///     <c>SELECT</c> filtered by the key column(s).
         /// </summary>
