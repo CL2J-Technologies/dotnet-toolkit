@@ -131,7 +131,7 @@ sealed class MaintenanceStore(string connectionString, TimeSpan commandTimeout, 
 - Test: `StatisticsPassTests.cs`, `IndexPassTests.cs` (integration), `MaintenancePassTests.cs` (fake clock, fake store behind an internal interface)
 
 - [ ] **Step 1: Failing tests, without a server.** Order of the calls; the rule of each outcome; nothing starts after the deadline; an operation cut at the deadline is `LeftForNextPass`, not `Failed`; a cancellation by the caller throws; one failure does not stop the pass; measuring stops at half of the budget; an estimate that does not fit is left and a smaller one after it still runs; one log line per operation, at the level the spec gives.
-- [ ] **Step 2: Failing tests, against the server.** The table of the spec, "Tests and documentation", line by line. For "Nothing for nothing", run two passes and check that the second gives no `Done`. For "Readers first", hold a shared lock with a transaction, and check that another reader goes on while the rebuild waits.
+- [ ] **Step 2: Failing tests, against the server.** The table of the spec, "Tests and documentation", line by line, and one test per line of Review Focus. For "Nothing for nothing", run two passes and check that the second gives no `Done`. For "Readers first", hold a shared lock with a transaction, and check that another reader goes on while the rebuild waits.
 - [ ] **Step 3: Implement.** The refusal of an edition without online rebuilds comes before the lock. An Express container (`MSSQL_PID=Express`) covers it, then `AllowOfflineRebuild`.
 - [ ] **Step 4: See them pass, ten times for those that involve locks. Commit.**
 
