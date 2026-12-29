@@ -42,7 +42,9 @@ namespace cl2j.Database.Tests
 
             public TextStatement GetQueryStatement(TableDescriptor table) => throw new NotSupportedException();
 
-            public TextStatement GetQueryStatement(TableDescriptor table, Type paramType) => throw new NotSupportedException();
+            public TextStatement Filtered { get; } = new() { Text = "SELECT of a filter" };
+
+            public TextStatement GetQueryStatement(TableDescriptor table, Type paramType) => Filtered;
 
             public TextStatement GetQueryByKeyStatement(TableDescriptor table) => throw new NotSupportedException();
 
@@ -86,6 +88,17 @@ namespace cl2j.Database.Tests
 
             Assert.Equal(QueryKeyBatches.MaxKeysPerStatement, builder.MaxKeysPerStatement);
             Assert.Equal(2000, builder.MaxKeysPerStatement);
+        }
+
+        [Fact]
+        public void The_default_statement_for_one_row_is_that_of_the_filter()
+        {
+            var bare = new BareCommandBuilder();
+            ICommandBuilder builder = bare;
+
+            var statement = builder.GetQuerySingleStatement(new TableDescriptor(), typeof(object));
+
+            Assert.Same(bare.Filtered, statement);
         }
 
         [Fact]
