@@ -32,8 +32,9 @@ namespace cl2j.Tooling.Email
                 var client = CreateSmtpClient(smtpSettings);
                 await client.SendMailAsync(message);
 
+                //Never the recipient: an address is personal data, and a log outlives the message.
                 if (logger.IsEnabled(LogLevel.Information))
-                    logger.LogInformation($"Sent email sent to '{toEmail}' (from={from})");
+                    logger.LogInformation("Email sent (from={From})", from);
                 return EmailResult.Success();
             }
             //Only what a delivery attempt can legitimately produce: the server refusing or being
@@ -45,8 +46,7 @@ namespace cl2j.Tooling.Email
             //survived in a log line nobody reads. See issue #33.
             catch (Exception ex) when (ex is SmtpException or FormatException or IOException or SocketException or OperationCanceledException)
             {
-                if (logger.IsEnabled(LogLevel.Error))
-                    logger.LogError(ex, $"Unexpected error while sending email to '{toEmail}'");
+                logger.LogError(ex, "Unexpected error while sending an email");
                 return EmailResult.Failed(ex);
             }
         }

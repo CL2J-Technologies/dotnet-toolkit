@@ -101,6 +101,8 @@ if (!result.Sent)
 - Every send returns an `EmailResult`: `Sent`, and `Failure` (the exception) when it was not. A refused or unreachable
   server, a network error and an invalid address are reported this way; programming errors still throw.
 - `toEmail` accepts several addresses separated by commas.
+- Each send is logged without the recipient's address. The exception of a failed one is logged as it is, and a mail
+  server may repeat an address in its error text.
 - `SendEmailAsync` has overloads that take an explicit `from`, and a `replyTo` for the `Reply-To` header.
 - `SendSystemAsync(subject, details)` sends to `SystemTo`; `SendErrorAsync(exception, subject, details)` logs the
   exception and sends to `ErrorTo`. `From` (and `SystemTo` / `ErrorTo` for these two) must be set, otherwise a
