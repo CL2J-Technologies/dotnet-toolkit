@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -158,7 +159,11 @@ namespace cl2j.Database.SqlServer.Maintenance.IntegrationTests
             Assert.Equal(2000, rows);
             var failed = Assert.Single(report.Operations);
             Assert.Equal(MaintenanceOutcome.Failed, failed.Outcome);
-            Assert.InRange(failed.Duration, TimeSpan.FromSeconds(50), TimeSpan.FromMinutes(3));
+            //The error first: it tells the server giving up (1222) from anything else that ends the statement.
+            Assert.Equal(1222, Assert.IsType<SqlException>(failed.Error).Number);
+            //Longer than the 30 seconds SqlClient gives a command by default. The server is asked for a
+            //minute; one CI run ended after 42 seconds, with an error this test did not show then.
+            Assert.InRange(failed.Duration, TimeSpan.FromSeconds(31), TimeSpan.FromMinutes(3));
             Assert.True(await database.Fullness("dbo.t") < 60);
         }
 
