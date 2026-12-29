@@ -176,10 +176,17 @@ namespace cl2j.Database.Databases
         }
 
         public IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
-            => Stream(connection => TableOperations.StreamRows<T>(ContextOf(connection), sql, param, null, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}", cancellationToken);
-
-        private IAsyncEnumerable<T> Stream<T>(Func<DbConnection, IAsyncEnumerable<T>> query, string operation, string details, CancellationToken cancellationToken)
-            => DatabaseStream.Over(CreateConnection, query, ex => LogFailure(ex, operation, details), cancellationToken);
+            => DatabaseStream.Over(
+                () =>
+                {
+                    //Checked when the enumeration starts, not when the stream is made, and before a
+                    //connection is.
+                    ArgumentNullException.ThrowIfNull(sql);
+                    return CreateConnection();
+                },
+                connection => TableOperations.StreamRows<T>(ContextOf(connection), sql, param, null, cancellationToken),
+                ex => LogFailure(ex, $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}"),
+                cancellationToken);
 
         internal void LogFailure(Exception ex, string operation, string details)
         {
