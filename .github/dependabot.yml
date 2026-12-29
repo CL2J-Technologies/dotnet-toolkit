@@ -1,8 +1,8 @@
 # Dependency updates, one pull request per ecosystem per week (#73).
 #
-# Every package in this repository shares one version, so a dependency bump republishes the whole
-# set (see Versioning in CONTRIBUTING.md). Grouping keeps that infrequent: all the minor and patch
-# updates of a week arrive together, and are merged as one release.
+# The packages are published on two version lines, so a dependency bump republishes every package
+# of its line (see Versioning in CONTRIBUTING.md). Grouping keeps that infrequent: all the minor and
+# patch updates of a week arrive together, and are merged as one release.
 version: 2
 
 updates:
@@ -24,6 +24,18 @@ updates:
         group-by: dependency-name
         patterns:
           - "*"
+    ignore:
+      # The source generator runs inside the compiler of its users' SDK, and is not loaded (CS9057)
+      # when it references a newer Roslyn than that compiler: the version it asks for is the oldest
+      # SDK supported, not a dependency to keep current. Its tests run on that same version.
+      # This also holds the next major for cl2j.Scripting, which has no such constraint: bump it by
+      # hand.
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+        update-types: ["version-update:semver-major"]
+      # A pin in cl2j.Database.SqlServer, only there to keep SqlClient off a vulnerable version. A
+      # major would ask more of its users and fix nothing.
+      - dependency-name: "Microsoft.Bcl.Cryptography"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
