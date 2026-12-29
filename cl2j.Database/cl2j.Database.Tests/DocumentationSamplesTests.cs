@@ -10,6 +10,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 using cl2j.Database.Keys;
+using cl2j.Database.CommandBuilders;
+using cl2j.Database.Descriptors;
+using cl2j.Database.MySql;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace cl2j.Database.Tests.DocumentationSamples
 {
@@ -76,6 +80,34 @@ namespace cl2j.Database.Tests.DocumentationSamples
     public class DocumentationSamplesTests
     {
         private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+        //A sample of implementing-a-provider.md says which of two wins for a bool.
+        private sealed class Flagged
+        {
+            public int Id { get; set; }
+
+            public bool Active { get; set; }
+        }
+
+        [Fact]
+        public void The_mapper_of_the_provider_page_lets_a_handler_registered_for_bool_win()
+        {
+            static string CreateTable(Action<IDatabaseBuilder> register)
+            {
+                var services = new ServiceCollection();
+                register(services.AddMySqlDatabase(o => o.ConnectionString = "Server=localhost;Database=app",
+                    _ => new Pages.ProvidersImplementingAProvider.FlagsCommandBuilder()));
+
+                using var provider = services.BuildServiceProvider();
+                _ = provider.GetRequiredService<IDatabase>();
+                var builder = provider.GetRequiredService<ICommandBuilder>();
+
+                return builder.GetCreateTableStatement(TableDescriptorFactory.Create(typeof(Flagged), builder.DatabaseFormatter)).Text;
+            }
+
+            Assert.Contains("number(1)", CreateTable(_ => { }));
+            Assert.DoesNotContain("number(1)", CreateTable(b => b.AddTypeHandler<bool, string>(v => v ? "Y" : "N", v => v == "Y")));
+        }
 
         #region Run: what Sql(...) renders to
 
@@ -1289,6 +1321,26 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
         }
 
         [Fact]
+        public async Task The_decorator_of_the_page_forwards_its_calls_and_its_table_views()
+        {
+            var connection = new RecordingDbConnection();
+            var counting = new CountingDatabase(new SingleConnectionDatabase(new MigrationBuilder(), connection));
+
+            await counting.Execute("DELETE FROM [Order]", cancellationToken: Token);
+            await counting.Query<Order>("SELECT [Id] FROM [Order]", cancellationToken: Token);
+            await counting.QuerySingle<Order>("SELECT [Total] FROM [Order]", cancellationToken: Token);
+            await counting.Table<Order>().Query(Token);
+            await counting.Table<Order>("OrderArchive").Query(Token);
+
+            //The raw SQL calls are counted; the table views are those of the database it wraps.
+            Assert.Equal(3, counting.Calls);
+            var text = connection.Commands.Select(c => c.CommandText).ToList();
+            Assert.Equal(5, text.Count);
+            Assert.Equal(["DELETE FROM [Order]", "SELECT [Id] FROM [Order]", "SELECT [Total] FROM [Order]"], text[..3]);
+            Assert.Contains("OrderArchive", text[4]);
+        }
+
+        [Fact]
         public async Task A_fake_database_hands_out_a_fake_table_and_no_server_is_needed()
         {
             var rows = await MigrationPages.FakeTable();
@@ -1580,7 +1632,8 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
                         samples.Add(name, Normalize(code.Where(l => !Regex.IsMatch(l.Trim(), @"^using\s+[\w.]+;$"))));
                         name = null;
                     }
-                    else if (name is not null)
+                    //A line ending with //stated checks a statement of the page and is not a line of it.
+                    else if (name is not null && !text.EndsWith(" //stated", StringComparison.Ordinal))
                     {
                         code.Add(line);
                     }

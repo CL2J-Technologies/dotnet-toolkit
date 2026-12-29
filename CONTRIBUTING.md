@@ -103,6 +103,12 @@ node .github/scripts/generate-doc-samples.mjs
 and commit what it wrote. Do not edit a region by hand. A sample written by hand, outside the regions,
 is left to its author: change it with its page.
 
+What a sample states is checked. A printed result, `Console.WriteLine(x); // expected`, is compared
+with what the sample prints and needs nothing more. Any other result (`// 3`, `// null`, `// throws`)
+has its assertion in `cl2j.Database/documentation-statements.txt`, which the generator writes into the
+sample; the header of that file says how. A new statement is not detected: add its entry with it. A
+reworded or removed one makes the generator fail until its entry follows.
+
 ### Integration tests need Docker
 
 `cl2j.Database.IntegrationTests` starts a real SQL Server in a container, through Testcontainers.

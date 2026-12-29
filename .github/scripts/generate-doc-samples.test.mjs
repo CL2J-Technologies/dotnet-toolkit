@@ -213,6 +213,92 @@ test('a run outside the root of the repository is refused', () => {
   assert.match(result.stderr, /root of the repository/);
 });
 
+const statements = 'cl2j.Database/documentation-statements.txt';
+
+// The lines of a method of the integration region, without their indentation.
+const method = (text, name) => text.slice(text.indexOf('//sample: ' + name + '\n'), text.indexOf('//end sample', text.indexOf('//sample: ' + name + '\n')))
+  .split('\n').slice(1, -1).map(line => line.trim());
+
+const page = code => ({ 'cl2j.Database/docs/keys.md': fence('K', code) });
+
+test('a stated result is checked after the statement its comment is on', () => {
+  const result = ran(generate({
+    ...page(['var row = new Row(); // the row', 'await rows.Insert(row); // row.Id is 1', 'Done();']),
+    [statements]: '# why\n[K] row.Id is 1\nAssert.Equal(1, row.Id);\nAssert.NotNull(row);\n',
+  }));
+
+  assert.deepEqual(method(result.integration, 'K'), [
+    'var row = new Row(); // the row', 'await rows.Insert(row); // row.Id is 1',
+    'Assert.Equal(1, row.Id); //stated', 'Assert.NotNull(row); //stated', 'Done();',
+  ]);
+});
+
+test('a comment on a line of its own is checked after the statement below it, and a closing brace ends one', () => {
+  const result = ran(generate({
+    ...page(['// added once', 'var added = await rows', '    .Add();', 'using (a)', '{', '} // released', 'Done();']),
+    [statements]: '[K] added once\nAssert.True(added);\n\n[K] released\nAssert.True(free);\n',
+  }));
+
+  assert.deepEqual(method(result.integration, 'K'), [
+    '// added once', 'var added = await rows', '.Add();', 'Assert.True(added); //stated',
+    'using (a)', '{', '} // released', 'Assert.True(free); //stated', 'Done();',
+  ]);
+});
+
+test('a statement of a type sample is checked in another sample, after the line it names', () => {
+  const result = ran(generate({
+    'cl2j.Database/docs/keys.md': fence('T', ['public class Row', '{', '    public int Id; // int NOT NULL', '}'])
+      + fence('K', ['await rows.CreateTable(); // made', 'Done();']),
+    [statements]: '[T] int NOT NULL\nin: K\nafter: await rows.CreateTable();\nAssert.Column();\n',
+  }));
+
+  assert.deepEqual(method(result.integration, 'K'),
+    ['await rows.CreateTable(); // made', 'Assert.Column(); //stated', 'Done();']);
+});
+
+test('a name in braces takes its value from the comment, so a page that changes it changes the check', () => {
+  const check = comment => method(ran(generate({
+    ...page(['await rows.Insert(row); // ' + comment]),
+    [statements]: '[K] row.Id is {first}, then {next}\nAssert.Equal({first}, row.Id);\nAssert.Equal("{next} {\\"other\\"}", text);\n',
+  })).integration, 'K').slice(1);
+
+  assert.deepEqual(check('row.Id is 1001, then 1002'),
+    ['Assert.Equal(1001, row.Id); //stated', 'Assert.Equal("1002 {\\"other\\"}", text); //stated']);
+  assert.match(check('row.Id is 7, then 8')[0], /Equal\(7, row\.Id\)/);
+});
+
+test('a checked region is the same on a second run', () => {
+  const files = { ...page(['a(); // one']), [statements]: '[K] one\nAssert.One();\n' };
+  const first = ran(generate(files));
+  const second = ran(generate({ ...files, [integration]: first.integration, [unit]: first.unit }));
+
+  assert.equal(second.integration, first.integration);
+});
+
+test('a statement that no longer matches its page is refused', () => {
+  const cases = [
+    ['[Gone] one\nx();\n', /no sample is named Gone/],
+    ['[K] two\nx();\n', /\[K\] two: the sample K has no such comment/],
+    ['[K] {any}\nx();\n', /\[K\] \{any\}: 3 comments of the sample K match/],
+    ['[K] one\nin: Gone\nafter: a();\nx();\n', /no sample is named Gone/],
+    ['[K] one\nin: K\nafter: z();\nx();\n', /the sample K has no line z\(\);/],
+    ['[K] one\nin: K\nx();\n', /\[K\] one: in: needs after:/],
+    ['[K] open\nx();\n', /\[K\] open: no statement ends after this comment/],
+    ['[K] one\n', /\[K\] one: there is nothing to check/],
+    ['x();\n', /documentation-statements\.txt:1: .*\[Sample\] comment/],
+  ];
+  for (const [content, message] of cases)
+    refused(generate({ ...page(['a(); // one', 'b(); // other', 'c( // open']), [statements]: content }), message);
+});
+
+test('a statement of a sample written by hand is refused: the sample makes its own checks', () => {
+  refused(generate({
+    ...page(['a(); // one']),
+    'cl2j.Database/cl2j.Database.Tests/DocumentationSamplesTests.cs': '//sample: K\n//end sample\n//<generated pages>\n//</generated pages>\n',
+    [statements]: '[K] one\nx();\n',
+  }), /the sample K is written by hand/);
+});
+
 test('the committed regions are the ones the script writes', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cl2j-samples-'));
   try {

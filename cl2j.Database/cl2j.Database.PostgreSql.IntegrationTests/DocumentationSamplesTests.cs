@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 using NpgsqlTypes;
 using Xunit;
+using cl2j.Database.IntegrationTests;
 
 namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
 {
@@ -335,39 +336,11 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
 
         [Fact]
         public async Task The_provider_of_the_sample_creates_inserts_bulk_inserts_and_reads()
-        {
-            var output = new StringWriter();
-            var console = Console.Out;
-            Console.SetOut(output);
-            try
-            {
-                await EngineSamples.Run(new ServiceCollection(), fixture.ConnectionString);
-            }
-            finally
-            {
-                Console.SetOut(console);
-            }
-
-            Assert.Equal("1 2", output.ToString().Trim());
-        }
+            => await PrintedStatements.Run("Extending23", () => EngineSamples.Run(new ServiceCollection(), fixture.ConnectionString));
 
         [Fact]
         public async Task The_handlers_of_the_page_store_a_jsonb_an_array_and_a_point()
-        {
-            var output = new StringWriter();
-            var console = Console.Out;
-            Console.SetOut(output);
-            try
-            {
-                await PlaceSamples.Run(new ServiceCollection(), fixture.ConnectionString);
-            }
-            finally
-            {
-                Console.SetOut(console);
-            }
-
-            Assert.Equal(["{\"stars\": 5} food,open 45.5", "2"], output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        }
+            => await PrintedStatements.Run("Extending6", () => PlaceSamples.Run(new ServiceCollection(), fixture.ConnectionString));
 
         private static IEnumerable<Note> Failing()
         {
@@ -395,6 +368,17 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
             await session.Table<Note>().BulkInsert(Array.Empty<Note>(), Token);
 
             Assert.Equal([null, "kept"], (await session.Table<Note>().Query((object?)null, Token)).OrderBy(n => n.Id).Select(n => n.Text));
+
+            //What the sample says of write.Connection: the library refuses an operation on it during the write.
+            Exception? refused = null;
+            IEnumerable<Note> Asking()
+            {
+                yield return new Note { Text = "asked" };
+                refused = Record.Exception(() => session.Table<Note>().Query((object?)null, Token).GetAwaiter().GetResult());
+            }
+
+            await session.Table<Note>().BulkInsert(Asking(), Token);
+            Assert.IsType<InvalidOperationException>(refused);
         }
     }
 }

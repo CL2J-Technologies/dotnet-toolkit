@@ -1,6 +1,8 @@
 // Writes the `//<generated pages>` regions of the documentation sample tests from the C# fences of the
 // Database pages. A fence is preceded by `<!-- compiled: Name -->`; the sample of that name is either
 // written by hand in one of the DocumentationSamplesTests.cs files, or generated here.
+// A result a comment states, and that the sample does not print, is checked by the lines the statements
+// file gives for it: they are written into the generated sample, each ending with //stated.
 // Run at the root of the repository: node .github/scripts/generate-doc-samples.mjs
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -8,6 +10,8 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 const database = 'cl2j.Database';
 // The migration guide shows 6.x code too: all its samples are written by hand.
 const guide = 'docs/migrating-to-7.md';
+const statementsFile = `${database}/documentation-statements.txt`;
+const stated = ' //stated';
 const packages = ['MySql', 'PostgreSql', 'SqlServer', 'SqlServer.Maintenance'];
 const otherProviderPages = [
   'docs/providers/implementing-a-provider.md', 'docs/providers/mysql.md', 'docs/providers/postgresql.md',
@@ -119,7 +123,7 @@ function split(line) {
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
     if (c === '/' && line[i + 1] === '/')
-      return { code, comment: line.slice(i + 2).trim() };
+      return { code, comment: line.slice(i + 2).trim(), at: i };
     if (c !== '"' && c !== "'") {
       code += c;
       continue;
@@ -144,7 +148,7 @@ function split(line) {
     }
     code += c;
   }
-  return { code, comment: null };
+  return { code, comment: null, at: line.length };
 }
 
 const codeOf = sample => sample.code.map(line => split(line).code).join('\n');
@@ -173,9 +177,92 @@ const namesAnotherProvider = sample => otherProviderPages.includes(sample.page) 
 const marked = (sample, indent) =>
   [`//sample: ${sample.name}`, ...sample.code, '//end sample'].map(line => indent + line);
 
+// The entries of the statements file: a header [Sample] and the comment as the page writes it after //,
+// then optionally in: and after:, then the C# that checks it, up to a blank line.
+function statements() {
+  if (!existsSync(statementsFile))
+    return [];
+
+  const found = [];
+  let entry = null;
+  lines(read(statementsFile)).forEach((line, index) => {
+    const text = line.trim();
+    const header = /^\[(\w+)\] (.+)$/.exec(line);
+    if (!text)
+      entry = null;
+    else if (text.startsWith('#'))
+      return;
+    else if (header)
+      found.push(entry = { name: header[1], comment: header[2].trim(), where: null, after: null, code: [] });
+    else if (!entry)
+      throw new Refused(`${statementsFile}:${index + 1}: a header such as [Sample] comment is expected.`);
+    else if (!entry.code.length && text.startsWith('in: '))
+      entry.where = text.slice('in: '.length);
+    else if (!entry.code.length && text.startsWith('after: '))
+      entry.after = text.slice('after: '.length);
+    else
+      entry.code.push(line);
+  });
+  return found;
+}
+
+// The one line of a sample whose comment is the one of an entry, and the values of its {names}.
+function commented(sample, { comment }) {
+  const pattern = comment.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/[{}]/g, '\\$&').replace(/\\\{([a-z]+)\\\}/g, '(?<$1>.+?)');
+  const matches = sample.code
+    .map((line, at) => ({ at, match: new RegExp(`^${pattern}$`).exec(split(line).comment ?? '') }))
+    .filter(found => found.match);
+  if (matches.length !== 1) {
+    const problem = matches.length ? `${matches.length} comments of the sample ${sample.name} match` : `the sample ${sample.name} has no such comment`;
+    throw new Refused(`${statementsFile}: [${sample.name}] ${comment}: ${problem}.`);
+  }
+  return { at: matches[0].at, values: matches[0].match.groups ?? {} };
+}
+
+const bare = line => line.slice(0, split(line).at).trim();
+
+// Writes the check of each entry into the sample it goes to, below the line it names, or else below the
+// statement its comment is on or above.
+function check(samples, hand) {
+  const byName = new Map(samples.map(sample => [sample.name, sample]));
+  const named = name => {
+    if (hand.has(name))
+      throw new Refused(`${statementsFile}: the sample ${name} is written by hand: it makes its own checks.`);
+    if (!byName.has(name))
+      throw new Refused(`${statementsFile}: no sample is named ${name}.`);
+    return byName.get(name);
+  };
+
+  const inserts = new Map();
+  for (const entry of statements()) {
+    const refuse = problem => new Refused(`${statementsFile}: [${entry.name}] ${entry.comment}: ${problem}.`);
+    const source = named(entry.name);
+    const { at, values } = commented(source, entry);
+    if (!entry.code.length)
+      throw refuse('there is nothing to check');
+    if (entry.where && !entry.after)
+      throw refuse('in: needs after:');
+
+    const target = entry.where ? named(entry.where) : source;
+    const below = entry.after
+      ? target.code.findIndex(line => bare(line) === entry.after)
+      : target.code.findIndex((line, i) => i >= at && /[;}]$/.test(bare(line)));
+    if (below < 0)
+      throw entry.after ? refuse(`the sample ${target.name} has no line ${entry.after}`) : refuse('no statement ends after this comment');
+
+    const indent = /^\s*/.exec(target.code[below])[0];
+    const code = entry.code.map(line => indent + line.replace(/\{([a-z]+)\}/g, (all, name) => values[name] ?? all) + stated);
+    const mine = inserts.get(target) ?? new Map();
+    inserts.set(target, mine.set(below, [...(mine.get(below) ?? []), ...code]));
+  }
+
+  for (const [sample, mine] of inserts)
+    sample.code = sample.code.flatMap((line, i) => [line, ...(mine.get(i) ?? [])]);
+}
+
 function namespace(region, page, samples) {
-  const types = samples.filter(declaresType);
-  const methods = samples.filter(sample => !declaresType(sample));
+  const types = samples.filter(sample => sample.type);
+  const methods = samples.filter(sample => !sample.type);
   return [
     `namespace ${region.project}.DocumentationSamples.Pages.${pageName(page)}`,
     '{',
@@ -185,7 +272,7 @@ function namespace(region, page, samples) {
     '    public static class Samples',
     '    {',
     ...methods.flatMap(sample => [
-      `        public static async Task ${sample.name}(${parametersOf(sample)})`,
+      `        public static async Task ${sample.name}(${sample.parameters})`,
       '        {',
       ...marked(sample, '            '),
       '        }',
@@ -223,8 +310,15 @@ function main() {
 
   const hand = writtenByHand();
   const generated = samples.filter(sample => !hand.has(sample.name));
+  // What a sample uses, and where it goes, is what the page shows: decided before its checks are added.
+  for (const sample of generated) {
+    sample.parameters = parametersOf(sample);
+    sample.otherProvider = namesAnotherProvider(sample);
+    sample.type = declaresType(sample);
+  }
+  check(generated, hand);
   const files = Object.entries(regions).map(([key, region]) => {
-    const mine = generated.filter(sample => namesAnotherProvider(sample) === (key === 'unit'));
+    const mine = generated.filter(sample => sample.otherProvider === (key === 'unit'));
     // A page keeps its namespace when all it has here are types.
     const blocks = [...new Set(mine.map(sample => sample.page))]
       .map(page => namespace(region, page, mine.filter(sample => sample.page === page)));

@@ -25,7 +25,7 @@ public class Sample
     [Column(Name = "CreatedAt")]
     public DateTimeOffset CreatedAt { get; set; }
 
-    [Column(Name = "Tags", Json = true)]             // serialized to a varchar(max) column
+    [Column(Name = "Tags", Json = true)]             // serialized to an nvarchar(max) column
     public List<string> Tags { get; set; } = [];
 
     [Ignore]

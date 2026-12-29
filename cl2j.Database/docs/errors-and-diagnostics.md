@@ -67,7 +67,7 @@ the sessions.
 services.AddSqlServerDatabase(o =>
 {
     o.ConnectionString = connectionString;
-    o.TraceLevel = LogLevel.Debug;            // the text of every statement
+    o.TraceLevel = LogLevel.Debug;            // the text of every statement of a table view
     o.ExceptionLevel = LogLevel.Error;        // a failure is logged here, then rethrown
 });
 ```
