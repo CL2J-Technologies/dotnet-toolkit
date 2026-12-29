@@ -96,6 +96,17 @@ namespace cl2j.Database.Tests
         }
 
         [Fact]
+        public async Task A_database_stream_refuses_a_null_text_before_it_creates_a_connection()
+        {
+            var database = new RecordingDatabase(new TestProviderCommandBuilder());
+
+            var thrown = await Assert.ThrowsAsync<ArgumentNullException>(() => RunOnDatabase(database, "QueryStream"));
+
+            Assert.Equal("sql", thrown.ParamName);
+            Assert.Empty(database.Connections);
+        }
+
+        [Fact]
         public async Task A_stream_over_a_null_text_fails_when_it_is_enumerated_not_when_it_is_made()
         {
             var database = new RecordingDatabase(new TestProviderCommandBuilder());
