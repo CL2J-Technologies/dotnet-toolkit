@@ -43,7 +43,8 @@ They apply to every library of the toolkit and to every change.
   `gh issue list --search "type:Feature state:open"`. When unsure, ask.
 - PRs and commits use `Refs #n`, never `Closes`, `Fixes` or `Resolves`.
 - The board is project 5, statuses `Todo` / `In Progress` / `Done`. An issue moves to
-  `In Progress` when a PR addresses it, and is closed and set to `Done` after the merge.
+  `In Progress` when work on it starts, its parent Feature with it, and is closed and set to
+  `Done` after the merge.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full conventions — tests, versioning, and security
 reporting.
