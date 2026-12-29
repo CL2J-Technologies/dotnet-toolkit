@@ -144,3 +144,13 @@ test('a local run without GITHUB_OUTPUT only says what to do', () => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /create v7\.1\.0/);
 });
+
+// The notes are committed with the release pull request: an ignore rule over their folder, such as the
+// one for build output named Releases, would keep them out of it without a word.
+test('the notes of this repository are not ignored by git', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const result = spawnSync('git', ['check-ignore', '--no-index', '--verbose', 'docs/releases/9.9.9.md'], { cwd: root, encoding: 'utf8' });
+
+  // 1: no rule matches. 0 with a "!" rule: the last rule that matches takes the path back in.
+  assert.ok(result.status === 1 || /:!/.test(result.stdout), `ignored by ${result.stdout || result.stderr}`);
+});
