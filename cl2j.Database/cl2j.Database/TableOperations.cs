@@ -228,7 +228,7 @@ namespace cl2j.Database
                     return item;
                 });
 
-                await relational.BulkInsertInto(context.Connection, tableDescriptor, keyed, context.Options, context.Transaction, cancellationToken);
+                await relational.BulkInsertInto(context.Connection, tableDescriptor, keyed, context.Options, context.Transaction, context.OpenedForThisCall, cancellationToken);
                 return;
             }
 

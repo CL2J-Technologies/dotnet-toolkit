@@ -24,6 +24,12 @@ namespace cl2j.Database.Databases
         /// </summary>
         public Func<CancellationToken, Task>? BeforeOperation { get; init; }
 
+        /// <summary>
+        ///     Whether the database opened the connection for this operation alone, so that nothing but an
+        ///     ambient transaction can be on it.
+        /// </summary>
+        public bool OpenedForThisCall { get; init; }
+
         /// <summary>Runs <see cref="BeforeOperation"/>, or opens the connection when it is closed.</summary>
         public Task Prepare(CancellationToken cancellationToken)
             => BeforeOperation?.Invoke(cancellationToken) ?? TableOperations.EnsureConnectionOpen(Connection, cancellationToken);

@@ -466,9 +466,9 @@ namespace cl2j.Database.CommandBuilders
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="items"/> or <paramref name="options"/> is null.</exception>
         public Task BulkInsert<TIn>(DbConnection connection, IEnumerable<TIn> items, DatabaseOptions options, CancellationToken cancellationToken, DbTransaction? transaction = null)
-            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, options, transaction, cancellationToken);
+            => BulkInsertInto(connection, TableDescriptorFactory.Create(typeof(TIn), this), items, options, transaction, false, cancellationToken);
 
-        internal async Task BulkInsertInto<TIn>(DbConnection connection, TableDescriptor tableDescriptor, IEnumerable<TIn> items, DatabaseOptions options, DbTransaction? transaction, CancellationToken cancellationToken)
+        internal async Task BulkInsertInto<TIn>(DbConnection connection, TableDescriptor tableDescriptor, IEnumerable<TIn> items, DatabaseOptions options, DbTransaction? transaction, bool openedForThisCall, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(items);
             ArgumentNullException.ThrowIfNull(options);
@@ -488,7 +488,7 @@ namespace cl2j.Database.CommandBuilders
             using var writing = BulkWriteGuard.Enter(connection);
             var timeout = options.GetBulkInsertTimeoutSeconds(connection.ConnectionTimeout);
 
-            await WriteBulkAsync(new BulkWrite(connection, transaction, tableDescriptor, columns, rows, timeout), cancellationToken);
+            await WriteBulkAsync(new BulkWrite(connection, transaction, tableDescriptor, columns, rows, timeout, openedForThisCall), cancellationToken);
         }
 
         //Statements sent together by InsertDefaultRowsAsync: more makes a long text for no gain.

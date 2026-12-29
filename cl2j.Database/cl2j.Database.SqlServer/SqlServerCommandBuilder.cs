@@ -123,7 +123,10 @@ namespace cl2j.Database.SqlServer
 
             //Outside any transaction the copy has one of its own, so that a copy that fails or is
             //cancelled writes nothing: it would keep the rows it had sent.
-            var options = write.Transaction is null && !await IsInATransaction(sqlConnection, cancellationToken)
+            //A connection opened for this call is in no transaction unless one is ambient, which needs no
+            //question to the server.
+            var isOutsideOfAny = write.OpenedForThisCall && System.Transactions.Transaction.Current is null;
+            var options = write.Transaction is null && (isOutsideOfAny || !await IsInATransaction(sqlConnection, cancellationToken))
                 ? SqlBulkCopyOptions.UseInternalTransaction
                 : SqlBulkCopyOptions.Default;
             using var bulkCopy = new SqlBulkCopy(sqlConnection, options, write.Transaction as SqlTransaction);
