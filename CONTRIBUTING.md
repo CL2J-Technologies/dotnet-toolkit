@@ -41,7 +41,7 @@ A test project goes in the domain folder of the library it tests, never at the r
 Per-family settings (a version, CI path filters) can then cover a family's packages and its tests
 together. A single top-level `tests/` folder was considered and rejected for that reason.
 
-`benchmarks/`, `Samples/` and `Tools/` hold the projects that are not packages. They are in
+`benchmarks/` and `Samples/` hold the projects that are not packages. They are in
 `dotnet-toolkit.slnx` as well, so CI keeps them compiling.
 
 ## Warnings are errors
@@ -73,7 +73,7 @@ that state and had never executed in CI.
 
 `cl2j.Database.Tests/PublicApi` holds one list per package (`cl2j.Database.api.txt`,
 `cl2j.Database.SqlServer.api.txt`, `cl2j.Database.MySql.api.txt`,
-`cl2j.Database.PostgreSql.api.txt`): every public type and every public or protected member, one
+`cl2j.Database.PostgreSql.api.txt`, `cl2j.Database.SqlServer.Maintenance.api.txt`): every public type and every public or protected member, one
 line each, with modifiers, parameters, default values and nullable annotations.
 `PublicApiInventoryTests` fails when a package no longer matches its list, and prints the lines
 that are new (`+`) and gone (`-`).
@@ -161,7 +161,7 @@ assert something new, and a high number is not a reason to skip writing one.
 | Line | Packages | Held in |
 |---|---|---|
 | Toolkit | the eleven other packages | `Directory.Build.props` (root) |
-| Database family | `cl2j.Database`, `.SqlServer`, `.MySql`, `.PostgreSql` | `cl2j.Database/Directory.Build.props` |
+| Database family | `cl2j.Database`, `.SqlServer`, `.MySql`, `.PostgreSql`, `.SqlServer.Maintenance` | `cl2j.Database/Directory.Build.props` |
 
 The toolkit line is 7.0.0 and the Database family 7.0.0 for that release. To release: bump the
 number of each line that changed, commit to `main`, and the workflow publishes. `--skip-duplicate`
@@ -186,6 +186,41 @@ and the family version did not, the job fails. It does not run on pull requests 
 branch, where the family number is settled in the release PR.
 It only compares the family number with the base branch's; it cannot know whether the bump is the
 right size, which stays the reviewer's call.
+
+### Releases
+
+Every version has a GitHub release, and nobody creates it by hand: after `publish.yml` has pushed
+the packages to NuGet.org, its `release` job creates the tag `v<version>` on the published commit
+and the release, titled `<version>`.
+
+**One tag covers both lines.** The version of a release is the higher of the two. A release
+therefore raises that number: a bump of the lower line alone, which stays at or under it, finds the
+tag already there and creates nothing.
+
+**The notes are `docs/releases/<version>.md`**, in English, written in the release pull request and
+reviewed with it. They are for the people who use the packages:
+
+- what is new;
+- breaking changes;
+- bugs fixed;
+- known issues.
+
+Their links point to the tag (`.../blob/v<version>/...`), not to a branch, so that they still show
+that version later. Internal checks (test runs, coverage, review results) stay in the pull request.
+
+To make a release:
+
+1. Bump `<Version>` in each line that changed.
+2. Write `docs/releases/<version>.md`. `ci.yml` fails a pull request into `main` whose version has
+   no tag and no notes, or empty ones.
+3. Merge into `main`. `publish.yml` publishes, then creates the tag and the release.
+
+If the `release` job fails, run the failed job again before anything else is merged into `main`:
+a later run would put the tag on its own commit. A merge that brings no new version, and a run
+started again once the release exists, create nothing.
+
+`.github/scripts/release-notes.mjs` makes these decisions; its tests are in
+`release-notes.test.mjs` (`node --test`).
 
 ### Why shared, and not per package
 
@@ -224,4 +259,4 @@ failing, so a too-low number does not publish and does not complain either.
 
 Do not open a public issue for a vulnerability. Use
 [Security Advisories](https://github.com/CL2J-Technologies/dotnet-toolkit/security/advisories/new)
-so the fix can ship before the mechanism is described publicly.
+so the fix can ship before the mechanism is described publicly. See [SECURITY.md](SECURITY.md).

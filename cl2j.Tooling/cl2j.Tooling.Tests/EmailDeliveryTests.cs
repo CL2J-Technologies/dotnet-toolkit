@@ -95,14 +95,25 @@ namespace cl2j.Tooling.Tests
             public Task<EmailResult> SendErrorAsync(Exception ex, string subject, string details, bool isBodyHtml = false) => Task.FromResult(EmailResult.Success());
         }
 
+        private static EmailService Service(AcceptingServer server, RecordingLogger<EmailService> logger) => new(
+            Options.Create(new SmtpSettings
+            {
+                Server = "127.0.0.1",
+                Port = server.Port,
+                User = "user",
+                Password = "password",
+                From = "sender@example.invalid",
+                SystemTo = "ops@example.invalid",
+                ErrorTo = "errors@example.invalid"
+            }),
+            logger);
+
         [Fact]
-        public async Task A_message_the_server_accepts_is_reported_as_sent_and_logged()
+        public async Task A_message_the_server_accepts_is_reported_as_sent_and_logged_without_its_recipient()
         {
             using var server = new AcceptingServer();
             var logger = new RecordingLogger<EmailService>();
-            var service = new EmailService(
-                Options.Create(new SmtpSettings { Server = "127.0.0.1", Port = server.Port, User = "user", Password = "password", From = "sender@example.invalid" }),
-                logger);
+            var service = Service(server, logger);
 
             var result = await service.SendEmailAsync("Greetings", "Hello there", "to@example.invalid");
             var received = await server.ReceivedAsync();
@@ -110,7 +121,35 @@ namespace cl2j.Tooling.Tests
             Assert.True(result.Sent);
             Assert.Null(result.Failure);
             Assert.Contains("Hello there", received, StringComparison.Ordinal);
-            Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("to@example.invalid", StringComparison.Ordinal));
+            var sent = Assert.Single(logger.Entries);
+            Assert.Equal(LogLevel.Information, sent.Level);
+            Assert.Contains("sender@example.invalid", sent.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("to@example.invalid", sent.Message, StringComparison.Ordinal);
+        }
+
+        //The only assertions that these two go to the right one of the configured addresses.
+        [Fact]
+        public async Task A_system_message_goes_to_the_system_recipient()
+        {
+            using var server = new AcceptingServer();
+
+            Assert.True((await Service(server, new RecordingLogger<EmailService>()).SendSystemAsync("subject", "details")).Sent);
+
+            var received = await server.ReceivedAsync();
+            Assert.Contains("To: ops@example.invalid", received, StringComparison.Ordinal);
+            Assert.DoesNotContain("errors@example.invalid", received, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task An_error_message_goes_to_the_error_recipient()
+        {
+            using var server = new AcceptingServer();
+
+            Assert.True((await Service(server, new RecordingLogger<EmailService>()).SendErrorAsync(new InvalidOperationException("boom"), "subject", "details")).Sent);
+
+            var received = await server.ReceivedAsync();
+            Assert.Contains("To: errors@example.invalid", received, StringComparison.Ordinal);
+            Assert.DoesNotContain("ops@example.invalid", received, StringComparison.Ordinal);
         }
 
         [Fact]

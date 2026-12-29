@@ -1,0 +1,55 @@
+ctor public cl2j.Database.SqlServer.Maintenance.MaintenanceOperation(cl2j.Database.SqlServer.Maintenance.MaintenanceTarget Target, string Schema, string Table, string? Name, double SizeMB, double? Measure, cl2j.Database.SqlServer.Maintenance.MaintenanceOutcome Outcome, System.TimeSpan Duration, System.Exception? Error)
+ctor public cl2j.Database.SqlServer.Maintenance.MaintenanceReport(cl2j.Database.SqlServer.Maintenance.MaintenancePassStatus Status, System.Collections.Generic.IReadOnlyList<cl2j.Database.SqlServer.Maintenance.MaintenanceOperation> Operations, int Examined, System.TimeSpan Duration)
+ctor public cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions()
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenanceOutcome.Done = 0
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenanceOutcome.Failed = 5
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenanceOutcome.LeftForNextPass = 3
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenanceOutcome.NotPermitted = 4
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenanceOutcome.TooLarge = 2
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenanceOutcome.WouldDo = 1
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenancePassStatus.AlreadyRunning = 2
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenancePassStatus.Completed = 0
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenancePassStatus.TimeBudgetReached = 1
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenanceTarget.Index = 2
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenanceTarget.Statistic = 1
+enum-value cl2j.Database.SqlServer.Maintenance.MaintenanceTarget.Table = 0
+method public System.Threading.Tasks.Task<cl2j.Database.SqlServer.Maintenance.MaintenanceReport> cl2j.Database.SqlServer.Maintenance.ISqlServerMaintenance.RebuildIndexes(System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task<cl2j.Database.SqlServer.Maintenance.MaintenanceReport> cl2j.Database.SqlServer.Maintenance.ISqlServerMaintenance.UpdateStatistics(System.Threading.CancellationToken cancellationToken = default)
+method public static Microsoft.Extensions.DependencyInjection.IServiceCollection cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceExtensions.AddSqlServerMaintenance(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<System.IServiceProvider, cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions> configure)
+method public static Microsoft.Extensions.DependencyInjection.IServiceCollection cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceExtensions.AddSqlServerMaintenance(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions> configure)
+method public static Microsoft.Extensions.DependencyInjection.IServiceCollection cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceExtensions.AddSqlServerMaintenance(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name, System.Action<System.IServiceProvider, cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions> configure)
+method public static Microsoft.Extensions.DependencyInjection.IServiceCollection cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceExtensions.AddSqlServerMaintenance(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name, System.Action<cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions> configure)
+property public System.Collections.Generic.IReadOnlyList<cl2j.Database.SqlServer.Maintenance.MaintenanceOperation> cl2j.Database.SqlServer.Maintenance.MaintenanceReport.Operations { get; init; }
+property public System.Exception? cl2j.Database.SqlServer.Maintenance.MaintenanceOperation.Error { get; init; }
+property public System.TimeSpan cl2j.Database.SqlServer.Maintenance.MaintenanceOperation.Duration { get; init; }
+property public System.TimeSpan cl2j.Database.SqlServer.Maintenance.MaintenanceReport.Duration { get; init; }
+property public System.TimeSpan cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.IndexLockWait { get; set; }
+property public System.TimeSpan cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.TimeBudget { get; set; }
+property public bool cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.AllowOfflineRebuild { get; set; }
+property public bool cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.DryRun { get; set; }
+property public cl2j.Database.SqlServer.Maintenance.MaintenanceOutcome cl2j.Database.SqlServer.Maintenance.MaintenanceOperation.Outcome { get; init; }
+property public cl2j.Database.SqlServer.Maintenance.MaintenancePassStatus cl2j.Database.SqlServer.Maintenance.MaintenanceReport.Status { get; init; }
+property public cl2j.Database.SqlServer.Maintenance.MaintenanceTarget cl2j.Database.SqlServer.Maintenance.MaintenanceOperation.Target { get; init; }
+property public double cl2j.Database.SqlServer.Maintenance.MaintenanceOperation.SizeMB { get; init; }
+property public double? cl2j.Database.SqlServer.Maintenance.MaintenanceOperation.Measure { get; init; }
+property public int cl2j.Database.SqlServer.Maintenance.MaintenanceReport.Examined { get; init; }
+property public int cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.IndexFillFactor { get; set; }
+property public int cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.IndexMaxSizeMB { get; set; }
+property public int cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.IndexMinFullnessPercent { get; set; }
+property public int cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.IndexRebuildMBPerMinute { get; set; }
+property public int cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.StatisticsFullScanMaxSizeMB { get; set; }
+property public int cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.StatisticsMinModifiedPercent { get; set; }
+property public long cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.IndexMinPages { get; set; }
+property public long cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.StatisticsMinModifications { get; set; }
+property public string cl2j.Database.SqlServer.Maintenance.MaintenanceOperation.Schema { get; init; }
+property public string cl2j.Database.SqlServer.Maintenance.MaintenanceOperation.Table { get; init; }
+property public string cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions.ConnectionString { get; set; }
+property public string? cl2j.Database.SqlServer.Maintenance.MaintenanceOperation.Name { get; init; }
+type public enum cl2j.Database.SqlServer.Maintenance.MaintenanceOutcome : int
+type public enum cl2j.Database.SqlServer.Maintenance.MaintenancePassStatus : int
+type public enum cl2j.Database.SqlServer.Maintenance.MaintenanceTarget : int
+type public interface cl2j.Database.SqlServer.Maintenance.ISqlServerMaintenance
+type public sealed class cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceOptions
+type public sealed record cl2j.Database.SqlServer.Maintenance.MaintenanceOperation : System.IEquatable<cl2j.Database.SqlServer.Maintenance.MaintenanceOperation>
+type public sealed record cl2j.Database.SqlServer.Maintenance.MaintenanceReport : System.IEquatable<cl2j.Database.SqlServer.Maintenance.MaintenanceReport>
+type public static class cl2j.Database.SqlServer.Maintenance.SqlServerMaintenanceExtensions

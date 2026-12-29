@@ -1492,7 +1492,8 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
 
         private static readonly string[] Integration =
         [
-            "cl2j.Database.IntegrationTests", "cl2j.Database.PostgreSql.IntegrationTests", "cl2j.Database.DerivedMySql.IntegrationTests", "cl2j.Database.MySql.IntegrationTests"
+            "cl2j.Database.IntegrationTests", "cl2j.Database.PostgreSql.IntegrationTests", "cl2j.Database.DerivedMySql.IntegrationTests", "cl2j.Database.MySql.IntegrationTests",
+            "cl2j.Database.SqlServer.Maintenance.IntegrationTests"
         ];
 
         private static string DatabaseFolder()
@@ -1516,7 +1517,7 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
             yield return Path.Combine(folder, "README.md");
             foreach (var file in Directory.GetFiles(Path.Combine(folder, "docs"), "*.md", SearchOption.AllDirectories))
                 yield return file;
-            foreach (var provider in new[] { "MySql", "PostgreSql", "SqlServer" })
+            foreach (var provider in new[] { "MySql", "PostgreSql", "SqlServer", "SqlServer.Maintenance" })
                 yield return Path.Combine(folder, $"cl2j.Database.{provider}", "README.md");
         }
 
