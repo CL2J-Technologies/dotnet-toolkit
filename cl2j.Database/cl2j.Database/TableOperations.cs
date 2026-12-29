@@ -398,16 +398,12 @@ namespace cl2j.Database
             foreach (var column in upsert.Insert)
                 command.CreateParameter(item!, column, commandBuilder);
 
+            //A match other than the key is also compared as a filter is, so that its index is sought.
+            if (upsert.MatchesKey)
+                return;
+
             foreach (var column in upsert.Match)
-            {
-                var name = UpsertDescriptor.SearchParameterName(column);
-                //Beside a value parameter that can lose characters, this one compares them all.
-                if (ParameterTyping.LosesCharacters(column))
-                    Bind(command, commandBuilder, name, column, column.Property.GetValue(item), DbType.String);
-                //A match other than the key is also compared as a filter is.
-                else if (!upsert.MatchesKey)
-                    BindFiltered(command, commandBuilder, name, column, column.Property.GetValue(item));
-            }
+                BindFiltered(command, commandBuilder, UpsertDescriptor.SearchParameterName(column), column, column.Property.GetValue(item));
         }
 
         #endregion

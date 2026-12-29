@@ -30,8 +30,9 @@ whether it was observed against SQL Server 2022 while writing these docs (**obse
 - **Raw SQL has no column to bind from.** A `string` is `nvarchar` even against a `varchar` key. Cast in the SQL:
   `WHERE Id = CAST(@id AS varchar(36))`, or send an `AnsiString`. Filters of a table view are bound from their
   column. See [Parameters and the plan cache](parameters-and-plan-cache.md#filters-raw-sql-and-varchar-columns).
-- **A `varchar` filter can miss rows on a column collated otherwise than the database**, when the value holds
-  characters the database's code page does not. Name the `COLLATE` in the `TypeName` of a column that is no key.
+- **On SQL Server, a value outside ASCII is compared as `nvarchar`**, with a `varchar` key or column too: the column
+  is converted and its index can be scanned. (`KeyCharacterTestsBase`,
+  `A_key_lookup_outside_ascii_converts_the_column_and_scans`.)
 
 ## Writing
 

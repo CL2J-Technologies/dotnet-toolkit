@@ -115,9 +115,9 @@ namespace cl2j.Database.IntegrationTests
             //index usable: the declaration is what has to be read here.
             Assert.Contains("(@Name varchar(8000))", plan, StringComparison.Ordinal);
             Assert.Contains("PhysicalOp=\"Index Seek\"", plan, StringComparison.Ordinal);
-            //Pinned, not endorsed: a filter value the code page of the database does not hold misses
-            //the row. Naming the collation in TypeName is the way out.
-            Assert.False(await view.Exists(new { Name = "Привет" }, Cancel));
+            //A value outside ASCII is sent as nvarchar, so it reaches the column whole, whatever the
+            //code page of the database.
+            Assert.True(await view.Exists(new { Name = "Привет" }, Cancel));
         }
 
         private static Task<int> CreateCollated(IDatabaseSession session, string collation)

@@ -147,7 +147,7 @@ namespace cl2j.Database.IntegrationTests
             Assert.DoesNotContain(operators, o => o.EndsWith("Scan", StringComparison.Ordinal) && o != "Constant Scan");
         }
 
-        //The key is compared whole: what the code page cannot hold reaches a varchar parameter as "?".
+        //The key is compared whole: a value outside ASCII is sent as nvarchar, never cut to the code page.
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

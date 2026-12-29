@@ -873,9 +873,7 @@ The result each statement must give:
 | `InsertIfNotExists` | one row when the row was added, none otherwise; its first column is the identity to read back when the table has one, else `1` |
 
 - Bind every column by `FormatParameterName(column.ParameterName)`. A match column of another match than the
-  key is also bound as `UpsertDescriptor.SearchParameterName(column)`, typed as filters are. A string key
-  that is not declared Unicode is bound there too, as `DbType.String`: its value parameter is
-  `AnsiString`, which loses what the code page of the server does not hold.
+  key is also bound as `UpsertDescriptor.SearchParameterName(column)`, typed as filters are.
 - Several connections must be able to write the same new row without an error and without a second row.
 - `Upsert` must never write a row the `match` did not name.
 

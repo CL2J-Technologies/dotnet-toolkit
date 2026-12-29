@@ -610,8 +610,12 @@ if (one is not null)
 - `QueryKeys` sends the keys as parameters, in batches of 2000. An empty list runs no statement and
   returns an empty list.
 - Key values are always parameters, never part of the SQL text.
-- On a `varchar` key column, `QueryKey` binds the key as `varchar`, so the index stays usable. See
+- On a `varchar` key column, `QueryKey` binds a key of ASCII characters as `varchar`, so the index stays usable. A key
+  holding any other character is sent as `nvarchar`: it reaches the server whole, and the column's collation says what
+  it equals. See
   [Parameters and the plan cache](parameters-and-plan-cache.md).
+- On SQL Server, a `varchar` column stores what its code page holds: the server converts any other
+  character when the row is written, and the value given then no longer finds it. Declare such a key `TypeName = "nvarchar(n)"`.
 
 ## Limits
 

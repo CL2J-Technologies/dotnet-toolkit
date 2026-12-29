@@ -403,7 +403,8 @@ and `On_a_session_a_failure_is_logged_at_the_exception_level_with_the_text_and_n
 A `string` is sent as `nvarchar`. Compared with a `varchar` column, SQL Server converts the **column**, and a
 converted column cannot be seeked: the index is still there, and the query scans it. Nothing fails and the answer is
 correct; the query only gets slower as the table grows. For the key columns of an entity, and for filters on columns declared `varchar`, the
-library already declares the parameter `varchar`; raw SQL has no column to read it from, so you say it, with `AnsiString`:
+library already declares the parameter `varchar` for a value of ASCII characters, and leaves any
+other to `nvarchar`. Raw SQL has no column to read it from, so you say it, with `AnsiString`:
 
 <!-- compiled: Queries13 -->
 ```cs
@@ -421,6 +422,9 @@ session), and as a hole of `Sql(...)`.
   conversion from `string` and no option that makes every string ANSI: an ANSI parameter loses every character its code
   page cannot hold, and a write of text to an `nvarchar` column would lose them silently. Use it for a code or an
   identifier compared with a `varchar` column, never for text a person wrote.
+- **It is what you ask for.** An `AnsiString` is declared `varchar` whatever it holds. A character the database's code
+  page does not hold is replaced by `?` or by a look-alike before the server compares or writes the value, so the
+  statement can read or change the row of another value. Pass a plain `string` when the value may hold such a character.
 - **`Length`** is the declared length of the parameter in characters; `-1` declares `max`. Without it, the parameter is
   declared 8000 long, or `max` beyond, so one declaration serves values of any length (the plan cache stays small). A
   `Length` shorter than the value is refused with an `ArgumentException` that names the parameter, and nothing is written

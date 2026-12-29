@@ -267,9 +267,10 @@ What is different, besides the call:
   that cast it (`(int)(await view.Update(x))!`) drops the cast, and a fake of `IDatabaseTable<T>` returns
   `Task<int>` from the three. `UpdateColumn` returns nothing, as before.
 - **A filter value is bound as the column it filters on.** `Query`, `QuerySingle`, `QueryStream` and `Exists` take
-  the type, the length and the type handler of the column the property names, not those of your object. A `string` on a
-  key that is not declared Unicode, or on a column declared `varchar`, `char` or `text`, is sent as `varchar`, so the
-  index is used. What `Insert` and `Update` write to a column that is no key is sent as before. See
+  the type, the length and the type handler of the column the property names, not those of your object. A `string` of
+  ASCII characters on a key that is not declared Unicode, or on a column declared `varchar`, `char` or `text`, is sent as
+  `varchar`, so the index is used; any other string is sent as `nvarchar`. What `Insert` and `Update` write to a column that is no key is
+  sent as before. See
   [Filters, raw SQL and `varchar` columns](parameters-and-plan-cache.md#filters-raw-sql-and-varchar-columns).
 - **`QueryKeys` takes `IEnumerable<object>`.** A `string[]` or a `List<string>` passes as it is; keys that
   are `int`, `long` or `Guid` need `keys.Cast<object>()`.

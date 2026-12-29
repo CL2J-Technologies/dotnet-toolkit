@@ -6,7 +6,6 @@ using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
-using cl2j.Database.Helpers;
 using cl2j.Database.Keys;
 using Microsoft.Data.SqlClient;
 
@@ -221,17 +220,10 @@ namespace cl2j.Database.SqlServer
             };
         }
 
-        //The value parameter, typed as it is stored, decides the row. A second one stands beside it:
-        //for another match than the key, typed as a filter, so that the index is sought; for a string
-        //key, whose value parameter holds only what the code page does, typed to compare it whole.
         private string GetMatchClause(UpsertDescriptor upsert)
-            => string.Join(" AND ", upsert.Match.Select(c =>
-            {
-                var value = $"{c.NameFormatted}={FormatParameterName(c.ParameterName)}";
-                return upsert.MatchesKey && !ParameterTyping.LosesCharacters(c)
-                    ? value
-                    : $"{c.NameFormatted}={FormatParameterName(UpsertDescriptor.SearchParameterName(c))} AND {value}";
-            }));
+            => string.Join(" AND ", upsert.Match.Select(c => upsert.MatchesKey
+                ? $"{c.NameFormatted}={FormatParameterName(c.ParameterName)}"
+                : $"{c.NameFormatted}={FormatParameterName(UpsertDescriptor.SearchParameterName(c))} AND {c.NameFormatted}={FormatParameterName(c.ParameterName)}"));
 
         private static string GetInsertColumns(UpsertDescriptor upsert)
             => string.Join(',', upsert.Insert.Select(c => c.NameFormatted));
