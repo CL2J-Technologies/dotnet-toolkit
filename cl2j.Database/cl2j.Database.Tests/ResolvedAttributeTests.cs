@@ -23,10 +23,10 @@ namespace cl2j.Database.Tests
                 .Columns.Single(c => c.Property.Name == property);
 
         [Theory]
-        [InlineData(typeof(RaRow), nameof(RaRow.Code))]
-        [InlineData(typeof(RaRow), nameof(RaRow.Payload))]
-        [InlineData(typeof(RaPrefixedRow), nameof(RaPrefixedRow.Id))]
-        public void Every_member_of_the_attribute_is_carried_by_the_resolved_attribute(Type type, string property)
+        [InlineData(typeof(RaRow), nameof(RaRow.Code), true)]
+        [InlineData(typeof(RaRow), nameof(RaRow.Payload), false)]
+        [InlineData(typeof(RaPrefixedRow), nameof(RaPrefixedRow.Id), true)]
+        public void Every_member_of_the_attribute_is_carried_by_the_resolved_attribute(Type type, string property, bool isKey)
         {
             var column = Column(property, type);
             var declared = column.Property.GetCustomAttribute<ColumnAttribute>()!;
@@ -34,7 +34,9 @@ namespace cl2j.Database.Tests
             var resolved = column.ResolvedAttribute;
 
             Assert.Equal(12, Members.Length);
-            Assert.All(Members, member => Assert.Equal(member.GetValue(declared), member.GetValue(resolved)));
+            //IsKey is not what was declared but whether the column is a key, which a prefix makes it too.
+            Assert.Equal(isKey, resolved.IsKey);
+            Assert.All(Members.Where(m => m.Name != nameof(ColumnAttribute.IsKey)), member => Assert.Equal(member.GetValue(declared), member.GetValue(resolved)));
         }
 
         [Fact]
