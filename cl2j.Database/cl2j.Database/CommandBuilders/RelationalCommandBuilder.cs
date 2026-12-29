@@ -455,6 +455,10 @@ namespace cl2j.Database.CommandBuilders
         //what happened. Null leaves the error as it is.
         internal virtual DatabaseException? UpsertFailure(DbException error, TableDescriptor table) => null;
 
+        //Whether an error ends the transaction of the connection for every statement after it, so that
+        //a second run cannot write outside a transaction the library was not told of.
+        internal virtual bool RefusesStatementsInAFailedTransaction => false;
+
         //A server the library has no reference to is read by its SQLSTATE: these are PostgreSQL's.
         internal virtual RunAgain RunAgainAfter(DbException error) => error.SqlState switch
         {

@@ -220,7 +220,8 @@ namespace cl2j.Database.IntegrationTests
         [Column(IsKey = true, KeyPrefix = "race_", Length = 60)]
         public string Id { get; set; } = string.Empty;
 
-        [Column(Length = 40)]
+        //Declared, so that SQL Server seeks its index: see the documentation on match.
+        [Column(TypeName = "varchar(40)")]
         public string Code { get; set; } = string.Empty;
 
         public int Writer { get; set; }

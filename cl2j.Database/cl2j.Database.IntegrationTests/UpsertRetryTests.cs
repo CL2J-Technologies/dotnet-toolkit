@@ -24,6 +24,7 @@ namespace cl2j.Database.IntegrationTests
             await Drop();
             await Database.Table<UpsVictim>().CreateTable(Cancel);
             await Execute("CREATE TABLE ups_gate (id int PRIMARY KEY, n int NOT NULL); INSERT INTO ups_gate VALUES (1, 0);");
+            await Execute("CREATE TABLE ups_before (n int NOT NULL);");
             await Execute("CREATE TRIGGER ups_gated ON UpsVictims AFTER INSERT AS IF APP_NAME() <> 'holder' UPDATE ups_gate SET n = n + 1;");
         }
 
@@ -33,7 +34,7 @@ namespace cl2j.Database.IntegrationTests
             GC.SuppressFinalize(this);
         }
 
-        private Task Drop() => Execute("DROP TABLE IF EXISTS UpsVictims; DROP TABLE IF EXISTS ups_gate;");
+        private Task Drop() => Execute("DROP TABLE IF EXISTS UpsVictims; DROP TABLE IF EXISTS ups_gate; DROP TABLE IF EXISTS ups_before;");
 
         private async Task Execute(string sql)
         {
@@ -108,6 +109,28 @@ namespace cl2j.Database.IntegrationTests
             await Cross(connection, transaction);
 
             Assert.Equal(Deadlock, (await Assert.ThrowsAsync<SqlException>(() => call)).Number);
+        }
+
+        //The connection of a session can be in a transaction begun by hand, which the deadlock ends:
+        //a second run would write outside it.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task A_deadlock_on_a_session_reaches_the_caller(bool begunByHand)
+        {
+            var (connection, transaction) = await Gate();
+            await using var other = connection;
+            await using var session = await Database.OpenSession(Cancel);
+            if (begunByHand)
+                await session.Execute("BEGIN TRANSACTION; INSERT INTO ups_before VALUES (1);", cancellationToken: Cancel);
+
+            var call = session.Table<UpsVictim>().Upsert(Item, Cancel);
+            await Cross(connection, transaction);
+
+            Assert.Equal(Deadlock, (await Assert.ThrowsAsync<SqlException>(() => call)).Number);
+            //Neither the write made before the call, which the deadlock took back, nor one of the call.
+            Assert.Equal(0, await Database.QuerySingle<int>("SELECT COUNT(*) FROM ups_before", cancellationToken: Cancel));
+            Assert.Equal("held", Assert.Single(await Database.Table<UpsVictim>().Query(Cancel)).Code);
         }
 
         //The connection may be in a transaction the library was not told of, which the deadlock

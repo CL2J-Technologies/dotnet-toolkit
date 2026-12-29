@@ -47,6 +47,7 @@ namespace cl2j.Database.CommandBuilders
         ///     row where the builder knows how. By default it is that text unchanged.
         /// </summary>
         TextStatement GetQuerySingleStatement(TableDescriptor table, Type paramType) => GetQueryStatement(table, paramType);
+
         /// <summary>
         ///     The statement of <c>Upsert</c>: updates the row that <paramref name="upsert"/> matches, or
         ///     inserts one when none does, so that several callers at once get neither an error nor two
@@ -69,7 +70,6 @@ namespace cl2j.Database.CommandBuilders
         /// <exception cref="NotSupportedException">The builder writes no such statement, or not for this match.</exception>
         TextStatement GetInsertIfNotExistsStatement(UpsertDescriptor upsert)
             => throw new NotSupportedException($"'{GetType().Name}' does not support InsertIfNotExists: it writes no statement for it.");
-
 
         /// <summary>The <c>SELECT</c> of <paramref name="table"/> filtered by its key column(s).</summary>
         TextStatement GetQueryByKeyStatement(TableDescriptor table);

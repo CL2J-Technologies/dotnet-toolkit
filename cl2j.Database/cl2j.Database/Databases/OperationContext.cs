@@ -34,11 +34,13 @@ namespace cl2j.Database.Databases
         public bool OwnsConnection { get; init; }
 
         /// <summary>
-        ///     Whether an operation that failed may be run again: on a connection of the library, where no
-        ///     transaction can have been ended with it. A connection of the caller may be in one the library
-        ///     was not told of, and a second run would write outside it.
+        ///     Whether an operation that failed may be run again, outside an ambient transaction: the
+        ///     connection was opened for it alone, or it is that of a session on a server that writes
+        ///     nothing more in a transaction an error ended. Elsewhere the connection may be in a
+        ///     transaction the library was not told of, and a second run would write outside it.
         /// </summary>
-        public bool CanRunAgain => OwnsConnection && Transaction is null && System.Transactions.Transaction.Current is null;
+        public bool CanRunAgain => Transaction is null && (OpenedForThisCall
+            || (OwnsConnection && CommandBuilder is RelationalCommandBuilder { RefusesStatementsInAFailedTransaction: true }));
 
         /// <summary>Runs <see cref="BeforeOperation"/>, or opens the connection when it is closed.</summary>
         public Task Prepare(CancellationToken cancellationToken)

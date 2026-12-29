@@ -123,7 +123,7 @@ public class Subscriber
 {
     public int Id { get; set; }
 
-    [Column(Length = 200)]
+    [Column(Length = 200, TypeName = "varchar(200)")]
     public string Email { get; set; } = string.Empty;
 
     [Column(Length = 100)]
@@ -166,6 +166,9 @@ await subscribers.Upsert(subscriber, match: x => x.Email, insertOnly: x => x.Cre
 - **`match` needs a unique index** on exactly those columns. The library does not create it, nor check
   that it is there: PostgreSQL refuses a call without one; SQL Server does not, and throws only when
   `Upsert` finds two rows, before it writes.
+- **On SQL Server, declare a `varchar` column you match on**, as `Email` above: it is the type the
+  library creates for a string. Undeclared, the value is compared as `nvarchar`, the index is scanned
+  under range locks, and calls made at the same time can deadlock.
 - **What an update writes:** every column except the primary key, the `match` columns and the
   `insertOnly` columns. When none is left, `Upsert` leaves the row as it is.
 - **A value the library generates** (see [Keys](keys.md#key-generators)) is kept when the key has one and
@@ -191,12 +194,13 @@ matches the primary key only, and fails a call that would write another row, wit
 [MySQL](providers/mysql.md#upsert-and-insertifnotexists)).
 
 **Deadlocks and duplicates.** Calls made at the same time can still end one another: on SQL Server when
-`match` is not the primary key, and on PostgreSQL when the table has a second unique index. The server
-then writes nothing for the call it ended. When the library opened the connection and there is no
-transaction (a call on the database, or on a session from `OpenSession`), it runs the call again: up to
-five runs for a deadlock, and once more for a duplicate on PostgreSQL. In a transaction, a session's or
-an ambient one, and on a connection given to `Use`, the error reaches you: run the whole transaction
-again. A deadlock with other statements of yours stays possible.
+`match` is not the primary key, on PostgreSQL when the table has a second unique index, and on MySQL with
+a deadlock of the engine. The server then writes nothing for the call it ended, and a call on the database
+runs it again: up to five runs for a deadlock, and once more for a duplicate on PostgreSQL. A session from
+`OpenSession` does so on PostgreSQL only: on SQL Server and MySQL its connection may hold a transaction
+begun by hand, which the deadlock ends, so the error reaches you. In a transaction, a session's or an
+ambient one, and on a connection given to `Use`, it reaches you too: run the whole transaction again. A
+deadlock with other statements of yours stays possible.
 
 ## Another table
 

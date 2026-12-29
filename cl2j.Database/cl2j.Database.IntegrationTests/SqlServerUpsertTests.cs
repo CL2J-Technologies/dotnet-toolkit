@@ -1,5 +1,9 @@
+using System.Data.Common;
+using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 using cl2j.Database.DataAnnotations;
+using cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdateDelete;
+using cl2j.Database.Keys;
 using Microsoft.Data.SqlClient;
 using Xunit;
 
@@ -19,6 +23,7 @@ namespace cl2j.Database.IntegrationTests
             await Database.Table<UpsCoded>().CreateTable(Cancel);
             await Database.Table<UpsTwin>().CreateTable(Cancel);
             await Database.Table<UpsWatched>().CreateTable(Cancel);
+            await Database.Table<UpsNamed>().CreateTable(Cancel);
             await Execute("CREATE UNIQUE INDEX [ux_UpsCoded_Code] ON [UpsCoded] ([Code])");
             await Execute("CREATE TABLE [UpsAudit] ([Id] int IDENTITY(1000,1) PRIMARY KEY, [Code] nvarchar(40) NULL)");
             await Execute("CREATE TRIGGER [tr_UpsWatched] ON [UpsWatched] AFTER INSERT, UPDATE AS INSERT INTO [UpsAudit] ([Code]) SELECT [Code] FROM inserted");
@@ -36,6 +41,7 @@ namespace cl2j.Database.IntegrationTests
             await Database.Table<UpsCoded>().DropTableIfExists(CancellationToken.None);
             await Database.Table<UpsTwin>().DropTableIfExists(CancellationToken.None);
             await Database.Table<UpsWatched>().DropTableIfExists(CancellationToken.None);
+            await Database.Table<UpsNamed>().DropTableIfExists(CancellationToken.None);
             await Execute("DROP TABLE IF EXISTS [UpsAudit]");
         }
 
@@ -56,22 +62,72 @@ namespace cl2j.Database.IntegrationTests
 
             await using var connection = await fixture.OpenAsync();
             var session = Database.Use(connection);
-            await using (var clear = connection.CreateCommand())
-            {
-                clear.CommandText = "DBCC FREEPROCCACHE WITH NO_INFOMSGS";
-                await clear.ExecuteNonQueryAsync(Cancel);
-            }
+            await ClearPlans(connection);
 
             await session.Table<UpsCoded>().Upsert(new UpsCoded { Code = "code-007", Label = "new" }, x => x.Code, cancellationToken: Cancel);
             await session.Table<UpsCoded>().InsertIfNotExists(new UpsCoded { Code = "code-008", Label = "new" }, x => x.Code, Cancel);
 
+            await AssertSought(connection, "UpsCoded");
+        }
+
+        //A string key is compared twice, so that it is compared whole: it is still sought.
+        [Fact]
+        public async Task A_match_on_a_string_key_seeks_its_index()
+        {
+            var table = Database.Table<UpsNamed>();
+            for (var i = 0; i < 200; i++)
+                await table.Insert(new UpsNamed { Id = $"name-{i:D3}", Label = $"label {i}" }, Cancel);
+
+            await using var connection = await fixture.OpenAsync();
+            var session = Database.Use(connection);
+            await ClearPlans(connection);
+
+            await session.Table<UpsNamed>().Upsert(new UpsNamed { Id = "name-007", Label = "new" }, Cancel);
+            await session.Table<UpsNamed>().InsertIfNotExists(new UpsNamed { Id = "name-008", Label = "new" }, Cancel);
+
+            await AssertSought(connection, "UpsNamed");
+        }
+
+        //The sample of the documentation, run: its match seeks the index it creates.
+        [Fact]
+        public async Task The_sample_that_matches_a_unique_column_seeks_its_index()
+        {
+            await Database.Table<Subscriber>().DropTableIfExists(Cancel);
+            try
+            {
+                await Samples.InsertUpdateDelete7(Database);
+                await using var connection = await fixture.OpenAsync();
+                var table = Database.Use(connection).Table<Subscriber>();
+                await ClearPlans(connection);
+
+                await table.Upsert(new Subscriber { Email = "grace@example.com", Name = "Grace" }, x => x.Email, cancellationToken: Cancel);
+                await table.InsertIfNotExists(new Subscriber { Email = "alan@example.com", Name = "Alan" }, x => x.Email, Cancel);
+
+                await AssertSought(connection, "Subscriber");
+            }
+            finally
+            {
+                await Database.Table<Subscriber>().DropTableIfExists(CancellationToken.None);
+            }
+        }
+
+        internal static async Task ClearPlans(DbConnection connection)
+        {
+            await using var clear = connection.CreateCommand();
+            clear.CommandText = "DBCC FREEPROCCACHE WITH NO_INFOMSGS";
+            await clear.ExecuteNonQueryAsync(Cancel);
+        }
+
+        //The plans of the two statements sent for the table seek an index, and scan nothing.
+        internal static async Task AssertSought(DbConnection connection, string table)
+        {
             await using var command = connection.CreateCommand();
-            command.CommandText = """
+            command.CommandText = $"""
                 SELECT CAST(qp.query_plan AS nvarchar(max))
                 FROM sys.dm_exec_cached_plans cp
                 CROSS APPLY sys.dm_exec_query_plan(cp.plan_handle) qp
                 CROSS APPLY sys.dm_exec_sql_text(cp.plan_handle) st
-                WHERE st.text LIKE '%UpsCoded%'
+                WHERE st.text LIKE '%{table}%'
                   AND st.text NOT LIKE '%dm_exec_cached_plans%'
                   AND qp.query_plan IS NOT NULL
                 """;
@@ -87,8 +143,27 @@ namespace cl2j.Database.IntegrationTests
             }
 
             Assert.True(plans >= 2);
-            Assert.Contains("Index Seek", operators);
+            Assert.Contains("Index Seek", operators.Select(o => o.Replace("Clustered ", string.Empty, StringComparison.Ordinal)));
             Assert.DoesNotContain(operators, o => o.EndsWith("Scan", StringComparison.Ordinal) && o != "Constant Scan");
+        }
+
+        //The key is compared whole: what the code page cannot hold reaches a varchar parameter as "?".
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task A_character_outside_the_code_page_never_matches_the_key_that_holds_a_question_mark(bool besideAnotherColumn)
+        {
+            var table = Database.Table<UpsNamed>();
+            await table.Insert(new UpsNamed { Id = "a?", Label = "kept" }, Cancel);
+            Expression<Func<UpsNamed, object?>>? match = besideAnotherColumn ? x => new { x.Id, x.Label } : null;
+            var other = new UpsNamed { Id = "a中", Label = besideAnotherColumn ? "kept" : "new" };
+
+            //The column cannot hold the character: the row it would add collides with the other one.
+            await Assert.ThrowsAsync<SqlException>(() => table.Upsert(other, match, cancellationToken: Cancel));
+            await Assert.ThrowsAsync<SqlException>(() => table.InsertIfNotExists(other, match, Cancel));
+
+            var row = Assert.Single(await table.Query(Cancel));
+            Assert.Equal(("a?", "kept"), (row.Id, row.Label));
         }
 
         [Fact]
@@ -183,6 +258,16 @@ namespace cl2j.Database.IntegrationTests
 
         [Column(TypeName = "varchar(40)")]
         public string Code { get; set; } = string.Empty;
+
+        [Column(Length = 60)]
+        public string? Label { get; set; }
+    }
+
+    [Table("UpsNamed")]
+    public sealed class UpsNamed
+    {
+        [Column(IsKey = true, KeySource = KeySource.Caller, Length = 40)]
+        public string Id { get; set; } = string.Empty;
 
         [Column(Length = 60)]
         public string? Label { get; set; }

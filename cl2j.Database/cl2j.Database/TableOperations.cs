@@ -223,13 +223,13 @@ namespace cl2j.Database
             }
         }
 
-        internal static async Task<bool> Upsert<TIn>(OperationContext context, UpsertDescriptor upsert, TextStatement statement, TIn item, CancellationToken cancellationToken)
+        internal static async Task<bool> Upsert<TIn>(OperationContext context, UpsertDescriptor upsert, TextStatement statement, TIn item, bool ambient, CancellationToken cancellationToken)
         {
             await context.Prepare(cancellationToken);
             GenerateUpsertKeys(item, upsert);
 
             //The item takes the keys once the whole batch has succeeded.
-            var stored = await RunUpsert(context, async () =>
+            var stored = await RunUpsert(context, ambient, async () =>
             {
                 await using var cmd = context.CreateCommand(statement.Text);
                 CreateUpsertParameters(cmd, item, upsert, context.CommandBuilder);
@@ -264,31 +264,34 @@ namespace cl2j.Database
             return true;
         }
 
-        internal static async Task<bool> InsertIfNotExists<TIn>(OperationContext context, UpsertDescriptor upsert, TextStatement statement, TIn item, CancellationToken cancellationToken)
+        internal static async Task<bool> InsertIfNotExists<TIn>(OperationContext context, UpsertDescriptor upsert, TextStatement statement, TIn item, bool ambient, CancellationToken cancellationToken)
         {
             await context.Prepare(cancellationToken);
             var commandBuilder = context.CommandBuilder;
             var replaced = GenerateUpsertKeys(item, upsert);
 
             //One row when the item was added: its identity, or 1 where there is none.
-            var (added, result) = await RunUpsert(context, async () =>
+            var (added, result) = await RunUpsert(context, ambient, async () =>
             {
                 await using var cmd = context.CreateCommand(statement.Text);
                 CreateUpsertParameters(cmd, item, upsert, commandBuilder);
+                bool one;
+                object? value;
 
                 try
                 {
                     await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-                    var one = await reader.ReadAsync(cancellationToken);
-                    var value = one ? reader.GetValue(0) : null;
+                    one = await reader.ReadAsync(cancellationToken);
+                    value = one ? reader.GetValue(0) : null;
 
                     await ReadToEnd(reader, cancellationToken);
-                    return (one, value);
                 }
                 catch (DbException error) when (UpsertFailure(commandBuilder, error, upsert) is { } failure)
                 {
                     throw failure;
                 }
+
+                return (one, value);
             }, cancellationToken);
 
             context.Trace($"{statement.Text} --> '{result}'");
@@ -314,9 +317,14 @@ namespace cl2j.Database
         //each run.
         private const int MaxRuns = 5;
 
-        //Runs a call again when the server ended it, having written nothing: see RunAgainAfter.
-        private static async Task<TResult> RunUpsert<TResult>(OperationContext context, Func<Task<TResult>> run, CancellationToken cancellationToken)
+        //What a server answers in a transaction an error has aborted: PostgreSQL's in_failed_sql_transaction.
+        private const string AbortedTransaction = "25P02";
+
+        //Runs a call again when the server ended it, having written nothing: see RunAgainAfter. Never
+        //in an ambient transaction, which the caller looks for before anything is awaited.
+        private static async Task<TResult> RunUpsert<TResult>(OperationContext context, bool ambient, Func<Task<TResult>> run, CancellationToken cancellationToken)
         {
+            DbException? ended = null;
             var duplicated = false;
             for (var runs = 1; ; runs++)
             {
@@ -324,10 +332,16 @@ namespace cl2j.Database
                 {
                     return await run();
                 }
-                catch (DbException error) when (runs < MaxRuns && context.CanRunAgain && !cancellationToken.IsCancellationRequested
+                //The call was in a transaction begun by hand: the error that ended it is the one to report.
+                catch (DbException error) when (ended is not null && error.SqlState == AbortedTransaction)
+                {
+                    return await Task.FromException<TResult>(ended);
+                }
+                catch (DbException error) when (runs < MaxRuns && !ambient && context.CanRunAgain && !cancellationToken.IsCancellationRequested
                     && context.CommandBuilder is RelationalCommandBuilder relational
                     && relational.RunAgainAfter(error) is var again && (again == RunAgain.Again || (again == RunAgain.Once && !duplicated)))
                 {
+                    ended = error;
                     duplicated |= again == RunAgain.Once;
                     context.Trace($"Run {runs} of an upsert failed, and it is run again: {error.Message}");
                 }
@@ -384,12 +398,16 @@ namespace cl2j.Database
             foreach (var column in upsert.Insert)
                 command.CreateParameter(item!, column, commandBuilder);
 
-            if (upsert.MatchesKey)
-                return;
-
-            //A match other than the key is also compared as a filter is.
             foreach (var column in upsert.Match)
-                BindFiltered(command, commandBuilder, UpsertDescriptor.SearchParameterName(column), column, column.Property.GetValue(item));
+            {
+                var name = UpsertDescriptor.SearchParameterName(column);
+                //Beside a value parameter that can lose characters, this one compares them all.
+                if (ParameterTyping.LosesCharacters(column))
+                    Bind(command, commandBuilder, name, column, column.Property.GetValue(item), DbType.String);
+                //A match other than the key is also compared as a filter is.
+                else if (!upsert.MatchesKey)
+                    BindFiltered(command, commandBuilder, name, column, column.Property.GetValue(item));
+            }
         }
 
         #endregion

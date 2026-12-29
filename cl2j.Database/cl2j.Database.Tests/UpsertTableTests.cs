@@ -1,6 +1,7 @@
 using System.Data;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Databases;
+using cl2j.Database.Descriptors;
 using cl2j.Database.Keys;
 using cl2j.Database.TypeHandlers;
 using Xunit;
@@ -157,6 +158,34 @@ namespace cl2j.Database.Tests
             Assert.Equal("given", item.Id);
         }
 
+        [Theory]
+        [InlineData(0, 41)]
+        [InlineData(7, 7)]
+        public async Task A_generated_number_of_the_match_is_made_only_when_unset(int given, int expected)
+        {
+            var database = Database();
+            var item = new NumberedRow { Id = given };
+
+            await database.Table<NumberedRow>().Upsert(item, Cancel);
+
+            Assert.Equal(expected, item.Id);
+        }
+
+        [Fact]
+        public async Task A_generated_key_of_a_class_of_its_own_is_kept_when_set()
+        {
+            var shape = new DataTable();
+            shape.Columns.Add("Id", typeof(string));
+            var builder = new cl2j.Database.SqlServer.SqlServerCommandBuilder();
+            builder.TypeHandlers = new TypeHandlerCollection([new RowNameHandler()]);
+            var database = new RecordingDatabase(builder) { Configure = c => c.ReaderShape = shape };
+            var item = new NamedByClassRow { Id = new RowName("given") };
+
+            await database.Table<NamedByClassRow>().Upsert(item, Cancel);
+
+            Assert.Equal("given", item.Id!.Value);
+        }
+
         [Fact]
         public async Task A_row_that_was_there_leaves_the_key_of_the_item_as_it_was()
         {
@@ -181,6 +210,47 @@ namespace cl2j.Database.Tests
 
         [Column(Length = 40)]
         public string? Label { get; set; }
+    }
+
+    internal sealed class NumberKeys : IKeyGenerator<int>
+    {
+        public Type KeyType => typeof(int);
+
+        public int NewKey(ColumnDescriptor column) => 41;
+
+        object IKeyGenerator.NewKey(ColumnDescriptor column) => NewKey(column);
+    }
+
+    [Table("NumberedRows")]
+    internal sealed class NumberedRow
+    {
+        [Column(IsKey = true, KeyGenerator = typeof(NumberKeys))]
+        public int Id { get; set; }
+    }
+
+    internal sealed record RowName(string Value);
+
+    internal sealed class RowNameHandler : TypeHandler<RowName, string>
+    {
+        public override string ToStored(RowName value) => value.Value;
+
+        public override RowName FromStored(string value) => new(value);
+    }
+
+    internal sealed class RowNameKeys : IKeyGenerator<string>
+    {
+        public Type KeyType => typeof(string);
+
+        public string NewKey(ColumnDescriptor column) => "made";
+
+        object IKeyGenerator.NewKey(ColumnDescriptor column) => NewKey(column);
+    }
+
+    [Table("NamedByClassRows")]
+    internal sealed class NamedByClassRow
+    {
+        [Column(IsKey = true, KeyGenerator = typeof(RowNameKeys), Length = 40)]
+        public RowName? Id { get; set; }
     }
 
     internal readonly record struct OptionalCode(string? Value);

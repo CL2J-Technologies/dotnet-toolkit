@@ -40,6 +40,25 @@ namespace cl2j.Database.MySql.IntegrationTests
             Assert.Contains("UpsDevices", error.Message, StringComparison.Ordinal);
             Assert.Contains("unique index", error.Message, StringComparison.Ordinal);
             Assert.Equal(1242, Assert.IsType<MySqlException>(error.InnerException).Number);
+            var insert = await Assert.ThrowsAsync<DatabaseException>(() => table.InsertIfNotExists(new UpsDevice { DeviceId = "tablet", Owner = "owner", Slot = 1, CreatedBy = "bob" }, Cancel));
+            Assert.Equal(1242, Assert.IsType<MySqlException>(insert.InnerException).Number);
+        }
+
+        //The row of the key is found, and the update meets the value another row holds.
+        [Fact]
+        public async Task A_row_found_that_takes_the_value_of_another_is_reported_the_same_way()
+        {
+            var table = Database.Table<UpsDevice>();
+            var phone = new UpsDevice { DeviceId = "phone", Owner = "owner", Slot = 1, CreatedBy = "ann" };
+            await table.Insert(phone, Cancel);
+            await table.Insert(new UpsDevice { DeviceId = "tablet", Owner = "owner", Slot = 2, CreatedBy = "ann" }, Cancel);
+            phone.Slot = 2;
+
+            var error = await Assert.ThrowsAsync<DatabaseException>(() => table.Upsert(phone, Cancel));
+
+            Assert.Contains("UpsDevices", error.Message, StringComparison.Ordinal);
+            Assert.Contains("unique index", error.Message, StringComparison.Ordinal);
+            Assert.Equal(1062, Assert.IsType<MySqlException>(error.InnerException).Number);
         }
 
         //The server answers "no row added" through LAST_INSERT_ID, which the insert itself sets for a

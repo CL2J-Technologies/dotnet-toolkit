@@ -30,6 +30,8 @@ namespace cl2j.Database.PostgreSql
     /// </summary>
     public class PostgreSqlCommandBuilder : RelationalCommandBuilder
     {
+        internal override bool RefusesStatementsInAFailedTransaction => true;
+
         /// <inheritdoc />
         public override bool Support(DbConnection connection)
         {

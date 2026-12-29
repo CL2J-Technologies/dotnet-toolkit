@@ -24,6 +24,14 @@ namespace cl2j.Database.Tests
             public string Label { get; set; } = string.Empty;
         }
 
+        private sealed class Titled
+        {
+            [Column(IsKey = true, TypeName = "nvarchar(40)")]
+            public string Id { get; set; } = string.Empty;
+
+            public string Label { get; set; } = string.Empty;
+        }
+
         private sealed class Numbered
         {
             [Column(IsKey = true, KeySource = KeySource.Server)]
@@ -113,13 +121,22 @@ namespace cl2j.Database.Tests
             => builder.GetInsertIfNotExistsStatement(Of<T>(builder, match)).Text;
 
         [Fact]
-        public void SqlServer_matches_the_key_with_one_parameter()
+        public void SqlServer_compares_a_string_key_whole_beside_the_parameter_that_seeks_it()
             => Assert.Equal(
                 Begin
-                + "UPDATE [Product] WITH (UPDLOCK, SERIALIZABLE) SET [Code]=@Code, [Label]=@Label WHERE [Id]=@Id;\n"
+                + "UPDATE [Product] WITH (UPDLOCK, SERIALIZABLE) SET [Code]=@Code, [Label]=@Label WHERE [Id]=@cl2j_s_Id AND [Id]=@Id;\n"
                 + "IF @@ROWCOUNT = 0 INSERT INTO [Product] ([Id],[Code],[Label]) VALUES (@Id,@Code,@Label);\n"
                 + End,
                 Upsert<Product>(SqlServer));
+
+        [Fact]
+        public void SqlServer_matches_a_key_declared_unicode_with_one_parameter()
+            => Assert.Equal(
+                Begin
+                + "UPDATE [Titled] WITH (UPDLOCK, SERIALIZABLE) SET [Label]=@Label WHERE [Id]=@Id;\n"
+                + "IF @@ROWCOUNT = 0 INSERT INTO [Titled] ([Id],[Label]) VALUES (@Id,@Label);\n"
+                + End,
+                Upsert<Titled>(SqlServer));
 
         [Fact]
         public void SqlServer_matches_every_column_of_a_composite_key()
@@ -189,7 +206,7 @@ namespace cl2j.Database.Tests
         public void SqlServer_inserts_if_not_exists_in_one_statement_and_answers_one_when_it_added()
             => Assert.Equal(
                 "INSERT INTO [Product] ([Id],[Code],[Label]) SELECT @Id,@Code,@Label WHERE NOT EXISTS"
-                + " (SELECT 1 FROM [Product] WITH (UPDLOCK, SERIALIZABLE) WHERE [Id]=@Id);\n"
+                + " (SELECT 1 FROM [Product] WITH (UPDLOCK, SERIALIZABLE) WHERE [Id]=@cl2j_s_Id AND [Id]=@Id);\n"
                 + "IF @@ROWCOUNT = 1 SELECT 1;",
                 InsertIfNotExists<Product>(SqlServer));
 

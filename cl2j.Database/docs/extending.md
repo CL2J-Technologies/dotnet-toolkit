@@ -873,11 +873,14 @@ The result each statement must give:
 | `InsertIfNotExists` | one row when the row was added, none otherwise; its first column is the identity to read back when the table has one, else `1` |
 
 - Bind every column by `FormatParameterName(column.ParameterName)`. A match column of another match than the
-  key is also bound as `UpsertDescriptor.SearchParameterName(column)`, typed as filters are.
+  key is also bound as `UpsertDescriptor.SearchParameterName(column)`, typed as filters are. A string key
+  that is not declared Unicode is bound there too, as `DbType.String`: its value parameter is
+  `AnsiString`, which loses what the code page of the server does not hold.
 - Several connections must be able to write the same new row without an error and without a second row.
 - `Upsert` must never write a row the `match` did not name.
 
-**Cost and limits.** The library runs a call again only for the errors of the three providers's servers: see
+**Cost and limits.** The library runs a call again for a deadlock or a duplicate the three providers name.
+Another builder is read by SQLSTATE, `23505` and `40P01`, and on a session its call is not run again. See
 [Upsert and InsertIfNotExists](insert-update-delete.md#upsert-and-insertifnotexists).
 
 ## Another database engine

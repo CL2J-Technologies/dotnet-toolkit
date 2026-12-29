@@ -161,6 +161,21 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
         }
 
         [Fact]
+        public async Task A_deadlock_every_time_reaches_the_caller_after_five_runs()
+        {
+            await Execute("""
+                CREATE OR REPLACE FUNCTION ups_count_attempt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+                    PERFORM nextval('ups_attempts');
+                    RAISE EXCEPTION 'deadlock raised by the test' USING ERRCODE = '40P01'; END $$
+                """);
+
+            var error = await Assert.ThrowsAsync<PostgresException>(() => Database.Table<UpsRetried>().Upsert(Item, Cancel));
+
+            Assert.Equal("40P01", error.SqlState);
+            Assert.Equal(5, await Scalar<long>("SELECT last_value FROM ups_attempts"));
+        }
+
+        [Fact]
         public async Task A_value_another_row_holds_fails_after_two_attempts()
         {
             await Holder();
@@ -179,6 +194,36 @@ namespace cl2j.Database.PostgreSql.IntegrationTests
             var error = await Assert.ThrowsAsync<PostgresException>(() => session.Table<UpsRetried>().InsertIfNotExists(Item, Cancel));
 
             Assert.Equal((UniqueViolation, 2L), (error.SqlState, await Attempts()));
+        }
+
+        //The server refuses everything after the error: the second run writes nothing, and the error
+        //that ended the transaction is the one the caller gets.
+        [Fact]
+        public async Task A_transaction_begun_by_hand_on_a_session_reports_the_duplicate()
+        {
+            await Holder();
+            await using var session = await Database.OpenSession(Cancel);
+            await session.Execute("BEGIN", cancellationToken: Cancel);
+
+            var error = await Assert.ThrowsAsync<PostgresException>(() => session.Table<UpsRetried>().Upsert(Item, Cancel));
+
+            Assert.Equal(UniqueViolation, error.SqlState);
+        }
+
+        //A scope that does not flow is no longer current once the call has awaited: it is looked for
+        //when the call is made.
+        [Fact]
+        public async Task An_ambient_transaction_that_does_not_flow_is_not_tried_again()
+        {
+            await Holder();
+
+            var error = await Task.Run(() =>
+            {
+                using var scope = new TransactionScope();
+                return Assert.Throws<PostgresException>(() => Database.Table<UpsRetried>().Upsert(Item, Cancel).GetAwaiter().GetResult());
+            }, Cancel);
+
+            Assert.Equal((UniqueViolation, 1L), (error.SqlState, await Attempts()));
         }
 
         [Fact]

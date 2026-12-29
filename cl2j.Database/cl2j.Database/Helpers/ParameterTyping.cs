@@ -96,6 +96,12 @@ namespace cl2j.Database.Helpers
             return DbType.AnsiString;
         }
 
+        //A string key is bound as AnsiString, which holds only what the code page of the server does:
+        //compared by that parameter alone, a value can meet the row of another key.
+        internal static bool LosesCharacters(ColumnDescriptor column)
+            => (column.TypeHandler?.StoredType ?? column.Property.PropertyType) == typeof(string)
+                && DbTypeFor(column, string.Empty) == DbType.AnsiString;
+
         /// <summary>
         ///     True when a declared column type is <c>varchar</c>, <c>char</c> or <c>text</c>, sized
         ///     or not, with no collation of its own. The whole name must match: <c>nvarchar</c>,

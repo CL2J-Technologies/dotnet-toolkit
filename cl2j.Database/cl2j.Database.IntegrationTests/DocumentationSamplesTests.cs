@@ -1050,7 +1050,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
     {
         public int Id { get; set; }
     
-        [Column(Length = 200)]
+        [Column(Length = 200, TypeName = "varchar(200)")]
         public string Email { get; set; } = string.Empty;
     
         [Column(Length = 100)]

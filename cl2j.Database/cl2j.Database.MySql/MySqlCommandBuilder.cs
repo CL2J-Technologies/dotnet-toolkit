@@ -98,9 +98,14 @@ namespace cl2j.Database.MySql
             };
         }
 
-        //The check that no other unique index was met answers as a subquery of several rows does.
+        //MySQL has its own error for a deadlock, and rolls the statement back whole.
+        internal override RunAgain RunAgainAfter(DbException error)
+            => error is MySqlException { Number: 1213 } ? RunAgain.Again : RunAgain.Never;
+
+        //The check that no other unique index was met answers as a subquery of several rows does. A
+        //row found by its key that takes the value of another is the duplicate the server reports.
         internal override DatabaseException? UpsertFailure(DbException error, TableDescriptor table)
-            => error is MySqlException { Number: 1242 }
+            => error is MySqlException { Number: 1242 or 1062 }
                 ? new DatabaseException($"'{table.Name}': another unique index already holds a value of the row, so it was not written.", error)
                 : null;
 

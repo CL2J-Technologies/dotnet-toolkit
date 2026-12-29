@@ -128,7 +128,8 @@ namespace cl2j.Database
         ///     Updates the row the item matches, or inserts the item when there is none. An update writes
         ///     every column but the primary key, those of <paramref name="match"/> and those of
         ///     <paramref name="insertOnly"/>; when none is left, the row found is left as it is. Two calls
-        ///     at the same time on the same new row both succeed.
+        ///     on the database at the same time on the same new row both succeed. In a transaction, and
+        ///     on a session on SQL Server or MySQL, the server can end one with a deadlock.
         /// </summary>
         /// <param name="item">The row. A key it gets from a key generator is set on it.</param>
         /// <param name="match">
@@ -162,8 +163,9 @@ namespace cl2j.Database
 
         /// <summary>
         ///     Inserts the item unless a row matches it, and returns whether it was added. The row that was
-        ///     there is left as it is. Two calls at the same time on the same new row both succeed, and one
-        ///     of them returns <c>true</c>.
+        ///     there is left as it is. Two calls on the database at the same time on the same new row both
+        ///     succeed, and one of them returns <c>true</c>; transactions and sessions are as for
+        ///     <c>Upsert</c>.
         /// </summary>
         /// <param name="item">
         ///     The row. Added, it gets what <see cref="Insert(T, CancellationToken)"/> gives it: generated

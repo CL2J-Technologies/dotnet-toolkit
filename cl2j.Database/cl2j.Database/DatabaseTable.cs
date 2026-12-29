@@ -90,7 +90,7 @@ namespace cl2j.Database
                 statements => statements.Upsert(
                     match is null ? null : PropertyList.Names(match),
                     insertOnly is null ? null : PropertyList.Names(insertOnly)),
-                (c, upsert, statement) => TableOperations.Upsert(c, upsert, statement, item, cancellationToken),
+                (c, upsert, statement, ambient) => TableOperations.Upsert(c, upsert, statement, item, ambient, cancellationToken),
                 cancellationToken);
 
         public Task<bool> InsertIfNotExists(T item, CancellationToken cancellationToken = default)
@@ -99,7 +99,7 @@ namespace cl2j.Database
         public Task<bool> InsertIfNotExists(T item, Expression<Func<T, object?>>? match, CancellationToken cancellationToken = default)
             => Keyed(nameof(InsertIfNotExists), item,
                 statements => statements.InsertIfNotExists(match is null ? null : PropertyList.Names(match)),
-                (c, upsert, statement) => TableOperations.InsertIfNotExists(c, upsert, statement, item, cancellationToken),
+                (c, upsert, statement, ambient) => TableOperations.InsertIfNotExists(c, upsert, statement, item, ambient, cancellationToken),
                 cancellationToken);
 
         public Task<int> Update(T item, CancellationToken cancellationToken = default)
@@ -244,7 +244,7 @@ namespace cl2j.Database
         //sends nothing. It is logged, and answered by the task, as a failure of Run is.
         private Task<bool> Keyed(string operation, T item,
             Func<TableStatements, (UpsertDescriptor Descriptor, TextStatement Statement)> write,
-            Func<OperationContext, UpsertDescriptor, TextStatement, Task<bool>> run,
+            Func<OperationContext, UpsertDescriptor, TextStatement, bool, Task<bool>> run,
             CancellationToken cancellationToken)
         {
             if (cancellationToken.IsCancellationRequested)
@@ -255,7 +255,9 @@ namespace cl2j.Database
                 ArgumentNullException.ThrowIfNull(item);
                 var (upsert, statement) = write(view.For(session?.Context.CommandBuilder ?? database!.CommandBuilder));
                 TableOperations.RefuseNullMatch(upsert, item);
-                return Run(operation, c => run(c, upsert, statement), cancellationToken);
+                //A scope that does not flow with async calls is current here, and not after an await.
+                var ambient = System.Transactions.Transaction.Current is not null;
+                return Run(operation, c => run(c, upsert, statement, ambient), cancellationToken);
             }
             catch (Exception ex)
             {

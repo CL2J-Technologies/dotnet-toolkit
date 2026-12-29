@@ -159,9 +159,12 @@ choose one. A new key with the email of another row would overwrite that other r
 - A table whose key the server supplies (`AUTO_INCREMENT`, `UUID()`) has neither operation.
 - An `Upsert` that would write another row fails as a whole, and the library reports a `DatabaseException`:
   another unique index of the table already holds a value of the row. Its inner exception is the server's
-  error 1242, which the statement raises on purpose.
+  error 1242, which the statement raises on purpose, or 1062 when the row found by its key takes the value
+  of another.
 - `InsertIfNotExists` on a table with a second unique index throws that same exception when the value is
   held by a row of another key.
+- A call on the database that the server ends with a deadlock (1213) is run again. On a session or in a
+  transaction, the error reaches you.
 
 ## Upgrading to 7.0 (MySqlConnector 3.0)
 
