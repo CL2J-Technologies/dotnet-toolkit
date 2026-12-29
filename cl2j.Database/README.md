@@ -39,8 +39,8 @@ await sales.BulkInsert(manySales);                                      // one S
 
 # Why cl2j.Database
 
-- **The speed of hand-written ADO.NET.** Reads are within 4 percent of a hand-written loop from one row to 10,000: a list of 10,000 rows takes 4.61 ms and allocates 1,665 KB, and a one-row read allocates 7.00 KB, about 1.2 times what the hand-written code allocates.
-- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.2 to 1.6 s (1.57 s and 1.17 s in two passes), against 1.5 to 1.6 s for a hand-written `SqlBulkCopy` fed from a `DataTable`; at 10,000 rows it takes 29 ms against 22 ms, or 25 ms for the same hand-written copy in a transaction, which `BulkInsert` has: a copy that fails or is cancelled writes nothing.
+- **The speed of hand-written ADO.NET.** Reads are within 4 percent of a hand-written loop from one row to 10,000: a list of 10,000 rows takes 4.32 ms and allocates 1,487 KB, and a one-row read allocates 6.48 KB, about 1.1 times what the hand-written code allocates.
+- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.1 to 1.2 s (1.15 s and 1.14 s in two passes), against 1.47 s for a hand-written `SqlBulkCopy` fed from a `DataTable`; at 10,000 rows it takes 41 ms against 22 ms (30 ms against 24 ms in the second pass), or 24 ms for the same hand-written copy in a transaction, which `BulkInsert` has: a copy that fails or is cancelled writes nothing.
 - **The SQL is written for you.** `CreateTable`, `Insert`, `Update`, `Delete`, `QueryKey`, `QueryKeys` (batched) and queries by example come from the class.
 - **JSON columns with one attribute:** `Json = true`.
 - **Extensible per database:** your own property types, another storage rule for a built-in type, provider-specific columns, your own key generator, another engine ([Extending](#extending-cl2jdatabase)).
@@ -49,7 +49,7 @@ await sales.BulkInsert(manySales);                                      // one S
 - **Three database engines behind one API:** SQL Server, MySQL and PostgreSQL, each tested against a real server.
 - **18 types round-tripped against a real SQL Server**, with what each keeps and loses written down ([Type mapping](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-mapping.md)); the MySQL and PostgreSQL pages list their own mapping.
 
-Numbers come from the [benchmarks](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/benchmarks/README.md): the first of two passes of version 7.0, one workstation, SQL Server only, in a local container, steady state. Read them as ratios, not as absolute times.
+Numbers come from the [benchmarks](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/benchmarks/README.md): the first of two passes of version 7.1.0, one workstation, SQL Server only, in a local container, steady state. Read them as ratios, not as absolute times.
 
 **Lightweight by design, which means no LINQ, no migrations and no change tracking.** It handles one table per call: for joins, you write the SQL. The row readers are generated at build time, so nothing is compiled at run time ([How rows are read](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/row-reader.md)).
 

@@ -111,20 +111,19 @@ published package, as for the benchmarks.
 
 ## Results
 
-cl2j.Database 7.0 (`release/7.0.0` at d2fdc91), BenchmarkDotNet 0.15.8 (default job for the end-to-end suites),
-.NET 10.0.16 (SDK 10.0.116), Microsoft.Data.SqlClient 8.0.0, EF Core 10.0.15, Dapper 2.1.100, SQL Server 2022
-(CU28, 16.0.4325.4; `mcr.microsoft.com/mssql/server:2022-latest`) in Docker, on Ubuntu 26.04.1 in WSL 2, Release
-build. Measured on 2026-12-26. The tables below are the first of two passes; the second pass, and the same two
-passes of 6.7.0, are in [7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each).
+cl2j.Database 7.1.0 (packed from this repository's source at 59bb601), BenchmarkDotNet 0.15.8 (default job for
+the end-to-end suites), .NET 10.0.16 (SDK 10.0.116), Microsoft.Data.SqlClient 8.0.0, EF Core 10.0.16, Dapper
+2.1.100, SQL Server 2022 (CU28, 16.0.4325.4; `mcr.microsoft.com/mssql/server:2022-latest`) in Docker, on Ubuntu
+26.04.1 in WSL 2, Release build. Measured on 2026-12-29. The tables below are the first of two passes; the second
+pass, and the same two passes of 7.0.0, are in
+[7.1.0 against 7.0.0](#710-against-700-default-job-two-passes-of-each).
 
 The version comparisons below, up to the 7.0 one, keep the figures they were measured with, on earlier days and on
 earlier .NET and driver builds (for 6.7.0: .NET 10.0.15, Microsoft.Data.SqlClient 6.1.8).
 
 **Caveat.** One run per table, on a single AMD Ryzen 9 9950X workstation (32 logical cores), inside
-WSL 2, with SQL Server in a Docker container on the same machine. The machine was otherwise idle: Windows CPU 1 to
-2 percent before each pass, and a WSL load average of 0.23 or less before the three passes that started on a quiet
-machine (the fourth started right after the third). The only other process of note was an idle development web
-server of another project in WSL, under 1 percent of a core. Loopback
+WSL 2, with SQL Server in a Docker container on the same machine. Before each of the passes these tables come from,
+the WSL load average was 0.51 or less and the only running container was the run's SQL Server. Loopback
 networking is far faster than a real network, so the database round trip is smaller here than in
 any deployment. Read the numbers as relative (ratio and allocations), not absolute, and re-run on
 your own setup before drawing a conclusion.
@@ -135,105 +134,119 @@ your own setup before drawing a conclusion.
 
 | Method | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: |
-| ADO.NET (hand-written) | 662 us | 1.00 | 5.88 KB | 1.00 |
-| cl2j.Database (`Query`) | 689 us | 1.04 | 7.00 KB | 1.19 |
-| cl2j.Database (`QueryStream`) | 650 us | 0.98 | 7.50 KB | 1.27 |
-| Dapper | 679 us | 1.03 | 6.91 KB | 1.17 |
-| EF Core 10 (LINQ) | 798 us | 1.20 | 73.93 KB | 12.57 |
-| EF Core 10 (raw SQL) | 801 us | 1.21 | 80.56 KB | 13.69 |
+| ADO.NET (hand-written) | 674 us | 1.00 | 5.88 KB | 1.00 |
+| cl2j.Database (`Query`) | 695 us | 1.03 | 6.48 KB | 1.10 |
+| cl2j.Database (`QueryStream`) | 694 us | 1.03 | 6.88 KB | 1.17 |
+| Dapper | 669 us | 0.99 | 6.91 KB | 1.17 |
+| EF Core 10 (LINQ) | 791 us | 1.17 | 73.93 KB | 12.57 |
+| EF Core 10 (raw SQL) | 807 us | 1.20 | 80.46 KB | 13.68 |
 
 **100 rows**
 
 | Method | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: |
-| ADO.NET (hand-written) | 683 us | 1.00 | 18.09 KB | 1.00 |
-| cl2j.Database (`Query`) | 702 us | 1.03 | 22.20 KB | 1.23 |
-| cl2j.Database (`QueryStream`) | 687 us | 1.01 | 20.74 KB | 1.15 |
-| Dapper | 739 us | 1.08 | 27.52 KB | 1.52 |
-| EF Core 10 (LINQ) | 848 us | 1.24 | 104.76 KB | 5.79 |
-| EF Core 10 (raw SQL) | 823 us | 1.21 | 111.33 KB | 6.16 |
+| ADO.NET (hand-written) | 722 us | 1.00 | 18.09 KB | 1.00 |
+| cl2j.Database (`Query`) | 708 us | 0.98 | 20.38 KB | 1.13 |
+| cl2j.Database (`QueryStream`) | 709 us | 0.98 | 20.13 KB | 1.11 |
+| Dapper | 751 us | 1.04 | 27.52 KB | 1.52 |
+| EF Core 10 (LINQ) | 841 us | 1.17 | 104.76 KB | 5.79 |
+| EF Core 10 (raw SQL) | 891 us | 1.24 | 111.33 KB | 6.16 |
 
 **10,000 rows**
 
 | Method | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: |
-| ADO.NET (hand-written) | 4.57 ms | 1.00 | 1,732 KB | 1.00 |
-| cl2j.Database (`Query`) | 4.61 ms | 1.01 | 1,665 KB | 0.96 |
-| cl2j.Database (`QueryStream`) | 4.43 ms | 0.97 | 1,791 KB | 1.03 |
-| Dapper | 5.35 ms | 1.17 | 2,229 KB | 1.29 |
-| EF Core 10 (LINQ) | 5.65 ms | 1.24 | 3,692 KB | 2.13 |
-| EF Core 10 (raw SQL) | 5.83 ms | 1.28 | 3,698 KB | 2.14 |
+| ADO.NET (hand-written) | 4.52 ms | 1.00 | 1,731 KB | 1.00 |
+| cl2j.Database (`Query`) | 4.32 ms | 0.96 | 1,487 KB | 0.86 |
+| cl2j.Database (`QueryStream`) | 4.27 ms | 0.95 | 1,788 KB | 1.03 |
+| Dapper | 5.40 ms | 1.19 | 2,228 KB | 1.29 |
+| EF Core 10 (LINQ) | 6.23 ms | 1.38 | 3,692 KB | 2.13 |
+| EF Core 10 (raw SQL) | 6.06 ms | 1.34 | 3,698 KB | 2.14 |
 
 `QueryStream` reads the same rows and hands them over one at a time instead of building a list. Its
-total allocation is close to `Query`'s, higher in two cases and lower in one: 7.50 against 7.00 KB at
-1 row, 20.74 against 22.20 KB at 100 rows, and 1,791 against 1,665 KB at 10,000 rows (about 8 percent
-more). The cause of the
+total allocation is close to `Query`'s, higher at 1 and 10,000 rows and lower at 100: 6.88 against
+6.48 KB, 20.13 against 20.38 KB, and 1,788 against 1,487 KB (about 20 percent more). The cause of the
 differences was not profiled. What the code does differently is that no list of 10,000 rows is ever
-held, and this run's counters agree: at 10,000 rows `QueryStream` shows no generation 1 or
-generation 2 collection, where `Query` shows 125 and 39 per 1,000 operations. Peak memory was not
-measured.
+held, and this run's counters agree: at 10,000 rows `QueryStream` shows no generation 2 collection,
+where `Query` does in 7.0.0 (39 per 1,000 operations). Peak memory was not measured.
 
 ### By key: one row, parameterized
 
-The hand-written baseline of this pass was quiet (654 us, StdDev 14 us). Between the two passes of 7.0, though,
-`QuerySingle` went from 0.95 to 1.07 of its baseline (624 and 688 us against 654 and 641 us): a swing of 12
-percent for the same code, so read the by-key ratios as "within about 10 percent of hand-written code", not as a
-ranking.
+Between the two passes, `QuerySingle` went from 1.04 to 1.02 of the hand-written code and `QueryKey` from 1.03 to 1.07: read
+the by-key ratios as within about 10 percent of hand-written code, not as a ranking.
 
 | Method | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: |
-| ADO.NET (hand-written) | 654 us | 1.00 | 6.70 KB | 1.00 |
-| cl2j.Database (QuerySingle, SQL) | 624 us | 0.95 | 7.88 KB | 1.17 |
-| cl2j.Database (QueryKey) | 670 us | 1.02 | 9.13 KB | 1.36 |
-| Dapper | 669 us | 1.02 | 7.95 KB | 1.19 |
-| EF Core 10 (LINQ) | 772 us | 1.18 | 76.46 KB | 11.41 |
-| EF Core 10 (raw SQL) | 823 us | 1.26 | 82.21 KB | 12.26 |
+| ADO.NET (hand-written) | 670 us | 1.00 | 6.70 KB | 1.00 |
+| cl2j.Database (`QuerySingle`, SQL) | 698 us | 1.04 | 7.45 KB | 1.11 |
+| cl2j.Database (`Table<T>().QueryKey`) | 687 us | 1.03 | 7.58 KB | 1.13 |
+| Dapper | 707 us | 1.05 | 7.95 KB | 1.19 |
+| EF Core 10 (LINQ) | 786 us | 1.17 | 76.47 KB | 11.41 |
+| EF Core 10 (raw SQL) | 822 us | 1.23 | 82.21 KB | 12.26 |
+
+The `Table<T>()` API allocates 0.13 KB more than the same query in SQL, against 1.25 KB more in 7.0.0.
 
 ### Insert: one row
 
 | Method | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: |
-| ADO.NET (hand-written) | 1.73 ms | 1.00 | 7.58 KB | 1.00 |
-| cl2j.Database | 1.74 ms | 1.01 | 10.85 KB | 1.43 |
-| Dapper | 1.69 ms | 0.98 | 8.33 KB | 1.10 |
-| EF Core 10 (Add + SaveChanges) | 1.93 ms | 1.12 | 83.79 KB | 11.06 |
+| ADO.NET (hand-written) | 1.72 ms | 1.00 | 7.58 KB | 1.00 |
+| cl2j.Database | 1.75 ms | 1.02 | 8.75 KB | 1.15 |
+| Dapper | 1.71 ms | 0.99 | 8.33 KB | 1.10 |
+| EF Core 10 (Add + SaveChanges) | 1.91 ms | 1.11 | 83.79 KB | 11.06 |
 
 ### Mapping only (no database)
 
-The mapping suite needs no server and ran inside the full run; its errors are small (1.4 and 18 ns on the cl2j
+The mapping suite needs no server and ran inside the full run; its errors are small (2.2 and 93 ns on the cl2j
 cases at 1 and 100 rows), so this table comes from the full run.
 
 | Method | Rows | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Hand-written mapping | 1 | 208 ns | 1.00 | 1.05 KB | 1.00 |
-| cl2j.Database `Read<T>` | 1 | 284 ns | 1.36 | 1.26 KB | 1.20 |
-| Dapper `Parse<T>` | 1 | 333 ns | 1.60 | 1.12 KB | 1.07 |
-| Hand-written mapping | 100 | 6.73 us | 1.00 | 19.34 KB | 1.00 |
-| cl2j.Database `Read<T>` | 100 | 6.96 us | 1.03 | 19.55 KB | 1.01 |
-| Dapper `Parse<T>` | 100 | 6.49 us | 0.96 | 19.41 KB | 1.00 |
-| Hand-written mapping | 10,000 | 1.77 ms | 1.00 | 1,898 KB | 1.00 |
-| cl2j.Database `Read<T>` | 10,000 | 1.74 ms | 0.98 | 1,898 KB | 1.00 |
-| Dapper `Parse<T>` | 10,000 | 1.69 ms | 0.95 | 1,898 KB | 1.00 |
+| Hand-written mapping | 1 | 251 ns | 1.00 | 1.05 KB | 1.00 |
+| cl2j.Database `Read<T>` | 1 | 295 ns | 1.18 | 1.23 KB | 1.18 |
+| Dapper `Parse<T>` | 1 | 346 ns | 1.38 | 1.12 KB | 1.07 |
+| Hand-written mapping | 100 | 7.06 us | 1.00 | 19.34 KB | 1.00 |
+| cl2j.Database `Read<T>` | 100 | 7.22 us | 1.02 | 18.25 KB | 0.94 |
+| Dapper `Parse<T>` | 100 | 6.96 us | 0.99 | 19.41 KB | 1.00 |
+| Hand-written mapping | 10,000 | 1.84 ms | 1.00 | 1,898 KB | 1.00 |
+| cl2j.Database `Read<T>` | 10,000 | 1.19 ms | 0.65 | 1,720 KB | 0.91 |
+| Dapper `Parse<T>` | 10,000 | 1.74 ms | 0.95 | 1,898 KB | 1.00 |
+
+### Filter: a row that matches, on a column with no index
+
+200,000 rows. With one matching row every contender reads the whole table.
+
+| Operation | Method | 1 matching row | 1,000 | 100,000 | Allocated |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `Exists` | ADO.NET (hand-written) | 6.93 ms | 733 us | 673 us | 6.36 KB |
+| `Exists` | cl2j.Database | 6.83 ms | 698 us | 671 us | 8.11 KB |
+| `Exists` | Dapper | 6.89 ms | 754 us | 698 us | 7.13 KB |
+| `Exists` | EF Core 10 (`AnyAsync`) | 7.07 ms | 910 us | 831 us | 76 KB |
+| `QuerySingle` | ADO.NET (hand-written) | 6.94 ms | 702 us | 664 us | 6.93 KB |
+| `QuerySingle` | cl2j.Database | 6.92 ms | 715 us | 662 us | 8.00 KB |
+| `QuerySingle` | Dapper | 6.89 ms | 729 us | 710 us | 8.08 KB |
+| `QuerySingle` | EF Core 10 (`FirstOrDefaultAsync`) | 7.09 ms | 859 us | 851 us | 79 KB |
 
 ### Reading the results
 
 - Against a real server, cl2j.Database is within 4 percent of the hand-written loop for lists from 1 to
-  10,000 rows (`Query` ratios 1.04, 1.03 and 1.01, with error bars of a few percent; 1.01, 0.92 and 0.98 in the
-  second pass); the round trip dominates. The by-key and insert rows show a fixed allocation cost of 1.17 to 1.43
-  times the hand-written allocations for cl2j.Database. That cost is higher
-  than it was in 6.7.0 (1.14 to 1.31): see [7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each).
+  10,000 rows (`Query` ratios 1.03, 0.98 and 0.96; 1.00, 1.02 and 0.92 in the second pass); the round trip
+  dominates. By key and on insert it allocates 1.11 to 1.15 times what the hand-written code does, against 1.18
+  to 1.43 in 7.0.0.
 - EF Core allocates 5.8 to 13.7 times as much on small reads (list at 1 and 100 rows, by key and insert),
   because a context, a query pipeline and result materialisation are built per call; at 10,000 rows it is 2.1
-  times. Its time overhead is 20 to 28 percent on the list reads (1.20 to 1.28), 18 and 26 percent by key and 12
-  percent on the insert (1.12).
-- Without the network, the mapper itself is at parity with Dapper and hand-written code from about
-  100 rows (cl2j.Database and Dapper: 1.03 and 0.96 at 100 rows, 0.98 and 0.95 at 10,000). Only at a single row does
-  cl2j.Database's fixed per-call cost show: 75 ns more than hand-written code (74 ns in the second pass). A real round trip of hundreds of microseconds makes it invisible.
+  times. Its time overhead is 17 to 24 percent on the list reads at 1 and 100 rows, 34 to 38 percent at 10,000,
+  17 and 23 percent by key and 11 percent on the insert.
+- By filter, cl2j.Database is at the hand-written time. The time follows where the first matching row is, not the
+  library: about 7 ms when the server reads the whole table, under 1 ms when it stops early.
+- Without the network, cl2j.Database maps 10,000 rows in 0.65 times the hand-written time (0.68 in the second
+  pass) and is at parity at 100 rows. At a single row its fixed per-call cost shows: 45 ns more than the
+  hand-written code (73 ns in the second pass). A real round trip of hundreds of microseconds makes it invisible.
 - The default job's `Error` values are a few percent, but the suites are measured one after the
-  other and the hand-written baseline itself moves between passes (one-row list read 652 to 686 us, 100 rows 683
-  to 746 us, 10,000 rows 4.55 to 4.67 ms, by key 641 to 685 us, over four passes, two of each version), and the same
-  cl2j.Database code moves by as much (by key, 624 and 688 us). Differences under about 10 percent in time between
-  cl2j.Database, Dapper and ADO.NET in the end-to-end tables are not significant.
+  other and the hand-written baseline itself moves between passes (one-row list read 649 to 692 us, 100 rows 679
+  to 732 us, 10,000 rows 4.45 to 4.61 ms, by key 657 to 702 us, over four passes, two of each version).
+  Differences under about 10 percent in time between cl2j.Database, Dapper and ADO.NET in the end-to-end tables
+  are not significant.
 
 ## Comparing cl2j.Database versions
 
@@ -250,10 +263,54 @@ version, and defines `CL2J_PACKAGE`, which selects the 6.x API in the benchmark 
 
 The switch works for the versions before 7.0, whose API the `CL2J_PACKAGE` branches call. 4.1.1 and 5.0.0
 compiled against the benchmarks when they were measured and were not rebuilt for this page; 6.7.0 was rebuilt
-for the 7.0 comparison (both programs build, with `QueryStream` omitted). 7.0 and later are measured from source: the
+for the 7.0 comparison (both programs build, with `QueryStream` omitted). 7.0 and later cannot be measured with it: the
 connection extensions the `CL2J_PACKAGE` branches call do not exist in 7.0, so a 7.0 package does not build with
 the switch. The 6.7.0 numbers of the 7.0 comparison come from the 6.7.0 release commit instead, which keeps
 `QueryStream` (see that section).
+
+### 7.1.0 against 7.0.0 (default job, two passes of each)
+
+Same machine, one version after the other (7.1.0, 7.0.0, 7.0.0, 7.1.0), same settings, on 2026-12-29. Both sides
+run the benchmark code of 59bb601 plus `FilterBenchmarks`, with the project references replaced by package
+references in two throwaway copies: 7.0.0 from nuget.org, 7.1.0 packed from this repository. (The
+`CL2J_DB_VERSION` switch cannot do this: see above.)
+
+Time of cl2j.Database, first and second pass; allocations of the first.
+
+| Case | 7.0.0 | 7.1.0 | Allocated, 7.0.0 → 7.1.0 |
+| --- | ---: | ---: | ---: |
+| `Exists`, 1 matching row | 7.04 / 6.89 ms | 6.83 / 6.88 ms | 11.23 → 8.12 KB |
+| `Exists`, 1,000 | 7.10 / 7.05 ms | 698 / 699 us | 11.97 → 8.11 KB |
+| `Exists`, 100,000 | 43.3 / 43.1 ms | 671 / 678 us | 76.13 → 8.11 KB |
+| `QuerySingle` by filter, 1 | 6.90 / 6.90 ms | 6.92 / 6.90 ms | 11.12 → 8.01 KB |
+| `QuerySingle` by filter, 1,000 | 7.24 / 7.16 ms | 715 / 718 us | 11.86 → 8.00 KB |
+| `QuerySingle` by filter, 100,000 | 45.7 / 42.9 ms | 662 / 677 us | 85.41 → 8.00 KB |
+| `Query`, 1 row | 650 / 715 us | 695 / 692 us | 7.00 → 6.48 KB |
+| `Query`, 100 rows | 703 / 737 us | 708 / 694 us | 22.20 → 20.38 KB |
+| `Query`, 10,000 rows | 4.53 / 4.60 ms | 4.32 / 4.24 ms | 1,665 → 1,487 KB |
+| `QueryStream`, 1 row | 666 / 714 us | 694 / 655 us | 7.50 → 6.88 KB |
+| `QueryStream`, 100 rows | 764 / 721 us | 709 / 721 us | 20.74 → 20.13 KB |
+| `QueryStream`, 10,000 rows | 4.22 / 4.28 ms | 4.27 / 4.15 ms | 1,788 → 1,788 KB |
+| `QuerySingle`, SQL, by key | 673 / 669 us | 698 / 667 us | 7.88 → 7.45 KB |
+| `QueryKey` | 663 / 643 us | 687 / 702 us | 9.13 → 7.58 KB |
+| `Insert` | 1.70 / 1.71 ms | 1.75 / 1.72 ms | 10.85 → 8.75 KB |
+| `Read<T>`, 1 row | 292 / 295 ns | 295 / 286 ns | 1.26 → 1.23 KB |
+| `Read<T>`, 100 rows | 6.92 / 7.07 us | 7.22 / 6.83 us | 19.55 → 18.25 KB |
+| `Read<T>`, 10,000 rows | 1.75 / 1.75 ms | 1.19 / 1.20 ms | 1,898 → 1,720 KB |
+| `BulkInsert`, 10,000 rows | 35.7 / 40.1 ms | 40.8 / 29.9 ms | 6.89 → 6.89 MB |
+| `BulkInsert`, 100,000 rows | 180 / 179 ms | 183 / 186 ms | 68.65 → 68.66 MB |
+| `BulkInsert`, 1,000,000 rows | 1.37 / 1.19 s | 1.15 / 1.14 s | 686 → 687 MB |
+
+- The `Exists` and `QuerySingle` by filter gains come from `TOP (1)`: 7.0.0 asks for every matching row.
+- No case of the suites is consistently slower in 7.1.0. `QueryKey`, one-row `Query`, one-row and 100-row
+  `QueryStream` and 100-row mapping were
+  slower in one pass or another; run again on their own, none held: `QueryKey` +8.5 then -0.6 percent, one-row
+  `QueryStream` +3.0 and +3.5 percent (ratios to the hand-written code 1.00 and 0.99 in 7.0.0, 1.03 and 1.03 in
+  7.1.0, inside the noise of these runs).
+- The bulk insert errors at 10,000 and 100,000 rows are too wide to compare the versions.
+- Cold start, four medians of 11 processes each: 17.4 to 17.8 ms in 7.0.0 and 17.7 to 17.9 ms in 7.1.0 with the
+  generated reader; 23.2 to 23.5 and 23.6 to 24.4 ms with the run-time reader, higher in all four but within the
+  spread of single processes (22.2 to 24.8 ms and 22.8 to 25.4 ms).
 
 ### Was there a read regression? (one run, same machine, before 7.0)
 
@@ -491,9 +548,9 @@ server.
 | `BulkInsert`, 1,000,000 rows | 1.54 s, 1.05 (error 86 ms) | 1.56 s, 1.08 (error 48 ms) | 1.15 s, 0.76 (error 84 ms) | 1.29 s, 0.87 (error 515 ms) |
 
 The three `BulkInsert` rows come from these four full-suite passes. Two later passes of `BulkInsertBenchmarks` alone, with
-one hand-written case more (see [Bulk insert](#bulk-insert)), measured 7.0 again: 29.3 and 30.9 ms at 10,000 rows
+one hand-written case more, measured 7.0 again: 29.3 and 30.9 ms at 10,000 rows
 (ratios 1.31 and 1.24), 213 and 189 ms at 100,000 rows, 1.57 and 1.17 s at 1,000,000 rows (1.01 and 0.78). Those figures
-are in that section and not in this table, and the two sets are not averaged.
+are not in this table, and the two sets are not averaged.
 
 Allocations are deterministic, so one value per build is enough where the passes agree. Where two values are
 given, the passes differ.
@@ -536,7 +593,7 @@ share is what is left: +0.31 KB (List 1 and 100 rows), +0.55 KB (`QueryStream` 1
   ms in the two 6.7.0 passes, with hand-written baselines of 21.4 to 23.6 ms: ratios of 1.38 and 1.36 against 1.01
   and 0.96, about 6 to 8 ms more per call. The first pass alone does not settle it (errors of 10.7 ms for 7.0 and
   4.3 ms for 6.7.0); in the second the errors are 3.1 and 2.7 ms and the ranges do not overlap. Two later passes of
-  `BulkInsertBenchmarks` alone (see [Bulk insert](#bulk-insert)) agree: 29.3 and 30.9 ms. At 100,000 rows the errors
+  `BulkInsertBenchmarks` alone agree: 29.3 and 30.9 ms. At 100,000 rows the errors
   (118 to 380 ms) are far larger than the difference (ratios 1.18 and 1.26 against 1.07 and 1.20), so nothing is
   established there. At 1,000,000 rows 7.0 is **faster** by the means in these four passes: 1.15 and 1.29 s against 1.54
   and 1.56 s, 0.76 and 0.87 of the baseline against 1.05 and 1.08. That is clear in the first pass (errors of 84 and 86
@@ -598,8 +655,7 @@ Each iteration starts from a truncated table and freshly built objects (outside 
 checks the row count afterwards, so a partial insert cannot look fast. One operation takes up to
 tens of seconds, so these suites use BenchmarkDotNet's `Monitoring` strategy: one invocation per
 iteration, one warm-up and five iterations. The error bars are wide at 10,000 and 100,000 rows, and at a
-million rows they range from 3 to 42 percent of the mean from one pass to another (in the two passes below, from 3 percent
-on the hand-written baseline of pass 2 to 42 percent on `BulkInsert` in pass 1).
+million rows, in the two passes of 7.1.0 below, they are 2 to 17 percent of the mean.
 
 `BulkInsertBenchmarks` has two hand-written baselines. The first, `SqlBulkCopy` fed from a `DataTable` with the default
 options, is the baseline of every ratio. The second is the same copy with `SqlBulkCopyOptions.UseInternalTransaction`,
@@ -613,74 +669,54 @@ Run them with a connection timeout long enough for a million rows (`SqlBulkCopy`
 CL2J_BENCH_SQL="...;Connection Timeout=300" dotnet run -c Release --project benchmarks/cl2j.Database.Benchmarks -- --filter "*BulkInsert*"
 ```
 
-### Results (same machine, 7.0)
+### Results (same machine, 7.1.0)
 
-These come from two passes of `BulkInsertBenchmarks` alone, run on 2026-12-26 after the full-suite passes of
-[7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each), against a SQL Server container of their own, with
-the default job and the default connection timeout (no `SqlBulkCopy` case took more than 2 seconds). Another project's tests
-ran now and then in the same WSL: the CPU samples of the first pass (every 15 seconds) show 6 to 29 percent busy
-on 32 logical cores, the benchmark included. A first attempt at pass 1 ran while those tests were building and running; its hand-written
-baseline was noisy and its million-row case ran 1.5 to 1.9 s, so it was discarded and the pass repeated. The first
-of the two passes is below, the second under it. The Dapper row is from the earlier run of its own suite.
+These come from the two passes of 7.1.0 of [7.1.0 against 7.0.0](#710-against-700-default-job-two-passes-of-each),
+with the default connection timeout. The first pass is below, the second under it. The Dapper row is from an earlier
+run of its own suite, on 2026-12-26.
 
 | Method | Rows | Mean | Ratio | Allocated | Alloc ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | ADO.NET `SqlBulkCopy` (hand-written) | 10,000 | 22.4 ms | 1.00 | 7.07 MB | 1.00 |
-| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 10,000 | 25.1 ms | 1.12 | 7.07 MB | 1.00 |
-| cl2j.Database `BulkInsert` | 10,000 | 29.3 ms | 1.31 | 6.91 MB | 0.98 |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 10,000 | 494 ms | 22.0 | 74.7 MB | 10.6 |
+| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 10,000 | 23.6 ms | 1.05 | 7.07 MB | 1.00 |
+| cl2j.Database `BulkInsert` | 10,000 | 40.8 ms | 1.82 | 6.89 MB | 0.97 |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 10,000 | 459 ms | 20.5 | 74.7 MB | 10.6 |
 | Dapper (`ExecuteAsync` over the list, one transaction) | 10,000 | 6.03 s | 257 | 33.7 MB | 4.8 |
-| ADO.NET `SqlBulkCopy` (hand-written) | 100,000 | 171 ms | 1.00 | 67.4 MB | 1.00 |
-| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 100,000 | 166 ms | 0.99 | 67.4 MB | 1.00 |
-| cl2j.Database `BulkInsert` | 100,000 | 213 ms | 1.26 | 68.6 MB | 1.02 |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 100,000 | 3.41 s | 20.2 | 740 MB | 11.0 |
-| ADO.NET `SqlBulkCopy` (hand-written) | 1,000,000 | 1.57 s | 1.00 | 649 MB | 1.00 |
-| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 1,000,000 | 1.58 s | 1.01 | 649 MB | 1.00 |
-| cl2j.Database `BulkInsert` | 1,000,000 | 1.57 s | 1.01 | 686 MB | 1.06 |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 1,000,000 | 35.8 s | 22.9 | 7,349 MB | 11.3 |
+| ADO.NET `SqlBulkCopy` (hand-written) | 100,000 | 172 ms | 1.00 | 67.4 MB | 1.00 |
+| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 100,000 | 170 ms | 1.01 | 67.4 MB | 1.00 |
+| cl2j.Database `BulkInsert` | 100,000 | 183 ms | 1.09 | 68.7 MB | 1.02 |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 100,000 | 3.32 s | 19.7 | 740 MB | 11.0 |
+| ADO.NET `SqlBulkCopy` (hand-written) | 1,000,000 | 1.47 s | 1.00 | 649 MB | 1.00 |
+| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 1,000,000 | 1.52 s | 1.04 | 649 MB | 1.00 |
+| cl2j.Database `BulkInsert` | 1,000,000 | 1.15 s | 0.79 | 687 MB | 1.06 |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 1,000,000 | 35.2 s | 24.0 | 7,349 MB | 11.3 |
 
 Second pass (mean, ratio to the hand-written baseline of the same pass, error of the mean in brackets; the
-allocations are the same to 0.1 MB):
+allocations are the same to 0.3 MB):
 
 | Method | 10,000 rows | 100,000 rows | 1,000,000 rows |
 | --- | ---: | ---: | ---: |
-| ADO.NET `SqlBulkCopy` (hand-written) | 25.6 ms, 1.03 (20.8 ms) | 179 ms, 1.01 (78 ms) | 1.51 s, 1.00 (43 ms) |
-| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 23.9 ms, 0.96 (2.2 ms) | 192 ms, 1.09 (110 ms) | 1.54 s, 1.01 (103 ms) |
-| cl2j.Database `BulkInsert` | 30.9 ms, 1.24 (8.5 ms) | 189 ms, 1.07 (235 ms) | **1.17 s**, 0.78 (84 ms) |
-| EF Core 10 (`AddRange` + `SaveChanges`) | 489 ms, 19.7 | 3.36 s, 19.0 | 33.6 s, 22.2 |
+| ADO.NET `SqlBulkCopy` (hand-written) | 24.4 ms, 1.00 (2.8 ms) | 167 ms, 1.01 (80 ms) | 1.47 s, 1.00 (80 ms) |
+| ADO.NET `SqlBulkCopy` (hand-written, in a transaction) | 23.6 ms, 0.97 (4.5 ms) | 169 ms, 1.02 (87 ms) | 1.45 s, 0.99 (35 ms) |
+| cl2j.Database `BulkInsert` | 29.9 ms, 1.23 (5.4 ms) | 186 ms, 1.13 (196 ms) | **1.14 s**, 0.78 (82 ms) |
+| EF Core 10 (`AddRange` + `SaveChanges`) | 478 ms, 19.6 | 3.34 s, 20.3 | 34.4 s, 23.5 |
 
-The Dapper row comes from its own suite, where the `SqlBulkCopy` baseline measured 24.54 ms (error 25 ms, so a
-noisy baseline); its ratio is against that run. At 10,000 rows the error is 4.1 ms (pass 1) and 8.5 ms (pass 2) on
-cl2j.Database's mean, and the hand-written baseline of pass 2 has one iteration of 35 ms among five that are 22.7 to
-23.6 ms, which gives its mean of 25.6 ms and its error of 20.8 ms (the medians of the iterations are 22.5 and 23.6 ms
-for the baseline, 25.2 and 23.6 ms for the copy in a transaction, 29.0 and 30.3 ms for `BulkInsert`). At 100,000
-rows the errors (45 to 235 ms) are as large as the differences, so at that size the time column carries little
-information; the allocation column does, and the million-row lines of pass 2 (errors of 3 to 7 percent). In pass 1 they
-carry as little as the others: the errors there are 16 to 42 percent of the mean.
-
-- **A million rows: faster than hand-written `SqlBulkCopy` in three of four passes of 7.0, equal in one.** Pass 2
-  gives 1.17 s against 1.51 s (0.78, errors of 84 and 43 ms: clear). The two full-suite passes of 2026-12-26 gave 1.15
-  and 1.29 s against 1.52 and 1.49 s. Pass 1 gives 1.57 s against 1.57 s (1.01, errors of 665 and 255 ms): its five
-  iterations of `BulkInsert` ran 1.39 to 1.77 s, where pass 2 and the first full-suite pass ran 1.12 to 1.21 s (1.14 to 1.43 s in
-  the second full-suite pass), and why that pass was slower was not found. 6.7.0 measured 1.54 and 1.56 s, 5 to 8
-  percent slower than the baseline. What differs is that the hand-written baseline builds a million-row `DataTable`
-  first, and 7.0 streams the rows to `SqlBulkCopy` as it reads them: the counters of every pass show no generation 1
-  or generation 2 collection for `BulkInsert`, where the baseline shows 16,000 and 1,000 per 1,000 operations. The gap
-  was not profiled, and peak memory was not measured. Allocation is 0.97 to 1.06 of the baseline's across the three
-  sizes; it was not profiled.
-- **At 10,000 rows 7.0 is slower than 6.7.0**: 29.3 and 30.9 ms here, 31.4 and 29.1 ms in the full-suite passes, against
-  23.1 and 22.7 ms for 6.7.0 (the hand-written baseline was 21.4 to 25.6 ms in the six passes). A separate probe
-  measured the cause: see [7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each).
-- **What the transaction buys, and what it costs.** `BulkInsert` gives `SqlBulkCopy` a transaction of its own when the
-  connection has none, so that a copy that fails or is cancelled writes nothing. The hand-written baseline has none,
-  which is why the benchmark has the second hand-written case, with `SqlBulkCopyOptions.UseInternalTransaction`, as the
-  like-for-like baseline (the first stays the baseline of every ratio, so that older figures remain comparable). At
-  10,000 rows it costs 25.1 and 23.9 ms against 22.4 and 25.6 ms without (about 1.2 to 1.4 ms in the probe described in [7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each)); at 100,000
-  and 1,000,000 rows the two are within the errors. What it buys was measured in the probe: a copy of 100,000 rows
-  cancelled 10 to 40 ms after it started left 10,000 to 61,000 rows through a `DataTable` with the default options,
-  which is the 6.7.0 path, and 4,400 to 26,000 rows through a reader with the default options, and no row with the
-  internal transaction. A source that throws leaves no row either way, because the whole copy is one batch.
-- **EF Core** batches multi-row `INSERT` statements and tracks every entity: 19 to 23 times slower,
+- **A million rows: faster than hand-written `SqlBulkCopy`** (0.79 and 0.78). The hand-written baseline builds a
+  million-row `DataTable` first, and cl2j.Database streams the rows to `SqlBulkCopy` as it reads them: `BulkInsert`
+  shows no generation 1 or generation 2 collection, where the baseline does. The gap was not profiled, and peak
+  memory was not measured. Allocation is 0.97 to 1.06 of the baseline's across the three sizes.
+- **At 10,000 rows it is slower than the hand-written copy**: 40.8 and 29.9 ms against 22.4 and 24.4 ms, and 35.7 and
+  40.1 ms in the two passes of 7.0.0. The cause was measured for 7.0: see
+  [7.0 against 6.7.0](#70-against-670-default-job-two-passes-of-each).
+- **At 100,000 rows** the errors (80 to 196 ms) are as large as the differences, so the time column carries little
+  information at that size.
+- **The transaction.** `BulkInsert` gives `SqlBulkCopy` a transaction of its own when the connection has none, so
+  that a copy that fails or is cancelled writes nothing. The second hand-written case, with
+  `SqlBulkCopyOptions.UseInternalTransaction`, is the like-for-like baseline; here it is within the errors of the
+  copy without one at every size. What the transaction buys was measured for 7.0: a copy of 100,000 rows cancelled 10
+  to 40 ms after it started left 10,000 to 61,000 rows through a `DataTable` with the default options, 4,400 to
+  26,000 rows through a reader with the default options, and no row with the internal transaction.
+- **EF Core** batches multi-row `INSERT` statements and tracks every entity: 20 to 24 times slower,
   and 7.3 GB allocated for a million rows. Its bulk extensions are third-party packages, and some of
   them are commercial.
 - **Dapper** has no bulk API of its own (Dapper Plus is a commercial add-on). Passing a list to
