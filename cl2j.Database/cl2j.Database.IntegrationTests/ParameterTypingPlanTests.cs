@@ -73,6 +73,26 @@ namespace cl2j.Database.IntegrationTests
 
             Assert.NotNull(plan);
             Assert.DoesNotContain("CONVERT_IMPLICIT", plan, StringComparison.Ordinal);
+            Assert.Contains("PhysicalOp=\"Clustered Index Seek\"", plan, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        ///     A key outside ASCII is sent as <c>nvarchar</c>, which the server compares by converting
+        ///     the column: with the collation of this server, the index is scanned.
+        /// </summary>
+        [Fact]
+        public async Task A_key_lookup_outside_ascii_converts_the_column_and_scans()
+        {
+            await using var connection = await fixture.OpenAsync();
+            await ClearPlanCacheAsync(connection);
+
+            await connection.QueryKey<AnsiKeyedRow>("code-\u00e9");
+
+            var plan = await FindPlanAsync(connection, "AnsiKeyed");
+
+            Assert.NotNull(plan);
+            Assert.Contains("CONVERT_IMPLICIT", plan, StringComparison.Ordinal);
+            Assert.Contains("PhysicalOp=\"Clustered Index Scan\"", plan, StringComparison.Ordinal);
         }
 
         [Fact]
