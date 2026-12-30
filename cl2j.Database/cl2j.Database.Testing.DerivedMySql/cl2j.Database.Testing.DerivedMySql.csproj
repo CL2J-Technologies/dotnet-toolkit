@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="MySqlConnector" Version="3.1.0" />
     <ProjectReference Include="..\cl2j.Database\cl2j.Database.csproj" />
     <ProjectReference Include="..\cl2j.Database.MySql\cl2j.Database.MySql.csproj" />
   </ItemGroup>
