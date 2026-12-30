@@ -50,9 +50,10 @@ namespace cl2j.Database.Helpers
         ///     </para>
         ///
         ///     <para>
-        ///     A key is an identifier or a natural code, not prose, usually ASCII, and that is
-        ///     where the cost lands anyway — the whole of the "fetch the row with id X" surface. Unicode stays the default everywhere else, which means forgetting to mark a
-        ///     column costs speed, never correctness.
+        ///     A key is an identifier or a natural code, not prose, usually ASCII, and that is where
+        ///     the cost lands anyway — the whole of the "fetch the row with id X" surface. Unicode
+        ///     stays the default everywhere else, which means forgetting to mark a column costs
+        ///     speed, never correctness.
         ///     </para>
         /// </summary>
         internal static DbType? DbTypeFor(ColumnDescriptor? column, object? value)
