@@ -8,13 +8,12 @@ The examples use this table:
 
 <!-- compiled: Transactions0 -->
 ```cs
-[Table("Order")]
 public sealed class Order
 {
-    [Column(Name = "Id", IsKey = true)]
+    [Column(IsKey = true)]
     public int Id { get; set; }
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 ```

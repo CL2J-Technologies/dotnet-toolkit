@@ -175,31 +175,29 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
     using cl2j.Database.TypeHandlers;
 
     //sample: Readme1
-    [Table("Sale")]
     public class Sale
     {
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
+        [Column(IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
         public Guid Id { get; set; }                            // a version 7 Guid, generated on insert
     
-        [Column(Name = "Customer", Length = 100, Required = true)]
+        [Column(Length = 100, Required = true)]
         public string Customer { get; set; } = null!;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2, Required = true)]
         public decimal Total { get; set; }
     
-        [Column(Name = "Lines", Json = true)]                   // stored as JSON, no converter to write
+        [Column(Json = true)]                                   // stored as JSON, no converter to write
         public List<string> Lines { get; set; } = [];
     }
     //end sample
 
     //sample: Readme4
-    [Table("Order")]
     public class Order
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     
@@ -221,22 +219,21 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
     [Table("Sample", Schema = "dbo")]
     public class Sample
     {
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
+        [Column(IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
         public Guid Id { get; set; }
     
-        [Column(Name = "Name", Length = 100, Required = true)]
+        [Column(Length = 100, Required = true)]
         public string Name { get; set; } = null!;
     
-        [Column(Name = "Note", Length = 500)]            // nullable: Required is false
+        [Column(Length = 500)]                           // nullable: Required is false
         public string? Note { get; set; }
     
-        [Column(Name = "Price", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Price { get; set; }
     
-        [Column(Name = "CreatedAt")]
         public DateTimeOffset CreatedAt { get; set; }
     
-        [Column(Name = "Tags", Json = true)]             // serialized to an nvarchar(max) column (SQL Server)
+        [Column(Json = true)]                            // serialized to an nvarchar(max) column (SQL Server)
         public List<string> Tags { get; set; } = [];
     
         [Ignore]
@@ -299,10 +296,9 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
             => "tck_" + Guid.CreateVersion7().ToString("N");
     }
     
-    [Table("Ticket")]
     public class Ticket
     {
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(TicketKeys), Length = 36)]
+        [Column(IsKey = true, KeyGenerator = typeof(TicketKeys), Length = 36)]
         public string Id { get; set; } = null!;
     }
     //end sample
@@ -457,22 +453,21 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.EntitiesAndA
     [Table("Sample", Schema = "dbo")]
     public class Sample
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Name", Length = 100, Required = true)]
+        [Column(Length = 100, Required = true)]
         public string Name { get; set; } = null!;
     
-        [Column(Name = "Note", Length = 500)]            // optional: Required is false
+        [Column(Length = 500)]                           // optional: Required is false
         public string? Note { get; set; }
     
-        [Column(Name = "Price", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Price { get; set; }
     
-        [Column(Name = "CreatedAt")]
         public DateTimeOffset CreatedAt { get; set; }
     
-        [Column(Name = "Tags", Json = true)]             // serialized to an nvarchar(max) column
+        [Column(Json = true)]                            // serialized to an nvarchar(max) column
         public List<string> Tags { get; set; } = [];
     
         [Ignore]
@@ -1032,19 +1027,17 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.GettingStart
     using cl2j.Database.TypeHandlers;
 
     //sample: GettingStarted1
-    [Table("Customer")]
     public class Customer
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Name", Length = 100, Required = true)]
+        [Column(Length = 100, Required = true)]
         public string Name { get; set; } = null!;
     
-        [Column(Name = "Email", Length = 200)]
+        [Column(Length = 200)]
         public string? Email { get; set; }
     
-        [Column(Name = "CreatedAt")]
         public DateTimeOffset CreatedAt { get; set; }
     }
     //end sample
@@ -1122,23 +1115,20 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
     using cl2j.Database.TypeHandlers;
 
     //sample: InsertUpdateDelete1
-    [Table("Customer")]
     public class Customer
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Name", Length = 100, Required = true)]
+        [Column(Length = 100, Required = true)]
         public string Name { get; set; } = null!;
     
-        [Column(Name = "Email", Length = 200)]
+        [Column(Length = 200)]
         public string? Email { get; set; }
     
-        [Column(Name = "CreatedAt")]
         public DateTimeOffset CreatedAt { get; set; }
     }
     
-    [Table("Counter")]
     public class Counter
     {
         public int Id { get; set; }
@@ -1149,7 +1139,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
     //end sample
 
     //sample: InsertUpdateDelete5
-    [Table("Setting")]
     public class Setting
     {
         [Column(IsKey = true, KeySource = KeySource.Caller, Length = 100)]
@@ -1161,7 +1150,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
         public DateTimeOffset CreatedAt { get; set; }
     }
     
-    [Table("Subscriber")]
     public class Subscriber
     {
         public int Id { get; set; }
@@ -1297,13 +1285,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.JsonColumns
         public List<string> Tags { get; set; } = [];
     }
     
-    [Table("Profile")]
     public class Profile
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Settings", Json = true)]
+        [Column(Json = true)]
         public Settings? Settings { get; set; }
     }
     //end sample
@@ -1311,13 +1298,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.JsonColumns
     //sample: JsonColumns2
     public class Retry { public int Count { get; set; } = 3; }
     
-    [Table("Job")]
     public class Job
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Retry", Json = true)]
+        [Column(Json = true)]
         public Retry Retry { get; set; } = new();
     }
     //end sample
@@ -1438,25 +1424,23 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
     //end sample
 
     //sample: KeysPrefix1
-    [Table("PrefixedInvoice")]
     public sealed class PrefixedInvoice
     {
         // The digits after the prefix are in the order the keys were made.
-        [Column(Name = "Id", KeyPrefix = "inv_", Length = 36)]
+        [Column(KeyPrefix = "inv_", Length = 36)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     
-    [Table("PrefixedReceipt")]
     public sealed class PrefixedReceipt
     {
         // Random digits, as 6.x made them.
-        [Column(Name = "Id", KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
+        [Column(KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     //end sample
@@ -1469,13 +1453,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
         public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
     }
     
-    [Table("PrefixedOrder")]
     public sealed class PrefixedOrder
     {
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(OrderKeys), Length = 36)]
+        [Column(IsKey = true, KeyGenerator = typeof(OrderKeys), Length = 36)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     //end sample
@@ -1528,7 +1511,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
         public string Label { get; set; } = string.Empty;
     }
     
-    [Table("OrderLine")]
     public class OrderLine
     {
         [Column(Name = "OrderId", IsKey = true)] public int OrderId { get; set; }
@@ -1968,13 +1950,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.ParametersAn
     using cl2j.Database.TypeHandlers;
 
     //sample: ParametersAndPlanCache0
-    [Table("Customer")]
     public class Customer
     {
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "Name", Length = 100)]
+        [Column(Length = 100)]
         public string Name { get; set; } = string.Empty;
     }
     //end sample
@@ -2070,49 +2051,44 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Queries
     using cl2j.Database.TypeHandlers;
 
     //sample: Queries0
-    [Table("Customer")]
     public sealed class Customer
     {
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = string.Empty;
     
-        [Column(Name = "Name", Length = 100)]
+        [Column(Length = 100)]
         public string Name { get; set; } = string.Empty;
     
-        [Column(Name = "Email", Length = 200)]
+        [Column(Length = 200)]
         public string? Email { get; set; }
     
-        [Column(Name = "CreatedAt")]
         public DateTimeOffset CreatedAt { get; set; }
     }
     
-    [Table("Product")]
     public sealed class Product
     {
-        [Column(Name = "Name", IsKey = true, Length = 100)]
+        [Column(IsKey = true, Length = 100)]
         public string Name { get; set; } = string.Empty;
     
-        [Column(Name = "Price", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Price { get; set; }
     }
     
-    [Table("Order")]
     public sealed class Order
     {
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = string.Empty;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     
-    [Table("Part")]
     public sealed class Part
     {
-        [Column(Name = "Code", IsKey = true, Length = 20)]
+        [Column(IsKey = true, Length = 20)]
         public string Code { get; set; } = string.Empty;
     
-        [Column(Name = "Label", Length = 100)]
+        [Column(Length = 100)]
         public string Label { get; set; } = string.Empty;
     }
     //end sample
@@ -2304,7 +2280,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.RowReader
     using cl2j.Database.TypeHandlers;
 
     //sample: RowReader2
-    [Table("Product")]
     public class Product
     {
         public int Id { get; set; }
@@ -2360,13 +2335,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Schema
     using cl2j.Database.TypeHandlers;
 
     //sample: Schema0
-    [Table("Customer")]
     public class Customer
     {
-        [Column(Name = "Id", IsKey = true, Length = 50)]
+        [Column(IsKey = true, Length = 50)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "Name", Length = 100)]
+        [Column(Length = 100)]
         public string? Name { get; set; }
     }
     //end sample
@@ -2375,18 +2349,17 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Schema
     [Table("Invoice", Schema = "billing")]
     public class Invoice
     {
-        [Column(Name = "Id", IsKey = true, Length = 50)]
+        [Column(IsKey = true, Length = 50)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "CustomerId", Length = 50)]
+        [Column(Length = 50)]
         [ForeignKey("FK_Invoice_Customer", "Customer", "Id")]
         public string? CustomerId { get; set; }
     
-        [Column(Name = "Amount", Length = 18, Decimals = 2, Required = true)]
+        [Column(Length = 18, Decimals = 2, Required = true)]
         public decimal Amount { get; set; }
     
-        [Column(Name = "Metadata")]                       // no Length: varchar(max)
-        public string? Metadata { get; set; }
+        public string? Metadata { get; set; }             // no Length: varchar(max)
     }
     //end sample
 
@@ -2455,23 +2428,21 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Sessions
         public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
     }
     
-    [Table("Order")]
     public sealed class Order
     {
-        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(OrderKeys))]
+        [Column(IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(OrderKeys))]
         public string Id { get; set; } = string.Empty;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     
-    [Table("Customer")]
     public sealed class Customer
     {
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = string.Empty;
     
-        [Column(Name = "Balance", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Balance { get; set; }
     }
     //end sample
@@ -2604,13 +2575,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Transactions
     using cl2j.Database.TypeHandlers;
 
     //sample: Transactions0
-    [Table("Order")]
     public sealed class Order
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     //end sample
@@ -2698,7 +2668,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.TypeHandlers
     //sample: TypeHandlers5
     public enum Priority { Low, Normal, High }
     
-    [Table("Ticket")]
     public class Ticket
     {
         public int Id { get; set; }
@@ -2813,15 +2782,14 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.TypeMapping
     using cl2j.Database.TypeHandlers;
 
     //sample: TypeMapping1
-    [Table("Person")]
     public class Person
     {
         public int Id { get; set; }
     
-        [Column(Name = "Name", TypeName = "nvarchar(100)")]
+        [Column(TypeName = "nvarchar(100)")]
         public string Name { get; set; } = null!;
     
-        [Column(Name = "Initial", TypeName = "nchar(1)")]
+        [Column(TypeName = "nchar(1)")]
         public char Initial { get; set; }
     }
     //end sample

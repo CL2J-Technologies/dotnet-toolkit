@@ -19,55 +19,49 @@ namespace cl2j.Database.Tests.DocumentationSamples
 {
     //The entities the pages assume: Order, Customer, Product and Part. They live in this namespace so
     //that the short names of the pages resolve here.
-    [Table("Order")]
     public sealed class Order
     {
-        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(StringKeys))]
+        [Column(IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
 
-    [Table("Customer")]
     public sealed class Customer
     {
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = string.Empty;
 
-        [Column(Name = "Balance", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Balance { get; set; }
     }
 
-    [Table("Product")]
     public sealed class Product
     {
-        [Column(Name = "Name", IsKey = true, Length = 100)]
+        [Column(IsKey = true, Length = 100)]
         public string Name { get; set; } = string.Empty;
 
-        [Column(Name = "Price", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Price { get; set; }
     }
 
-    [Table("Part")]
     public sealed class Part
     {
-        [Column(Name = "Code", IsKey = true, Length = 20)]
+        [Column(IsKey = true, Length = 20)]
         public string Code { get; set; } = string.Empty;
 
-        [Column(Name = "Label", Length = 100)]
+        [Column(Length = 100)]
         public string Label { get; set; } = string.Empty;
     }
 
-    [Table("Reading")]
     public sealed class Reading
     {
         public int Id { get; set; }
 
-        [Column(Name = "Sensor", Length = 10)]
+        [Column(Length = 10)]
         public string Sensor { get; set; } = string.Empty;
 
-        [Column(Name = "Value")]
         public int Value { get; set; }
     }
 
@@ -422,25 +416,23 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
     //The entities the migration guide (docs/migrating-to-7.md) assumes. They live in their own namespace
     //so that Order here is not the Order of the other pages.
 
-    [Table("Order")]
     public sealed class Order
     {
-        [Column(Name = "Id", Length = 40)]
+        [Column(Length = 40)]
         public string Id { get; set; } = null!;
 
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
 
-    [Table("Customer")]
     public sealed class Customer
     {
         //sample: PlainKey
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = null!;
         //end sample
 
-        [Column(Name = "Balance", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Balance { get; set; }
     }
 
@@ -453,27 +445,25 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
     }
     //end sample
 
-    [Table("Shipment")]
     public sealed class Shipment
     {
         //sample: GeneratedKeyOnTheAttribute
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(ShipmentKeys), Length = 40)]
+        [Column(IsKey = true, KeyGenerator = typeof(ShipmentKeys), Length = 40)]
         public string Id { get; set; } = null!;
         //end sample
 
-        [Column(Name = "Weight", Length = 10, Decimals = 2)]
+        [Column(Length = 10, Decimals = 2)]
         public decimal Weight { get; set; }
     }
 
-    [Table("Parcel")]
     public sealed class Parcel
     {
         //sample: PrefixedKeyOnTheAttribute
-        [Column(Name = "Id", KeyPrefix = "prc_", KeyOrdering = KeyOrdering.Random, Length = 40)]
+        [Column(KeyPrefix = "prc_", KeyOrdering = KeyOrdering.Random, Length = 40)]
         public string Id { get; set; } = null!;
         //end sample
 
-        [Column(Name = "Weight", Length = 10, Decimals = 2)]
+        [Column(Length = 10, Decimals = 2)]
         public decimal Weight { get; set; }
     }
 
@@ -484,19 +474,17 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
         public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
     }
 
-    [Table("Invoice")]
     public sealed class Invoice
     {
         //sample: CallerKey
-        [Column(Name = "Id", KeySource = KeySource.Caller, KeyGenerator = typeof(InvoiceKeys), Length = 40)]
+        [Column(KeySource = KeySource.Caller, KeyGenerator = typeof(InvoiceKeys), Length = 40)]
         public string Id { get; set; } = null!;
         //end sample
 
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
 
-    [Table("CallerCounter")]
     public sealed class CallerCounter
     {
         [Column(IsKey = true, KeySource = KeySource.Caller)]
@@ -512,15 +500,14 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
     }
     //end sample
 
-    [Table("Ledger")]
     public sealed class Ledger
     {
         //sample: CustomGeneratorKey
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(SnowflakeKeys))]
+        [Column(IsKey = true, KeyGenerator = typeof(SnowflakeKeys))]
         public long Id { get; set; }
         //end sample
 
-        [Column(Name = "Note", Length = 100)]
+        [Column(Length = 100)]
         public string Note { get; set; } = string.Empty;
     }
 
@@ -1963,10 +1950,9 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages.ProvidersMysql
     using cl2j.Database.TypeHandlers;
 
     //sample: ProvidersMysql2
-    [Table("BinaryKeyed")]
     public class BinaryKeyed
     {
-        [Column(Name = "Id", TypeName = "binary(16)", IsKey = true, KeySource = KeySource.Caller)]
+        [Column(TypeName = "binary(16)", IsKey = true, KeySource = KeySource.Caller)]
         public Guid Id { get; set; }
     }
     //end sample

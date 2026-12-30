@@ -336,25 +336,23 @@ says how the digits are made:
 
 <!-- compiled: KeysPrefix1 -->
 ```cs
-[Table("PrefixedInvoice")]
 public sealed class PrefixedInvoice
 {
     // The digits after the prefix are in the order the keys were made.
-    [Column(Name = "Id", KeyPrefix = "inv_", Length = 36)]
+    [Column(KeyPrefix = "inv_", Length = 36)]
     public string Id { get; set; } = null!;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 
-[Table("PrefixedReceipt")]
 public sealed class PrefixedReceipt
 {
     // Random digits, as 6.x made them.
-    [Column(Name = "Id", KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
+    [Column(KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
     public string Id { get; set; } = null!;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 ```
@@ -383,13 +381,12 @@ public sealed class OrderKeys : KeyGenerator<string>
     public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
 }
 
-[Table("PrefixedOrder")]
 public sealed class PrefixedOrder
 {
-    [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(OrderKeys), Length = 36)]
+    [Column(IsKey = true, KeyGenerator = typeof(OrderKeys), Length = 36)]
     public string Id { get; set; } = null!;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 ```
@@ -492,7 +489,6 @@ public sealed class CompositeRow
     public string Label { get; set; } = string.Empty;
 }
 
-[Table("OrderLine")]
 public class OrderLine
 {
     [Column(Name = "OrderId", IsKey = true)] public int OrderId { get; set; }

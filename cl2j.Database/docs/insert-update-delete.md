@@ -5,23 +5,20 @@ Every operation on an entity is on the view of its table, `database.Table<T>()`,
 
 <!-- compiled: InsertUpdateDelete1 -->
 ```cs
-[Table("Customer")]
 public class Customer
 {
-    [Column(Name = "Id", IsKey = true)]
+    [Column(IsKey = true)]
     public int Id { get; set; }
 
-    [Column(Name = "Name", Length = 100, Required = true)]
+    [Column(Length = 100, Required = true)]
     public string Name { get; set; } = null!;
 
-    [Column(Name = "Email", Length = 200)]
+    [Column(Length = 200)]
     public string? Email { get; set; }
 
-    [Column(Name = "CreatedAt")]
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-[Table("Counter")]
 public class Counter
 {
     public int Id { get; set; }
@@ -106,7 +103,6 @@ between.
 
 <!-- compiled: InsertUpdateDelete5 -->
 ```cs
-[Table("Setting")]
 public class Setting
 {
     [Column(IsKey = true, KeySource = KeySource.Caller, Length = 100)]
@@ -118,7 +114,6 @@ public class Setting
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-[Table("Subscriber")]
 public class Subscriber
 {
     public int Id { get; set; }

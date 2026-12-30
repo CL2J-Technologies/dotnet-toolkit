@@ -8,13 +8,12 @@ create this table:
 
 <!-- compiled: Schema0 -->
 ```cs
-[Table("Customer")]
 public class Customer
 {
-    [Column(Name = "Id", IsKey = true, Length = 50)]
+    [Column(IsKey = true, Length = 50)]
     public string Id { get; set; } = null!;
 
-    [Column(Name = "Name", Length = 100)]
+    [Column(Length = 100)]
     public string? Name { get; set; }
 }
 ```
@@ -55,18 +54,17 @@ For this entity:
 [Table("Invoice", Schema = "billing")]
 public class Invoice
 {
-    [Column(Name = "Id", IsKey = true, Length = 50)]
+    [Column(IsKey = true, Length = 50)]
     public string Id { get; set; } = null!;
 
-    [Column(Name = "CustomerId", Length = 50)]
+    [Column(Length = 50)]
     [ForeignKey("FK_Invoice_Customer", "Customer", "Id")]
     public string? CustomerId { get; set; }
 
-    [Column(Name = "Amount", Length = 18, Decimals = 2, Required = true)]
+    [Column(Length = 18, Decimals = 2, Required = true)]
     public decimal Amount { get; set; }
 
-    [Column(Name = "Metadata")]                       // no Length: varchar(max)
-    public string? Metadata { get; set; }
+    public string? Metadata { get; set; }             // no Length: varchar(max)
 }
 ```
 

@@ -78,13 +78,12 @@ logical reads instead of 3.
 
 <!-- compiled: ParametersAndPlanCache0 -->
 ```csharp
-[Table("Customer")]
 public class Customer
 {
-    [Column(Name = "Id", IsKey = true, Length = 36)]
+    [Column(IsKey = true, Length = 36)]
     public string Id { get; set; } = null!;
 
-    [Column(Name = "Name", Length = 100)]
+    [Column(Length = 100)]
     public string Name { get; set; } = string.Empty;
 }
 ```

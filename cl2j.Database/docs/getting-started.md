@@ -22,19 +22,17 @@ A table is a plain class. Every public property with a getter is a column unless
 ```cs
 using cl2j.Database.DataAnnotations;
 
-[Table("Customer")]
 public class Customer
 {
-    [Column(Name = "Id", IsKey = true)]
+    [Column(IsKey = true)]
     public int Id { get; set; }
 
-    [Column(Name = "Name", Length = 100, Required = true)]
+    [Column(Length = 100, Required = true)]
     public string Name { get; set; } = null!;
 
-    [Column(Name = "Email", Length = 200)]
+    [Column(Length = 200)]
     public string? Email { get; set; }
 
-    [Column(Name = "CreatedAt")]
     public DateTimeOffset CreatedAt { get; set; }
 }
 ```

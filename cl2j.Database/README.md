@@ -6,22 +6,23 @@ Hand-writing `INSERT`, `UPDATE` and row-mapping code for every table is slow to 
 
 <!-- compiled: Readme1 -->
 ```cs
-[Table("Sale")]
 public class Sale
 {
-    [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
+    [Column(IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
     public Guid Id { get; set; }                            // a version 7 Guid, generated on insert
 
-    [Column(Name = "Customer", Length = 100, Required = true)]
+    [Column(Length = 100, Required = true)]
     public string Customer { get; set; } = null!;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2, Required = true)]
     public decimal Total { get; set; }
 
-    [Column(Name = "Lines", Json = true)]                   // stored as JSON, no converter to write
+    [Column(Json = true)]                                   // stored as JSON, no converter to write
     public List<string> Lines { get; set; } = [];
 }
 ```
+
+The table takes the name of the class and a column the name of its property: write a name only when it differs. A column accepts `NULL` unless it says `Required = true`, whatever the C# type says ([the rules](#defining-an-entity)).
 
 <!-- compiled: Readme2 -->
 ```cs
@@ -119,13 +120,12 @@ services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);
 
 <!-- compiled: Readme4 -->
 ```cs
-[Table("Order")]
 public class Order
 {
-    [Column(Name = "Id", IsKey = true)]
+    [Column(IsKey = true)]
     public int Id { get; set; }
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 
@@ -190,22 +190,21 @@ A table is a class with attributes from `cl2j.Database.DataAnnotations`. Every p
 [Table("Sample", Schema = "dbo")]
 public class Sample
 {
-    [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
+    [Column(IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
     public Guid Id { get; set; }
 
-    [Column(Name = "Name", Length = 100, Required = true)]
+    [Column(Length = 100, Required = true)]
     public string Name { get; set; } = null!;
 
-    [Column(Name = "Note", Length = 500)]            // nullable: Required is false
+    [Column(Length = 500)]                           // nullable: Required is false
     public string? Note { get; set; }
 
-    [Column(Name = "Price", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Price { get; set; }
 
-    [Column(Name = "CreatedAt")]
     public DateTimeOffset CreatedAt { get; set; }
 
-    [Column(Name = "Tags", Json = true)]             // serialized to an nvarchar(max) column (SQL Server)
+    [Column(Json = true)]                            // serialized to an nvarchar(max) column (SQL Server)
     public List<string> Tags { get; set; } = [];
 
     [Ignore]
@@ -219,6 +218,9 @@ public class Sample
 | `[Column]` | `Name` (defaults to the property name), `TypeName` (raw provider type, overrides the mapping), `Length`, `Decimals`, `IsKey`, `KeySource`, `KeyGenerator`, `Required`, `Json`, `Default` |
 | `[ForeignKey(name, referenceTable, referenceField, referenceSchema)]` | Emitted as a constraint by `CreateTable`. `referenceSchema` is optional. |
 | `[Ignore]` | The property is not a column. |
+
+- **Names are optional.** `[Table("Sales")]` and `[Column(Name = "client_name")]` are for a name that differs from the class or the property, or that a [naming convention](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/model-configuration.md#conventions) must not change. A property that needs no setting needs no `[Column]`.
+- **`Required = true` makes a column `NOT NULL`**, and reading a `NULL` from it throws. The C# type does not: `string` and `string?` declare the same nullable column, and a `NULL` in a `decimal` without `Required` reads as `0`. Keys and non-nullable enums are `NOT NULL` without it.
 
 Details: [Entities and attributes](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/entities-and-attributes.md).
 
@@ -396,10 +398,9 @@ public sealed class TicketKeys : KeyGenerator<string>
         => "tck_" + Guid.CreateVersion7().ToString("N");
 }
 
-[Table("Ticket")]
 public class Ticket
 {
-    [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(TicketKeys), Length = 36)]
+    [Column(IsKey = true, KeyGenerator = typeof(TicketKeys), Length = 36)]
     public string Id { get; set; } = null!;
 }
 ```

@@ -9,49 +9,44 @@ The examples use these four entities:
 
 <!-- compiled: Queries0 -->
 ```cs
-[Table("Customer")]
 public sealed class Customer
 {
-    [Column(Name = "Id", IsKey = true, Length = 36)]
+    [Column(IsKey = true, Length = 36)]
     public string Id { get; set; } = string.Empty;
 
-    [Column(Name = "Name", Length = 100)]
+    [Column(Length = 100)]
     public string Name { get; set; } = string.Empty;
 
-    [Column(Name = "Email", Length = 200)]
+    [Column(Length = 200)]
     public string? Email { get; set; }
 
-    [Column(Name = "CreatedAt")]
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-[Table("Product")]
 public sealed class Product
 {
-    [Column(Name = "Name", IsKey = true, Length = 100)]
+    [Column(IsKey = true, Length = 100)]
     public string Name { get; set; } = string.Empty;
 
-    [Column(Name = "Price", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Price { get; set; }
 }
 
-[Table("Order")]
 public sealed class Order
 {
-    [Column(Name = "Id", IsKey = true, Length = 36)]
+    [Column(IsKey = true, Length = 36)]
     public string Id { get; set; } = string.Empty;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 
-[Table("Part")]
 public sealed class Part
 {
-    [Column(Name = "Code", IsKey = true, Length = 20)]
+    [Column(IsKey = true, Length = 20)]
     public string Code { get; set; } = string.Empty;
 
-    [Column(Name = "Label", Length = 100)]
+    [Column(Length = 100)]
     public string Label { get; set; } = string.Empty;
 }
 ```

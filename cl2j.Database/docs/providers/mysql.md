@@ -73,10 +73,9 @@ column yourself:
 
 <!-- compiled: ProvidersMysql2 -->
 ```csharp
-[Table("BinaryKeyed")]
 public class BinaryKeyed
 {
-    [Column(Name = "Id", TypeName = "binary(16)", IsKey = true, KeySource = KeySource.Caller)]
+    [Column(TypeName = "binary(16)", IsKey = true, KeySource = KeySource.Caller)]
     public Guid Id { get; set; }
 }
 ```

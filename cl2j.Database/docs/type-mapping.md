@@ -46,15 +46,14 @@ Declare a Unicode column so:
 
 <!-- compiled: TypeMapping1 -->
 ```cs
-[Table("Person")]
 public class Person
 {
     public int Id { get; set; }
 
-    [Column(Name = "Name", TypeName = "nvarchar(100)")]
+    [Column(TypeName = "nvarchar(100)")]
     public string Name { get; set; } = null!;
 
-    [Column(Name = "Initial", TypeName = "nchar(1)")]
+    [Column(TypeName = "nchar(1)")]
     public char Initial { get; set; }
 }
 ```

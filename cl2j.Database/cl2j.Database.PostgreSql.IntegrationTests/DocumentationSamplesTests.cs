@@ -233,15 +233,13 @@ namespace cl2j.Database.PostgreSql.IntegrationTests.DocumentationSamples
     //The entity and the two samples of bulk-insert.md, written as the page shows them.
 
     //sample: BulkInsert0
-    [Table("Reading")]
     public sealed class Reading
     {
         public int Id { get; set; }
 
-        [Column(Name = "Sensor", Length = 10)]
+        [Column(Length = 10)]
         public string Sensor { get; set; } = string.Empty;
 
-        [Column(Name = "Value")]
         public int Value { get; set; }
     }
     //end sample

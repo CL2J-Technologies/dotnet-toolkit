@@ -14,23 +14,21 @@ public sealed class OrderKeys : KeyGenerator<string>
     public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
 }
 
-[Table("Order")]
 public sealed class Order
 {
-    [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(OrderKeys))]
+    [Column(IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(OrderKeys))]
     public string Id { get; set; } = string.Empty;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 
-[Table("Customer")]
 public sealed class Customer
 {
-    [Column(Name = "Id", IsKey = true, Length = 36)]
+    [Column(IsKey = true, Length = 36)]
     public string Id { get; set; } = string.Empty;
 
-    [Column(Name = "Balance", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Balance { get; set; }
 }
 ```
