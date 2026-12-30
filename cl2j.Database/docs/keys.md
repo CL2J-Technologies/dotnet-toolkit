@@ -107,8 +107,11 @@ await connection.Delete(customer);                                        // by 
 - `QueryKeys` sends the keys as parameters, in batches of 2000. An empty list runs no statement and
   returns an empty list.
 - Key values are always parameters, never part of the SQL text.
-- On a `varchar` key column, `QueryKey` binds the key as `varchar`, so the index stays usable. See
+- On a `varchar` key column, `QueryKey` binds a key of ASCII characters as `varchar`, so the index stays usable. A key
+  holding any other character is sent as `nvarchar`: it is compared whole, and the index may be scanned. See
   [Parameters and the plan cache](parameters-and-plan-cache.md).
+- A `varchar` column still stores a character it does not hold as another one: declare such a key `nvarchar`
+  (`TypeName = "nvarchar(n)"`).
 
 ## Composite keys
 

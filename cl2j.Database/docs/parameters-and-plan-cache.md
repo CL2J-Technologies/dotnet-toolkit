@@ -11,7 +11,7 @@ index stays usable.
 | Value | Declared as | Why |
 |---|---|---|
 | `string` | `nvarchar(4000)`, or `nvarchar(max)` above 4000 characters | One signature whatever the length. |
-| `string` bound to a **key** column (any `KeyType` other than `None`), in the statements the library builds from an entity | `varchar(8000)`, or `varchar(max)` above 8000 characters | An `nvarchar` parameter against a `varchar` key column converts the column and defeats the index (the source measures 34,235 logical reads against 3 on a million rows). Not applied when the column's `TypeName` is `nvarchar`/`nchar`/`ntext`, and never to non-key columns: free text stays Unicode so nothing is lost. |
+| `string` of ASCII characters bound to a **key** column (any `KeyType` other than `None`), in the statements the library builds from an entity | `varchar(8000)`, or `varchar(max)` above 8000 characters | An `nvarchar` parameter against a `varchar` key column converts the column and defeats the index (the source measures 34,235 logical reads against 3 on a million rows). Not applied when the column's `TypeName` is `nvarchar`/`nchar`/`ntext`, to a value holding a character outside ASCII (see below), and never to non-key columns: free text stays Unicode so nothing is lost. |
 | `DateTime` | `datetime2` | The default `datetime` loses precision and range. Not applied when `TypeName` names another type. |
 | `decimal` of scale 18 or less and magnitude below 10^10 | `decimal(38,18)` | One signature for every amount. Any other value keeps the provider's own declaration, so it is never truncated. |
 | a `null` | the type of the property | A bare `NULL` has no type, so a null would otherwise get its own plan. |
@@ -19,6 +19,10 @@ index stays usable.
 Proven by `ParameterDeclarationPlanTests`, `ParameterTypingPlanTests`, `ParameterDeclarationTests`,
 `ParameterDeclarationNullTests` and `ParameterTypingTests`: the first two count the distinct plans the server
 actually caches.
+
+**A key holding a character outside ASCII is sent as `nvarchar`.** It is compared whole, by converting the column,
+so its index may be scanned. A `varchar` column still stores a character it does not hold as another one, so
+declare such a key `nvarchar` (`TypeName = "nvarchar(n)"`).
 
 ## Effect on your code
 
@@ -56,6 +60,8 @@ var fast = await database.QuerySingle<Customer>(
 await using var connection = await database.CreateConnection();
 var customer = await connection.QueryKey<Customer>(id);
 ```
+
+The server converts a value cast to `varchar` to the database's code page: cast only a value made of ASCII characters.
 
 A query by example (`QuerySingle<T>(new { Id = id })`, no SQL) has nothing to cast in: use `QueryKey`, or write the
 SQL with the cast.
