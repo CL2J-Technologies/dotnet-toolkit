@@ -14,7 +14,8 @@ name: Publish NuGet Packages
 # can differ from the branch that was reviewed.
 on:
   push:
-    branches: [main]
+    # This branch publishes the fixes of 6.x.
+    branches: [support/6.x]
 
 # Publishes are serialised rather than cancelled. Two merges in quick succession must not race on
 # `dotnet nuget push`, and cancelling a release mid-push would leave part of a version set live.

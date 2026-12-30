@@ -1,4 +1,5 @@
 ﻿using System.Data;
+using System.Text;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 
@@ -27,9 +28,18 @@ namespace cl2j.Database.Helpers
     internal static class ParameterTyping
     {
         /// <summary>
-        ///     Returns <see cref="DbType.AnsiString"/> for a string bound to a key column,
-        ///     <see cref="DbType.DateTime2"/> for a <see cref="DateTime"/>, and <c>null</c> —
-        ///     meaning leave ADO.NET's inference alone — for everything else.
+        ///     Returns <see cref="DbType.AnsiString"/> for a string of ASCII characters bound to a key
+        ///     column not declared Unicode, <see cref="DbType.DateTime2"/> for a
+        ///     <see cref="DateTime"/>, and <c>null</c> — meaning leave ADO.NET's inference alone — for
+        ///     everything else.
+        ///
+        ///     <para>
+        ///     A <c>varchar</c> parameter holds what the code page of the database does, not that of
+        ///     the column it goes to, and which code page that is is not known here. Every code page
+        ///     holds ASCII. So a string with any other character is never declared
+        ///     <see cref="DbType.AnsiString"/>: it stays <c>nvarchar</c>, reaches the server whole,
+        ///     and is compared by converting the column, which may scan its index.
+        ///     </para>
         ///
         ///     <para>
         ///     <b>The narrowness is the point, and it is not a matter of taste.</b> Free-text
@@ -40,10 +50,10 @@ namespace cl2j.Database.Helpers
         ///     </para>
         ///
         ///     <para>
-        ///     A key is an identifier or a natural code, not prose, so the conversion is safe there
-        ///     and that is where the cost lands anyway — the whole of the "fetch the row with id X"
-        ///     surface. Unicode stays the default everywhere else, which means forgetting to mark a
-        ///     column costs speed, never correctness.
+        ///     A key is an identifier or a natural code, not prose, usually ASCII, and that is where
+        ///     the cost lands anyway — the whole of the "fetch the row with id X" surface. Unicode
+        ///     stays the default everywhere else, which means forgetting to mark a column costs
+        ///     speed, never correctness.
         ///     </para>
         /// </summary>
         internal static DbType? DbTypeFor(ColumnDescriptor? column, object? value)
@@ -56,7 +66,9 @@ namespace cl2j.Database.Helpers
             if (value is DateTime)
                 return DeclaredOtherThanDateTime2(column?.DeclaredType) ? null : DbType.DateTime2;
 
-            if (value is not string)
+            //A value outside ASCII is left to nvarchar: a varchar parameter would turn what the code
+            //page of the database does not hold into a look-alike or "?", and compare that instead.
+            if (value is not string text || !Ascii.IsValid(text))
                 return null;
 
             //No column means nothing tells us the value is an identifier rather than prose.

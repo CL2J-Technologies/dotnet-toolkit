@@ -74,7 +74,7 @@ namespace cl2j.Database.Tests
         {
             var connection = Connect(Declaring(), () => new SqlParameter());
 
-            await connection.Execute("SELECT 1", new NoteKey { Id = new DocumentId("é"), At = new DateTime(2026, 1, 2) });
+            await connection.Execute("SELECT 1", new NoteKey { Id = new DocumentId("e"), At = new DateTime(2026, 1, 2) });
 
             var parameters = connection.Commands.Single().Parameters.Cast<DbParameter>().ToList();
             //Not AnsiString, which would drop what the nvarchar key holds; not datetime2 for a

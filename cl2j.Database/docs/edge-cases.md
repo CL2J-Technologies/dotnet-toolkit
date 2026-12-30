@@ -30,6 +30,10 @@ whether it was observed against SQL Server 2022 while writing these docs (**obse
 - **The `varchar` binding of a key does not apply to anonymous-parameter paths.** Cast in the SQL:
   `WHERE Id = CAST(@id AS varchar(36))`. See
   [Parameters and the plan cache](parameters-and-plan-cache.md#anonymous-parameters-and-varchar-keys).
+- **A key holding a character outside ASCII is sent as `nvarchar`**: it is compared whole, and the index of a
+  `varchar` key may be scanned. Such a column still stores a character it does not hold as another one, so declare
+  the key `nvarchar` (`TypeName = "nvarchar(n)"`). (`KeyCharacterTestsBase`,
+  `A_key_lookup_outside_ascii_converts_the_column_and_scans`.)
 
 ## Writing
 
