@@ -31,7 +31,15 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="cl2j.Database.Tests" />
+    <InternalsVisibleTo Include="cl2j.Database.PostgreSql.Tests" />
     <InternalsVisibleTo Include="cl2j.Database.Generators.Tests" />
     <InternalsVisibleTo Include="cl2j.Database.IntegrationTests.Shared" />
+    <!-- For RelationalCommandBuilder.UpsertFailure, which is not public API. -->
+    <InternalsVisibleTo Include="cl2j.Database.MySql" />
+    <!-- For RelationalCommandBuilder.RefusesStatementsInAFailedTransaction, which is not public API. -->
+    <InternalsVisibleTo Include="cl2j.Database.PostgreSql" />
+    <!-- For BulkWrite.OpenedForThisCall, which is not public API (#255). A newer core package must keep
+         it: an older provider package may run with it. -->
+    <InternalsVisibleTo Include="cl2j.Database.SqlServer" />
   </ItemGroup>
 </Project>

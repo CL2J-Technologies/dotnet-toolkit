@@ -1,4 +1,5 @@
 ﻿using System.Data;
+using Microsoft.Data.SqlClient;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Helpers;
@@ -32,6 +33,46 @@ namespace cl2j.Database.Tests
         private static ColumnDescriptor Column(Type type, string name)
             => Describe(type).Columns.Single(c => c.Name == name);
 
+        [Theory]
+        [InlineData("cust-1", DbType.AnsiString, 8000)]
+        [InlineData("", DbType.AnsiString, 8000)]
+        [InlineData("\u00e9t\u00e9", DbType.String, 4000)]
+        [InlineData("cust-\u6587", DbType.String, 4000)]
+        [InlineData("cust-\u007f", DbType.AnsiString, 8000)]
+        [InlineData("cust-\u0080", DbType.String, 4000)]
+        public void A_key_value_is_declared_as_ansi_only_when_it_is_ascii(string value, DbType type, int size)
+        {
+            var parameter = ParameterDeclaration.Bind(new SqlCommand(), "Id", Column(typeof(Customer), "Id"), value);
+
+            Assert.Equal((type, size), (parameter.DbType, parameter.Size));
+        }
+
+        [Theory]
+        [InlineData("cust-1", DbType.AnsiString, 8000)]
+        [InlineData("\u0101dmin", DbType.String, 4000)]
+        public void A_filter_on_a_varchar_column_is_declared_as_ansi_only_when_it_is_ascii(string value, DbType type, int size)
+        {
+            var parameter = ParameterDeclaration.Bind(new SqlCommand(), "Varchar", Column(typeof(DeclaredRow), nameof(DeclaredRow.Varchar)), value, filter: true);
+
+            Assert.Equal((type, size), (parameter.DbType, parameter.Size));
+        }
+
+        [Fact]
+        public void A_long_value_outside_ascii_is_declared_as_max()
+        {
+            var parameter = ParameterDeclaration.Bind(new SqlCommand(), "Id", Column(typeof(Customer), "Id"), new string('\u00e9', 4001));
+
+            Assert.Equal((DbType.String, -1), (parameter.DbType, parameter.Size));
+        }
+
+        [Fact]
+        public void A_char_is_not_declared_as_ansi()
+        {
+            var type = ParameterTyping.DbTypeFor(Column(typeof(Customer), "Id"), 'a', filter: true);
+
+            Assert.Null(type);
+        }
+
         [Fact]
         public void A_string_key_binds_as_ansi()
         {
@@ -43,9 +84,9 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_string_column_that_is_not_a_key_is_left_alone()
         {
-            //The guard against data loss. Name is free text and genuinely nvarchar; forcing ANSI
-            //here would drop the accent on write and never say so.
-            var dbType = ParameterTyping.DbTypeFor(Column(typeof(Customer), "Name"), "Renée");
+            //The guard against data loss. Name is free text and genuinely nvarchar. An ASCII value,
+            //so that the column decides and not the characters.
+            var dbType = ParameterTyping.DbTypeFor(Column(typeof(Customer), "Name"), "Renee");
 
             Assert.Null(dbType);
         }
@@ -61,10 +102,9 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_key_the_schema_declares_as_unicode_is_left_alone()
         {
-            //The same binding runs on INSERT and UPDATE, not only on reads. A key column that is
-            //genuinely nvarchar would lose its non-ASCII characters on write, silently. TypeName is
-            //where the schema says so, and it is already carried into the descriptor.
-            var dbType = ParameterTyping.DbTypeFor(Column(typeof(UnicodeKeyedRow), "Slug"), "café");
+            //A key column that is genuinely nvarchar is compared as such, without a conversion.
+            //TypeName is where the schema says so, and it is already carried into the descriptor.
+            var dbType = ParameterTyping.DbTypeFor(Column(typeof(UnicodeKeyedRow), "Slug"), "cafe");
 
             Assert.Null(dbType);
         }
@@ -90,10 +130,8 @@ namespace cl2j.Database.Tests
         [InlineData(nameof(DeclaredRow.Text))]
         public void A_value_written_to_a_column_declared_non_unicode_that_is_no_key_is_left_alone(string column)
         {
-            //The column may have a collation the declaration does not name: an nvarchar value is
-            //converted to it by the server, a varchar one has already lost what the database's code
-            //page does not hold.
-            var dbType = ParameterTyping.DbTypeFor(Column(typeof(DeclaredRow), column), "Привет");
+            //The server converts what is written to the column's own collation.
+            var dbType = ParameterTyping.DbTypeFor(Column(typeof(DeclaredRow), column), "link-1");
 
             Assert.Null(dbType);
         }
@@ -124,7 +162,7 @@ namespace cl2j.Database.Tests
         [InlineData(nameof(DeclaredRow.Undeclared))]
         public void A_column_declared_otherwise_or_not_at_all_is_left_alone(string column)
         {
-            var dbType = ParameterTyping.DbTypeFor(Column(typeof(DeclaredRow), column), "café", filter: true);
+            var dbType = ParameterTyping.DbTypeFor(Column(typeof(DeclaredRow), column), "cafe", filter: true);
 
             Assert.Null(dbType);
         }
@@ -132,9 +170,8 @@ namespace cl2j.Database.Tests
         [Fact]
         public void A_column_with_a_collation_of_its_own_is_left_alone()
         {
-            //A varchar parameter is encoded in the code page of the database, not of the column: a
-            //column collated otherwise would lose characters that it can hold.
-            var dbType = ParameterTyping.DbTypeFor(Column(typeof(DeclaredRow), nameof(DeclaredRow.Collated)), "Привет", filter: true);
+            //A declaration that names its collation is not read as a plain varchar.
+            var dbType = ParameterTyping.DbTypeFor(Column(typeof(DeclaredRow), nameof(DeclaredRow.Collated)), "link-1", filter: true);
 
             Assert.Null(dbType);
         }

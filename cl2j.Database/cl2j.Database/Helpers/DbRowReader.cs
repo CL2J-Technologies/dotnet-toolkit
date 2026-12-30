@@ -8,7 +8,7 @@ namespace cl2j.Database.Helpers
     ///     cached per type and safe to share between threads.
     ///
     ///     <para>
-    ///     Columns are matched by name, not position. Resolve the ordinals once per result set with
+    ///     Columns are matched by name, whatever their position. Resolve the ordinals once per result set with
     ///     <see cref="GetOrdinals"/>, then call <see cref="Read"/> for each row the reader is positioned
     ///     on. A column the type maps but the result set lacks fails in <see cref="GetOrdinals"/>, with
     ///     the provider's exception naming the column.
@@ -17,12 +17,16 @@ namespace cl2j.Database.Helpers
     public sealed class DbRowReader<T>
     {
         private readonly string[] columnNames;
+
+        //A provider may match names without their case: two that differ only by it are all looked up.
+        private readonly bool namesAreDistinct;
         private readonly Func<DbDataReader, int[], object?[]?, T> read;
         private readonly object?[]? handlers;
 
         internal DbRowReader(string[] columnNames, Func<DbDataReader, int[], object?[]?, T> read, object?[]? handlers, bool isGenerated)
         {
             this.columnNames = columnNames;
+            namesAreDistinct = columnNames.Distinct(StringComparer.OrdinalIgnoreCase).Count() == columnNames.Length;
             this.read = read;
             this.handlers = handlers;
             IsGenerated = isGenerated;
@@ -43,7 +47,18 @@ namespace cl2j.Database.Helpers
             ArgumentNullException.ThrowIfNull(reader);
 
             var ordinals = new int[columnNames.Length];
-            for (var i = 0; i < columnNames.Length; ++i)
+            var i = 0;
+
+            //A result set with the columns in the order of the type needs no lookup by name, which
+            //a provider answers from a table it builds for each result set. From the first column
+            //out of place, names are looked up again.
+            if (namesAreDistinct)
+            {
+                for (var fields = Math.Min(columnNames.Length, reader.FieldCount); i < fields && string.Equals(reader.GetName(i), columnNames[i], StringComparison.Ordinal); ++i)
+                    ordinals[i] = i;
+            }
+
+            for (; i < columnNames.Length; ++i)
                 ordinals[i] = reader.GetOrdinal(columnNames[i]);
             return ordinals;
         }

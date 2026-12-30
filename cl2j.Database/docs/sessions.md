@@ -14,23 +14,21 @@ public sealed class OrderKeys : KeyGenerator<string>
     public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
 }
 
-[Table("Order")]
 public sealed class Order
 {
-    [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(OrderKeys))]
+    [Column(IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(OrderKeys))]
     public string Id { get; set; } = string.Empty;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 
-[Table("Customer")]
 public sealed class Customer
 {
-    [Column(Name = "Id", IsKey = true, Length = 36)]
+    [Column(IsKey = true, Length = 36)]
     public string Id { get; set; } = string.Empty;
 
-    [Column(Name = "Balance", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Balance { get; set; }
 }
 ```
@@ -116,7 +114,7 @@ session opens one connection and runs every operation on it. So:
 - Several operations on a session **reuse one connection** instead of paying one pooled open per call. The
   structure shows it: one open for the session, against one open per call on `IDatabase`, so N operations cost
   one open instead of N. **No time is quoted here because none was measured**: the only figure for a single-row
-  `Insert` on a database, 1.74 ms with its pooled open included ([benchmark tables](../../benchmarks/README.md#insert-one-row)),
+  `Insert` on a database, 1.75 ms with its pooled open included ([benchmark tables](../../benchmarks/README.md#insert-one-row)),
   does not say how much of it the open is.
 - Several writes can **succeed or fail together** (`BeginTransaction`), which `IDatabase` cannot offer.
 - The session **holds its connection** until it is disposed, so keep it for the span of one piece of work,

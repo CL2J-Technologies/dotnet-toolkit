@@ -38,8 +38,15 @@ namespace cl2j.Database.CommandBuilders
         /// <param name="formatter">The formatter the table was described with, whose rules apply.</param>
         internal static ColumnDescriptor? ReadBackKey(TableDescriptor table, IDatabaseFormatter formatter)
         {
-            Func<ColumnDescriptor, bool> readBack = formatter is RelationalCommandBuilder builder ? builder.HasIdentityReadBack : IsReadBackByDefault;
-            return table.Keys.FirstOrDefault(key => key.KeySource == KeySource.Server && readBack(key));
+            //Decided once per descriptor: asked again on every insert otherwise.
+            var known = table.KnownReadBack;
+            if (known is null || !ReferenceEquals(known.Formatter, formatter))
+            {
+                Func<ColumnDescriptor, bool> readBack = formatter is RelationalCommandBuilder builder ? builder.HasIdentityReadBack : IsReadBackByDefault;
+                table.KnownReadBack = known = new(formatter, table.Keys.FirstOrDefault(key => key.KeySource == KeySource.Server && readBack(key)));
+            }
+
+            return known.Key;
         }
     }
 }

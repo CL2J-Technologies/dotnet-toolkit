@@ -35,7 +35,7 @@ namespace cl2j.Database.Databases
         ///     builder, options and logger, never ones looked up from the connection.
         /// </summary>
         internal OperationContext ContextOf(DbConnection connection)
-            => new(connection, null, context.CommandBuilder, context.Options, context.Logger);
+            => new(connection, null, context.CommandBuilder, context.Options, context.Logger) { OpenedForThisCall = true, OwnsConnection = true };
 
         /// <summary>
         ///     A new connection to the database, open, which the caller disposes: the provider's part
@@ -161,7 +161,7 @@ namespace cl2j.Database.Databases
             {
                 var sw = Stopwatch.StartNew();
                 using var connection = await CreateConnection();
-                var list = await ConnectionExtensions.ReadRows<T>(ContextOf(connection), sql, param, null, cancellationToken);
+                var list = await TableOperations.ReadRows<T>(ContextOf(connection), sql, param, null, cancellationToken);
                 if (logger.IsEnabled(options.TraceLevel))
                     logger.Log(options.TraceLevel, $"Query<{typeof(T).Name}>({param}) -> {list.Count} [{sw.ElapsedMilliseconds}ms]");
 
@@ -176,10 +176,17 @@ namespace cl2j.Database.Databases
         }
 
         public IAsyncEnumerable<T> QueryStream<T>(string sql, object? param = null, CancellationToken cancellationToken = default)
-            => Stream(connection => ConnectionExtensions.StreamRows<T>(ContextOf(connection), sql, param, null, cancellationToken), $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}", cancellationToken);
-
-        private IAsyncEnumerable<T> Stream<T>(Func<DbConnection, IAsyncEnumerable<T>> query, string operation, string details, CancellationToken cancellationToken)
-            => DatabaseStream.Over(CreateConnection, query, ex => LogFailure(ex, operation, details), cancellationToken);
+            => DatabaseStream.Over(
+                () =>
+                {
+                    //Checked when the enumeration starts, not when the stream is made, and before a
+                    //connection is.
+                    ArgumentNullException.ThrowIfNull(sql);
+                    return CreateConnection();
+                },
+                connection => TableOperations.StreamRows<T>(ContextOf(connection), sql, param, null, cancellationToken),
+                ex => LogFailure(ex, $"Database.QueryStream<{typeof(T).Name}>", $"\n\tsql={sql}\n\tparameters={param}"),
+                cancellationToken);
 
         internal void LogFailure(Exception ex, string operation, string details)
         {
@@ -195,7 +202,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                return await ConnectionExtensions.ReadRow<T>(ContextOf(connection), sql, param, cancellationToken);
+                return await TableOperations.ReadRow<T>(ContextOf(connection), sql, param, cancellationToken);
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
@@ -213,7 +220,7 @@ namespace cl2j.Database.Databases
             try
             {
                 using var connection = await CreateConnection();
-                return await ConnectionExtensions.Execute(ContextOf(connection), sql, param, cancellationToken);
+                return await TableOperations.Execute(ContextOf(connection), sql, param, cancellationToken);
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {

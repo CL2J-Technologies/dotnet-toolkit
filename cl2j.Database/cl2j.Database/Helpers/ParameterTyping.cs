@@ -1,4 +1,5 @@
 ﻿using System.Data;
+using System.Text;
 using cl2j.Database.Descriptors;
 
 namespace cl2j.Database.Helpers
@@ -27,40 +28,34 @@ namespace cl2j.Database.Helpers
     internal static class ParameterTyping
     {
         /// <summary>
-        ///     Returns <see cref="DbType.AnsiString"/> for a string bound to a key column that is not
-        ///     declared Unicode, and for a filter value compared with a column declared
-        ///     <c>varchar</c>, <c>char</c> or <c>text</c>; <see cref="DbType.DateTime2"/> for a
-        ///     <see cref="DateTime"/>; and <c>null</c> — meaning leave ADO.NET's inference alone —
+        ///     Returns <see cref="DbType.AnsiString"/> for a string of ASCII characters that is bound
+        ///     to a key column not declared Unicode, or compared as a filter value with a column
+        ///     declared <c>varchar</c>, <c>char</c> or <c>text</c>; <see cref="DbType.DateTime2"/> for
+        ///     a <see cref="DateTime"/>; and <c>null</c> — meaning leave ADO.NET's inference alone —
         ///     for everything else.
         ///
         ///     <para>
-        ///     <b>The narrowness is the point, and it is not a matter of taste.</b> Free-text
-        ///     columns — a biography, a city, a title — are genuinely <c>nvarchar</c> and must stay
-        ///     that way. Binding one as <see cref="DbType.AnsiString"/> silently drops every
-        ///     non-ASCII character on write: an accent, an emoji, a name in Cyrillic, gone, with no
-        ///     error. That is data loss, which is strictly worse than a slow query.
+        ///     A <c>varchar</c> parameter holds what the code page of the database does, not that of
+        ///     the column it goes to, and which code page that is is not known here. Every code page
+        ///     holds ASCII. So a string with any other character is never declared
+        ///     <see cref="DbType.AnsiString"/>, for a key as for a filter: it stays <c>nvarchar</c>,
+        ///     reaches the server whole, and is compared by converting the column, which may scan its
+        ///     index.
         ///     </para>
         ///
         ///     <para>
-        ///     A <c>varchar</c> parameter is encoded in the code page of the database, not of the
-        ///     column it goes to. A column may be declared <c>varchar</c> here and have another
-        ///     collation on the server, a UTF-8 one for instance, which holds what that code page
-        ///     does not. So a declared non-Unicode type counts for a filter only, where the gain is an
-        ///     index seek and nothing is stored: a value written by an insert or an update to a column
-        ///     that is no key stays <c>nvarchar</c>, and the server converts it itself.
-        ///     </para>
-        ///
-        ///     <para>
-        ///     What is left: a filter value the code page of the database does not hold can miss rows
-        ///     on a column collated otherwise, as a key already can. A declaration that names its
-        ///     collation (<c>COLLATE</c>) keeps a column that is no key <c>nvarchar</c>.
+        ///     A declared non-Unicode type counts for a filter only, where the gain is an index seek
+        ///     and nothing is stored: a value written by an insert or an update to a column that is no
+        ///     key stays <c>nvarchar</c>, and the server converts it itself. A declaration that names
+        ///     its collation (<c>COLLATE</c>) keeps a column that is no key <c>nvarchar</c>.
         ///     </para>
         ///
         ///     <para>
         ///     Without a declared type, only a key is taken as non-Unicode: it is an identifier or a
         ///     natural code, not prose, and that is where the cost lands anyway — the whole of the
-        ///     "fetch the row with id X" surface. Unicode stays the default everywhere else, which
-        ///     means forgetting to declare a column costs speed, never correctness.
+        ///     "fetch the row with id X" surface. Unicode stays the default everywhere else — the
+        ///     free-text columns, a biography, a city, a title — which means forgetting to declare a
+        ///     column costs speed, never correctness.
         ///     </para>
         /// </summary>
         /// <param name="column">The column the value is bound as, when there is one.</param>
@@ -76,7 +71,8 @@ namespace cl2j.Database.Helpers
             if (value is DateTime)
                 return DeclaredOtherThanDateTime2(column?.DeclaredType) ? null : DbType.DateTime2;
 
-            if (value is not string)
+            //A string outside ASCII is left to nvarchar, whatever the column.
+            if (value is not string text || !Ascii.IsValid(text))
                 return null;
 
             //No column means nothing tells us the value is an identifier rather than prose.

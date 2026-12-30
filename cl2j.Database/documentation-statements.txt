@@ -1,0 +1,483 @@
+# What the comments of the documentation samples state, and the lines that check it.
+# A header is [Sample] followed by the comment as the page writes it after //. The lines below it are
+# written into the generated sample by .github/scripts/generate-doc-samples.mjs, after the statement the
+# comment is on or above, or after the line "after:" names, in the sample "in:" names.
+# A {name} in a header takes its value from the comment: a page that changes it changes the check.
+# A printed result, Console.WriteLine(x); // expected, needs nothing here: the runner compares it.
+
+[Readme1] a version {version} Guid, generated on insert
+in: Readme2
+after: await sales.Insert(sale);
+Assert.Equal({version}, sale.Id.Version);
+
+[Readme1] stored as JSON, no converter to write
+in: Readme2
+after: await sales.Insert(sale);
+Assert.StartsWith("[", await Stated.Scalar(database, "SELECT TOP 1 [Lines] FROM [Sale]"));
+
+[Readme2] sale.Id is set
+Assert.NotEqual(Guid.Empty, sale.Id);
+
+[Readme2] WHERE Customer = @Customer
+Assert.Equal("Ada", Assert.Single(byAda).Customer);
+
+[Readme2] by the key column
+Assert.Equal(sale.Id, same!.Id);
+
+[Readme2] one SqlBulkCopy call
+Assert.Equal(1001, (await sales.Query()).Count);
+
+[Readme7] nullable: Required is false
+in: Readme9
+after: await samples.CreateTableIfRequired();
+Assert.EndsWith("(500) NULL", await Stated.Column(database, "Sample", "Note"));
+
+[Readme7] serialized to an {type} column (SQL Server)
+in: Readme9
+after: await samples.CreateTableIfRequired();
+Assert.Equal("{type} NULL", await Stated.Column(database, "Sample", "Tags"));
+
+[Readme8] WHERE built from the properties of the anonymous object (combined with AND, equality).
+in: Readme9
+after: await samples.CreateTableIfRequired();
+{
+    var repository = new SampleRepository(database);
+    var kept = new Sample { Name = "Repository", Price = 5m };
+    await repository.Add(kept);
+    Assert.NotEqual(Guid.Empty, kept.Id);
+    Assert.Equal(kept.Id, Assert.Single(await repository.ByName("Repository")).Id);
+    Assert.Empty(await repository.ByName("Nobody"));
+    Assert.Equal(kept.Id, (await repository.One("Repository"))!.Id);
+    Assert.Single(await repository.ByIds([kept.Id]));
+    Assert.Single(await repository.Cheap(10m));
+    Assert.Empty(await repository.Cheap(1m));
+    kept.Price = 6m;
+    await repository.Save(kept);
+    Assert.Equal(6m, (await repository.One("Repository"))!.Price);
+    kept.Price = 7m;
+    await repository.Rename(kept, "Renamed");
+    Assert.True(await repository.Exists("Renamed"));
+    Assert.Equal(6m, (await repository.One("Renamed"))!.Price);
+    await repository.Remove(kept.Id);
+    Assert.False(await repository.Exists("Renamed"));
+}
+
+[Readme9] SqlBulkCopy; generated keys are set as the rows are read
+Assert.Equal(2, (await samples.Query()).Select(s => s.Id).Where(key => key != Guid.Empty).Distinct().Count());
+
+[Readme9] by the single key column
+Assert.Equal(one.Id, same!.Id);
+
+[Readme9] IN (...) queries, batched; keys is IEnumerable<object>
+Assert.Equal(one.Id, Assert.Single(some).Id);
+
+[Readme9] disposed without a commit: rolled back
+Assert.Null(await samples.QueryKey(one.Id));
+await using (var undone = await database.BeginTransaction())
+    await undone.Table<Sample>().Insert(new Sample { Name = "Undone" });
+Assert.False(await samples.Exists(new { Name = "Undone" }));
+
+[Readme13] Contact is {type}
+Assert.StartsWith("{type} ", await Stated.Column(provider.GetRequiredService<IDatabase>(), "Subscribers", "Contact"));
+
+[EntitiesAndAttributes1] optional: Required is false
+in: GettingStarted5
+after: var customers = database.Table<Customer>();
+await database.Table<EntitiesAndAttributes.Sample>().CreateTable();
+Assert.EndsWith("(500) NULL", await Stated.Column(database, "Sample", "Note"));
+await database.Table<EntitiesAndAttributes.Sample>().DropTable();
+
+[EntitiesAndAttributes1] serialized to an {type} column
+in: GettingStarted5
+after: var customers = database.Table<Customer>();
+await database.Table<EntitiesAndAttributes.Sample>().CreateTable();
+Assert.Equal("{type} NULL", await Stated.Column(database, "Sample", "Tags"));
+await database.Table<EntitiesAndAttributes.Sample>().DropTable();
+
+[Extending1] {type} IDENTITY PRIMARY KEY
+in: Extending2
+after: await orders.CreateTable();
+Assert.Equal("{type} IDENTITY PRIMARY KEY", await Stated.Column(provider.GetRequiredService<IDatabase>(), "Orders", "Id"));
+
+[Extending1] varchar({length}) NOT NULL
+in: Extending2
+after: await orders.CreateTable();
+Assert.Equal("varchar({length}) NOT NULL", await Stated.Column(provider.GetRequiredService<IDatabase>(), "Orders", "Contact"));
+
+[Extending1] varchar({length}) NULL
+in: Extending2
+after: await orders.CreateTable();
+Assert.Equal("varchar({length}) NULL", await Stated.Column(provider.GetRequiredService<IDatabase>(), "Orders", "Backup"));
+
+[Extending2] order.Id is the server's number
+Assert.Equal(1, order.Id.Value);
+
+[Extending3] A value of Unspecified kind is taken as local time.
+in: Extending4
+after: await visits.CreateTable();
+var unspecified = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Unspecified);
+Assert.Equal(DateTime.SpecifyKind(unspecified, DateTimeKind.Local).ToUniversalTime(), new UtcDateTimeHandler().ToStored(unspecified));
+
+[Extending7] {type}, nullable unless Required
+in: Extending8
+after: await tickets.CreateTable();
+Assert.Equal("{type} NULL", await Stated.Column(database, "Tickets", "Priority"));
+
+[Extending11] Theirs first: a handler registered for bool wins, ours only fills in, for a name starting with "Is".
+in: Extending12
+after: var members = database.Table<Member>();
+{
+    var theirs = new ServiceCollection();
+    theirs.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
+        .AddTypeHandler<bool, int>(value => value ? 1 : 0, stored => stored == 1)
+        .UseTypeMapper(ours => new HouseRules(ours))
+        .MapTable<Member>("TheirMembers");
+    await using var theirProvider = theirs.BuildServiceProvider();
+    var theirDatabase = theirProvider.GetRequiredService<IDatabase>();
+    await theirDatabase.Table<Member>().CreateTable();
+    Assert.StartsWith("int ", await Stated.Column(theirDatabase, "TheirMembers", "IsActive"));
+}
+
+[Extending11] nvarchar({length})
+in: Extending12
+after: await members.CreateTable();
+Assert.Equal("nvarchar({length}) NOT NULL", await Stated.Column(database, "Members", "Name"));
+
+[Extending11] {type}, Y or N
+in: Extending12
+after: await members.BulkInsert([new Member { Name = "Bob", Newsletter = true }]);
+Assert.StartsWith("{type} ", await Stated.Column(database, "Members", "IsActive"));
+Assert.Equal("NY", await Stated.Scalar(database, "SELECT STRING_AGG([IsActive], '') WITHIN GROUP (ORDER BY [IsActive]) FROM [Members]"));
+
+[Extending11] bit
+in: Extending12
+after: await members.CreateTable();
+Assert.StartsWith("bit ", await Stated.Column(database, "Members", "Newsletter"));
+
+[Extending15] / <summary>Keys that sort by day, then by time: "inv_{day}_" and 32 hexadecimal characters.</summary>
+in: Extending16
+after: await invoices.Insert(invoice);
+Assert.Matches("^inv_[0-9]{8}_[0-9a-f]{32}$", invoice.Id);
+Assert.Equal("{day}".Length, invoice.Id.Split('_')[1].Length);
+
+[Extending18] this database keeps its entries there
+after: await tenant.Table<LedgerEntry>().Insert(new LedgerEntry { Customer = "Cy", Total = 30m });
+Assert.Equal("Cy", await Stated.Scalar(database, "SELECT [Customer] FROM [TenantLedger]"));
+
+[Extending18] the table of [Table]
+after: await tenant.Table<LedgerEntry>().Insert(new LedgerEntry { Customer = "Cy", Total = 30m });
+Assert.Equal(["Ada", "Bob"], (await current.Query()).Select(e => e.Customer).Order());
+
+[Extending18] a table named at run time
+after: await tenant.Table<LedgerEntry>().Insert(new LedgerEntry { Customer = "Cy", Total = 30m });
+Assert.Empty(await archive.Query());
+
+[Extending18] the archive numbers its own rows
+after: var to = session.Table<LedgerEntry>("LedgerArchive");
+var gone = new LedgerEntry { Customer = "gone" };
+await to.Insert(gone);
+await to.Delete(gone);
+
+[Extending18] the archive numbers its own rows
+after: await session.Commit();
+Assert.Equal([2, 3], (await archive.Query()).Select(e => e.Id).Order());
+
+[GettingStarted5] customer.Id is now the number the server gave it.
+Assert.True(customer.Id > 0);
+Assert.Equal(customer.Id, Assert.Single(again).Id);
+
+[InsertUpdateDelete2] customer.Id is the server's number
+Assert.True(customer.Id > 0);
+
+[InsertUpdateDelete2] every column, WHERE on the key column(s)
+Assert.Equal("ada@example.com", (await customers.QueryKey(customer.Id))!.Email);
+
+[InsertUpdateDelete2] one column; the key goes in the WHERE
+Assert.Equal("Ada L.", (await customers.QueryKey(customer.Id))!.Name);
+Assert.Equal("ada@example.com", (await customers.QueryKey(customer.Id))!.Email);
+
+[InsertUpdateDelete2] by the key value(s) of the instance
+Assert.Null(await customers.QueryKey(customer.Id));
+await customers.Insert(customer);
+
+[InsertUpdateDelete2] by key value
+Assert.Null(await customers.QueryKey(customer.Id));
+
+[InsertUpdateDelete3] the identity value
+Assert.True(id > 0);
+Assert.Equal("a", (await database.Table<Counter>().QueryKey(id))!.Label);
+
+[InsertUpdateDelete6] Adds the row, or writes every column outside the key on the row that has that key
+Assert.Equal("dark", (await settings.QueryKey("theme"))!.Value);
+
+[InsertUpdateDelete6] Adds the row only: false when the key is taken, and that row stays as it is
+Assert.False(added);
+Assert.Equal("dark", (await settings.QueryKey("theme"))!.Value);
+var writtenAt = (await settings.QueryKey("theme"))!.CreatedAt;
+
+[InsertUpdateDelete6] CreatedAt is written when the row is added, and kept afterwards
+Assert.Equal(writtenAt, (await settings.QueryKey("theme"))!.CreatedAt);
+Assert.Equal("light", (await settings.QueryKey("theme"))!.Value);
+
+[InsertUpdateDelete7] subscriber.Id is the number of the row, whether it was added or found
+after: await subscribers.Upsert(subscriber, match: x => x.Email, insertOnly: x => x.CreatedAt);
+Assert.True(subscriber.Id > 0);
+var found = new Subscriber { Email = "ada@example.com", Name = "Ada again", CreatedAt = DateTimeOffset.UtcNow };
+await subscribers.Upsert(found, match: x => x.Email, insertOnly: x => x.CreatedAt);
+Assert.Equal(subscriber.Id, found.Id);
+
+[JsonColumns3] stored as {json}
+after: await jobs.Insert(job);
+Assert.Equal("""{json}""", await Stated.Scalar(database, "SELECT [Retry] FROM [Job]"));
+
+[JsonColumns3] again!.Retry.Count == {count}, not the initializer's {initial}
+Assert.Equal({count}, again!.Retry.Count);
+Assert.Equal({initial}, new Retry().Count);
+
+[Keys2] first.Id is the server's number
+Assert.Equal(1L, first.Id);
+
+[Keys2] sent as set, zero included
+await database.Table<CallerIntRow>().Insert(new CallerIntRow { Id = 0, Label = "zero" });
+Assert.Equal([0, 7], (await database.Table<CallerIntRow>().Query()).Select(r => r.Id).Order());
+
+[Keys4] the key is left out, the server numbers it, row.Id is read back
+Assert.Equal((short)1, row.Id);
+Assert.Equal("short", (await rows.QueryKey(row.Id))!.Label);
+
+[Keys6] row.Id.Version == {version}
+Assert.Equal({version}, row.Id.Version);
+
+[Keys8] row.Id is {first}, the next row gets {next}
+Assert.Equal({first}L, row.Id);
+var following = new LongKeyRow { Label = "next" };
+await rows.Insert(following);
+Assert.Equal({next}L, following.Id);
+
+[KeysPrefix1] The digits after the prefix are in the order the keys were made.
+in: KeysPrefix2
+after: .Entity<PrefixedReceipt>(e => e.Key(x => x.Id).Prefixed("rcp_", KeyOrdering.Random));
+await using var statedProvider = services.BuildServiceProvider();
+var invoices = statedProvider.GetRequiredService<IDatabase>().Table<PrefixedInvoice>();
+var receipts = statedProvider.GetRequiredService<IDatabase>().Table<PrefixedReceipt>();
+var earlier = await invoices.NewKey<string>();
+await Task.Delay(20);
+Assert.True(string.CompareOrdinal(earlier, await invoices.NewKey<string>()) < 0);
+
+[KeysPrefix1] Random digits, as {major}.x made them.
+in: KeysPrefix2
+after: .Entity<PrefixedReceipt>(e => e.Key(x => x.Id).Prefixed("rcp_", KeyOrdering.Random));
+var random = await receipts.NewKey<string>();
+Assert.Matches("^rcp_[0-9a-f]{12}4[0-9a-f]{19}$", random);
+Assert.Equal(6, {major});
+
+[Keys10] order.Id == "{prefix}" + {length} hexadecimal characters, e.g. "{example}"
+after: await database.Table<PrefixedOrder>().Insert(order);
+Assert.Matches("^{prefix}[0-9a-f]{{length}}$", order.Id);
+Assert.Matches("^{prefix}[0-9a-f]{{length}}$", "{example}");
+
+[Keys12] the key was known before the insert
+after: var row = new CallerWithGeneratorRow { Id = await database.Table<CallerWithGeneratorRow>().NewKey<Guid>(), Label = "known" };
+var known = row.Id;
+Assert.NotEqual(Guid.Empty, known);
+
+[Keys12] the key was known before the insert
+Assert.Equal(known, row.Id);
+Assert.Equal("known", (await database.Table<CallerWithGeneratorRow>().QueryKey(known))!.Label);
+
+[Keys15] first.Batch is generated, Code is sent as set
+Assert.NotEqual(Guid.Empty, first.Batch);
+Assert.Equal("shared", Assert.Single(await database.Table<CompositeRow>().Query()).Code);
+
+[Keys16] Nothing is reserved: the key is the caller's to use, here on a row it inserts itself.
+Assert.Equal("from NewKey", (await database.Table<CallerWithGeneratorRow>().QueryKey(guid))!.Label);
+
+[Keys18] counter.Id is the server's number
+Assert.True(counter.Id > 0);
+Assert.Equal("a", (await database.Table<ServerLongRow>().QueryKey(counter.Id))!.Label);
+
+[Keys19] null when it is not there
+Assert.Null(one);
+
+[Keys19] IN (...) list
+Assert.Empty(some);
+
+[ModelConfiguration1] Get-only: a read could not fill it, so it must not be a column.
+in: ModelConfiguration2
+after: await items.CreateTableIfRequired();
+Assert.Equal("none", await Stated.Column(provider.GetRequiredService<IDatabase>(), "PlainItems", "TagCount"));
+
+[ModelConfiguration2] item.Id is a version {version} Guid
+Assert.Equal({version}, item.Id.Version);
+
+[ModelConfiguration2] the list is read back too
+Assert.Equal(["a", "b"], again!.Tags);
+
+[ModelConfiguration9] Note: Length {length}, still Required; Label is a column again.
+after: });
+await using var statedProvider = services.BuildServiceProvider();
+var statedDatabase = statedProvider.GetRequiredService<IDatabase>();
+await statedDatabase.Table<PlainOrder>().CreateTable();
+Assert.EndsWith("({length}) NOT NULL", await Stated.Column(statedDatabase, "PlainOrder", "Note"));
+Assert.NotEqual("none", await Stated.Column(statedDatabase, "PlainOrder", "Label"));
+
+[ParametersAndPlanCache1] nvarchar parameter against a varchar(36) key: the index is not used
+var slowPlan = await Stated.LastPlan(database, "[Customer] WHERE [Id] = @id");
+Assert.Contains("CONVERT_IMPLICIT", slowPlan);
+Assert.DoesNotContain("Index Seek", slowPlan);
+
+[ParametersAndPlanCache1] the cast makes the parameter varchar: index seek
+Assert.Contains("Index Seek", await Stated.LastPlan(database, "CAST(@id AS varchar(36))"));
+
+[ParametersAndPlanCache1] no cast needed: the key column is known
+var keyPlan = await Stated.LastPlan(database, "[Customer]");
+Assert.Contains("Index Seek", keyPlan);
+Assert.DoesNotContain("CONVERT_IMPLICIT", keyPlan);
+
+[Queries1] every row
+after: var customers = database.Table<Customer>();
+await customers.Insert(new Customer { Id = "seed-1", Name = "Ada", Email = "ada@example.com" });
+await customers.Insert(new Customer { Id = "seed-2", Name = "Ada" });
+await customers.Insert(new Customer { Id = "seed-3", Name = "Bob", Email = "ada@example.com" });
+
+[Queries1] every row
+Assert.Equal((await database.Query<Customer>("SELECT * FROM [Customer]")).Count, all.Count);
+
+[Queries1] WHERE [Name] = @Name
+Assert.All(ada, c => Assert.Equal("Ada", c.Name));
+Assert.Contains(ada, c => c.Id == "seed-2");
+
+[Queries1] AND
+Assert.All(both, c => Assert.Equal(("Ada", "ada@example.com"), (c.Name, c.Email)));
+Assert.Contains(both, c => c.Id == "seed-1");
+
+[Queries1] first row, or null
+Assert.Equal(id, one?.Id ?? id);
+Assert.Null(await customers.QuerySingle(new { Id = "missing" }));
+
+[Queries2] null when absent
+Assert.Null(await database.Table<Customer>().QueryKey("missing"));
+
+[Queries2] an IN (...) list
+Assert.Equal(await database.Table<Customer>().Exists(new { Id = id }) ? 1 : 0, some.Count);
+
+[Queries10] compared as a value: no row
+Assert.Empty(none);
+Assert.True(await database.Table<Product>().TableExists());
+
+[Schema1] fails if the table already exists
+await Assert.ThrowsAnyAsync<Exception>(() => customers.CreateTable());
+
+[Schema1] creates it only when TableExists is false
+Assert.True(await customers.TableExists());
+
+[Schema1] fails if the table is missing
+Assert.False(await customers.TableExists());
+await Assert.ThrowsAnyAsync<Exception>(() => customers.DropTable());
+
+[Schema2] no Length: {type}
+in: Schema1
+after: var customers = database.Table<Customer>();
+await customers.CreateTable();
+await database.Execute("CREATE SCHEMA [billing]");
+await database.Table<Invoice>().CreateTable();
+Assert.Equal("{type} NULL", await Stated.Column(database, "Invoice", "Metadata"));
+await database.Table<Invoice>().DropTable();
+await customers.DropTable();
+
+[Sessions2] no transaction
+after: {
+Assert.Null(session.Transaction);
+
+[Sessions2] or Commit(); neither is needed to dispose
+Assert.False(await database.Table<Order>().Exists(new { order.Id }));
+
+[Sessions3] nothing committed, nothing closed
+Assert.Equal(System.Data.ConnectionState.Open, connection.State);
+Assert.NotNull(transaction.Connection);
+
+[Sessions3] the owner commits
+Assert.NotEmpty(await owner.Table<Order>().Query());
+
+[Sessions4] the same transaction
+Assert.Same(session.Transaction, command.Transaction);
+
+[Sessions4] both writes commit together
+after: await using var session = await database.BeginTransaction();
+await session.Table<Customer>().Insert(new Customer { Id = "c-7", Balance = 100m });
+
+[Sessions4] both writes commit together
+Assert.Equal(90m, (await database.Table<Customer>().QueryKey("c-7"))!.Balance);
+Assert.True(await database.Table<Order>().Exists(new { order.Id }));
+
+[Sessions5] releases the session only
+in: Sessions4
+after: await session.Commit();
+{
+    await using var callerSession = await database.OpenSession();
+    await using var callerTransaction = await callerSession.Connection.BeginTransactionAsync();
+    var written = new Order { Id = "written-by-the-writer", Total = 1m };
+    await new OrderWriter(database).Save(callerSession.Connection, callerTransaction, written);
+    Assert.Equal(System.Data.ConnectionState.Open, callerSession.Connection.State);
+    Assert.NotNull(callerTransaction.Connection);
+    await callerTransaction.RollbackAsync();
+    Assert.False(await database.Table<Order>().Exists(new { written.Id }));
+}
+
+[Transactions1] disposed without a commit: rolled back
+await using (var undone = await database.BeginTransaction())
+    await undone.Table<Order>().Insert(new Order { Total = 999m });
+Assert.False(await database.Table<Order>().Exists(new { Total = 999m }));
+
+[TypeHandlers3] {type} IDENTITY PRIMARY KEY
+in: TypeHandlers4
+after: await orders.CreateTable();
+Assert.Equal("{type} IDENTITY PRIMARY KEY", await Stated.Column(database, "Orders", "Id"));
+
+[TypeHandlers3] {type} NOT NULL
+in: TypeHandlers4
+after: await orders.CreateTable();
+Assert.Equal("{type} NOT NULL", await Stated.Column(database, "Orders", "Contact"));
+
+[TypeHandlers3] varchar({length}) NULL
+in: TypeHandlers4
+after: await orders.CreateTable();
+Assert.Equal("varchar({length}) NULL", await Stated.Column(database, "Orders", "Backup"));
+
+[TypeHandlers3] decimal({precision},{scale})
+in: TypeHandlers4
+after: await orders.CreateTable();
+Assert.StartsWith("decimal({precision},{scale}) ", await Stated.Column(database, "Orders", "Total"));
+
+[TypeHandlers3] int NULL
+in: TypeHandlers4
+after: await orders.CreateTable();
+Assert.Equal("int NULL", await Stated.Column(database, "Orders", "Parent"));
+
+[TypeHandlers4] order.Id is the server's number
+Assert.Equal(1, order.Id.Value);
+
+[TypeHandlers4] the domain value, or the int
+Assert.Equal(order.Id, same!.Id);
+Assert.Equal(order.Id, (await orders.QueryKey(order.Id.Value))!.Id);
+
+[TypeHandlers5] {type}, nullable unless Required
+in: TypeHandlers6
+after: await tickets.CreateTable();
+Assert.Equal("{type} NULL", await Stated.Column(provider.GetRequiredService<IDatabase>(), "Ticket", "Priority"));
+
+[TypeHandlers6] stored as the text "{text}"
+Assert.Equal("{text}", await Stated.Scalar(provider.GetRequiredService<IDatabase>(), "SELECT [Priority] FROM [Ticket]"));
+
+[ErrorsAndDiagnostics1] the text of every statement of a table view
+after: });
+var log = Stated.Logs(services);
+await using var statedProvider = services.BuildServiceProvider();
+var statedDatabase = statedProvider.GetRequiredService<IDatabase>();
+await statedDatabase.Table<GettingStarted.Customer>().CreateTable();
+Assert.Contains(log, entry => entry.Level == LogLevel.Debug && entry.Text.Contains("CREATE TABLE"));
+
+[ErrorsAndDiagnostics1] a failure is logged here, then rethrown
+after: });
+await Assert.ThrowsAnyAsync<Exception>(() => statedDatabase.Execute("SELECT [Missing]"));
+Assert.Contains(log, entry => entry.Level == LogLevel.Error);

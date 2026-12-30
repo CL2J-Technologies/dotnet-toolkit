@@ -124,6 +124,18 @@ namespace cl2j.Tooling.Tests
         }
 
         [Fact]
+        public async Task The_recipient_of_a_send_that_fails_is_not_logged()
+        {
+            var (service, logger) = Build(Unreachable());
+
+            await service.SendEmailAsync("subject", "body", "to@example.invalid");
+
+            var failure = Assert.Single(logger.Entries);
+            Assert.Equal(LogLevel.Error, failure.Level);
+            Assert.DoesNotContain("to@example.invalid", failure.Message + failure.Exception, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public async Task A_send_that_fails_hands_back_the_reason()
         {
             //The point of returning EmailResult rather than bool. These methods used to answer
@@ -230,41 +242,6 @@ namespace cl2j.Tooling.Tests
 
             await Assert.ThrowsAnyAsync<ArgumentException>(
                 () => service.SendEmailAsync("subject", "body", string.Empty));
-        }
-
-        [Fact]
-        public async Task A_system_message_goes_to_the_system_recipient()
-        {
-            //Not a coverage exercise: this is the only assertion anywhere that SendSystemAsync
-            //routes to SystemTo rather than to one of the other two configured addresses. The send
-            //cannot succeed without a server, but the error log names the recipient it tried —
-            //which is enough to prove where it was addressed.
-            var (service, logger) = Build(Unreachable(
-                from: "sender@example.invalid",
-                systemTo: "ops@example.invalid",
-                errorTo: "errors@example.invalid"));
-
-            Assert.False((await service.SendSystemAsync("subject", "details")).Sent);
-
-            var failure = Assert.Single(logger.Entries, e => e.Level == LogLevel.Error);
-            Assert.Contains("ops@example.invalid", failure.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("errors@example.invalid", failure.Message, StringComparison.Ordinal);
-        }
-
-        [Fact]
-        public async Task An_error_message_goes_to_the_error_recipient()
-        {
-            var (service, logger) = Build(Unreachable(
-                from: "sender@example.invalid",
-                systemTo: "ops@example.invalid",
-                errorTo: "errors@example.invalid"));
-
-            Assert.False((await service.SendErrorAsync(new InvalidOperationException("boom"), "subject", "details")).Sent);
-
-            Assert.Contains(logger.Entries, e =>
-                e.Level == LogLevel.Error && e.Message.Contains("errors@example.invalid", StringComparison.Ordinal));
-            Assert.DoesNotContain(logger.Entries, e =>
-                e.Message.Contains("ops@example.invalid", StringComparison.Ordinal));
         }
 
         [Fact]

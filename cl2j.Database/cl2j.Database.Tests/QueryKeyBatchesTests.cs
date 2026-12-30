@@ -32,12 +32,24 @@ namespace cl2j.Database.Tests
         [Fact]
         public void Splitting_keeps_every_key_exactly_once_and_in_order()
         {
-            var keys = Keys(5000);
+            //A last statement of 1,024 keys, a length the builder does not round up.
+            var keys = Keys(5024);
 
             var statements = QueryKeyBatches.Build(Builder(), ViewOf(typeof(Customer)), keys).ToList();
 
             var carried = statements.SelectMany(s => s.Parameters).Select(p => p.Value).ToList();
             Assert.Equal(keys, carried);
+        }
+
+        [Fact]
+        public void A_last_statement_that_is_rounded_up_repeats_the_last_key()
+        {
+            var keys = Keys(5000);
+
+            var statements = QueryKeyBatches.Build(Builder(), ViewOf(typeof(Customer)), keys).ToList();
+
+            var carried = statements.SelectMany(s => s.Parameters).Select(p => p.Value!).ToList();
+            Assert.Equal([.. keys, .. Enumerable.Repeat(keys[^1], 24)], carried);
         }
 
         [Fact]

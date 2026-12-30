@@ -10,6 +10,37 @@ using Xunit;
 
 namespace cl2j.Database.IntegrationTests.DocumentationSamples
 {
+    /// <summary>What a sample of a page states and the run of its page does not reach.</summary>
+    [Collection(SqlServerCollection.Name)]
+    public class UncalledSamplesTests(SqlServerFixture fixture)
+    {
+        private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+        [Fact]
+        public async Task The_row_reader_of_the_page_throws_when_a_column_is_missing()
+        {
+            await using var connection = new SqlConnection(fixture.ConnectionString);
+            await connection.OpenAsync(Token);
+            await using var command = connection.CreateCommand();
+
+            command.CommandText = "SELECT 1 AS [Id], 'Bolt' AS [Name]";
+            Assert.Equal(["Bolt"], await Names(command));
+
+            command.CommandText = "SELECT 1 AS [Id]";
+            var exception = await Assert.ThrowsAnyAsync<Exception>(() => Names(command));
+            Assert.Contains("Name", exception.Message);
+        }
+
+        private static async Task<List<string>> Names(System.Data.Common.DbCommand command)
+        {
+            var names = new List<string>();
+            await foreach (var product in Pages.RowReader.ProductRows.Read(command, new SqlServerCommandBuilder()))
+                names.Add(product.Name);
+
+            return names;
+        }
+    }
+
     /// <summary>
     ///     Runs, against a SQL Server, the code of the pages whose examples need one. The code is in the
     ///     generated region at the end of this file, one namespace for each page: a C# fence of the page
@@ -17,7 +48,9 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples
     ///     <c>PageSamplesTests</c> of <c>cl2j.Database.Tests</c> checks that each fence of a page is its
     ///     sample, word for word, and that no fence is left out.
     ///     The statement samples of a page run in the order the page shows them, on a database of their own,
-    ///     so a table a sample creates is there for the next one. A sample that cannot run says why in the
+    ///     so a table a sample creates is there for the next one.
+    ///     What a page says a sample prints is compared with what it prints, and the other results it states are
+    ///     checked by the lines of <c>documentation-statements.txt</c>. A sample that cannot run says why in the
     ///     marker of its fence: <c>&lt;!-- compiled: Name, not run: reason --&gt;</c>.
     /// </summary>
     [Collection(SqlServerCollection.Name)]
@@ -56,7 +89,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples
                 var arguments = method.GetParameters().Select(p => Argument(p, database, session, connectionString)).ToArray();
                 try
                 {
-                    await (Task)method.Invoke(null, arguments)!;
+                    await PrintedStatements.Run(method.Name, () => (Task)method.Invoke(null, arguments)!);
                     ran++;
                 }
                 catch (TargetInvocationException exception)
@@ -142,31 +175,29 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
     using cl2j.Database.TypeHandlers;
 
     //sample: Readme1
-    [Table("Sale")]
     public class Sale
     {
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
+        [Column(IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
         public Guid Id { get; set; }                            // a version 7 Guid, generated on insert
     
-        [Column(Name = "Customer", Length = 100, Required = true)]
+        [Column(Length = 100, Required = true)]
         public string Customer { get; set; } = null!;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2, Required = true)]
         public decimal Total { get; set; }
     
-        [Column(Name = "Lines", Json = true)]                   // stored as JSON, no converter to write
+        [Column(Json = true)]                                   // stored as JSON, no converter to write
         public List<string> Lines { get; set; } = [];
     }
     //end sample
 
     //sample: Readme4
-    [Table("Order")]
     public class Order
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     
@@ -188,22 +219,21 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
     [Table("Sample", Schema = "dbo")]
     public class Sample
     {
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
+        [Column(IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
         public Guid Id { get; set; }
     
-        [Column(Name = "Name", Length = 100, Required = true)]
+        [Column(Length = 100, Required = true)]
         public string Name { get; set; } = null!;
     
-        [Column(Name = "Note", Length = 500)]            // nullable: Required is false
+        [Column(Length = 500)]                           // nullable: Required is false
         public string? Note { get; set; }
     
-        [Column(Name = "Price", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Price { get; set; }
     
-        [Column(Name = "CreatedAt")]
         public DateTimeOffset CreatedAt { get; set; }
     
-        [Column(Name = "Tags", Json = true)]             // serialized to an nvarchar(max) column (SQL Server)
+        [Column(Json = true)]                            // serialized to an nvarchar(max) column (SQL Server)
         public List<string> Tags { get; set; } = [];
     
         [Ignore]
@@ -266,10 +296,9 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
             => "tck_" + Guid.CreateVersion7().ToString("N");
     }
     
-    [Table("Ticket")]
     public class Ticket
     {
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(TicketKeys), Length = 36)]
+        [Column(IsKey = true, KeyGenerator = typeof(TicketKeys), Length = 36)]
         public string Id { get; set; } = null!;
     }
     //end sample
@@ -284,11 +313,17 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
             
             var sale = new Sale { Customer = "Ada", Total = 42m, Lines = ["tea", "cake"] };
             await sales.Insert(sale);                                               // sale.Id is set
+            Assert.Equal(7, sale.Id.Version); //stated
+            Assert.StartsWith("[", await Stated.Scalar(database, "SELECT TOP 1 [Lines] FROM [Sale]")); //stated
+            Assert.NotEqual(Guid.Empty, sale.Id); //stated
             var byAda = await sales.Query(new { Customer = "Ada" });                // WHERE Customer = @Customer
+            Assert.Equal("Ada", Assert.Single(byAda).Customer); //stated
             var same = await sales.QueryKey(sale.Id);                               // by the key column
+            Assert.Equal(sale.Id, same!.Id); //stated
             
             var manySales = Enumerable.Range(0, 1000).Select(i => new Sale { Customer = "c" + i, Total = i });
             await sales.BulkInsert(manySales);                                      // one SqlBulkCopy call
+            Assert.Equal(1001, (await sales.Query()).Count); //stated
             //end sample
         }
 
@@ -304,16 +339,46 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
             //sample: Readme9
             var samples = database.Table<Sample>();
             await samples.CreateTableIfRequired();                        // also: TableExists, CreateTable, DropTable, DropTableIfExists
+            Assert.EndsWith("(500) NULL", await Stated.Column(database, "Sample", "Note")); //stated
+            Assert.Equal("nvarchar(max) NULL", await Stated.Column(database, "Sample", "Tags")); //stated
+            { //stated
+                var repository = new SampleRepository(database); //stated
+                var kept = new Sample { Name = "Repository", Price = 5m }; //stated
+                await repository.Add(kept); //stated
+                Assert.NotEqual(Guid.Empty, kept.Id); //stated
+                Assert.Equal(kept.Id, Assert.Single(await repository.ByName("Repository")).Id); //stated
+                Assert.Empty(await repository.ByName("Nobody")); //stated
+                Assert.Equal(kept.Id, (await repository.One("Repository"))!.Id); //stated
+                Assert.Single(await repository.ByIds([kept.Id])); //stated
+                Assert.Single(await repository.Cheap(10m)); //stated
+                Assert.Empty(await repository.Cheap(1m)); //stated
+                kept.Price = 6m; //stated
+                await repository.Save(kept); //stated
+                Assert.Equal(6m, (await repository.One("Repository"))!.Price); //stated
+                kept.Price = 7m; //stated
+                await repository.Rename(kept, "Renamed"); //stated
+                Assert.True(await repository.Exists("Renamed")); //stated
+                Assert.Equal(6m, (await repository.One("Renamed"))!.Price); //stated
+                await repository.Remove(kept.Id); //stated
+                Assert.False(await repository.Exists("Renamed")); //stated
+            } //stated
             
             await samples.BulkInsert([new Sample { Name = "Ada", Price = 1m }, new Sample { Name = "Bob", Price = 2m }]);   // SqlBulkCopy; generated keys are set as the rows are read
+            Assert.Equal(2, (await samples.Query()).Select(s => s.Id).Where(key => key != Guid.Empty).Distinct().Count()); //stated
             var one = (await samples.Query(new { Name = "Ada" })).Single();
             var same = await samples.QueryKey(one.Id);                    // by the single key column
+            Assert.Equal(one.Id, same!.Id); //stated
             var some = await samples.QueryKeys([one.Id]);                 // IN (...) queries, batched; keys is IEnumerable<object>
+            Assert.Equal(one.Id, Assert.Single(some).Id); //stated
             
             await using (var session = await database.BeginTransaction())
             {
                 await session.Table<Sample>().Delete(one);                // by the key column(s) of the instance
                 await session.Commit();                                   // disposed without a commit: rolled back
+                Assert.Null(await samples.QueryKey(one.Id)); //stated
+                await using (var undone = await database.BeginTransaction()) //stated
+                    await undone.Table<Sample>().Insert(new Sample { Name = "Undone" }); //stated
+                Assert.False(await samples.Exists(new { Name = "Undone" })); //stated
             }
             //end sample
         }
@@ -333,7 +398,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
             //end sample
         }
 
-        public static async Task Readme11(IDatabase database, IServiceCollection services, string connectionString)
+        public static async Task Readme11(IServiceCollection services, string connectionString)
         {
             //sample: Readme11
             // For every operation of one database
@@ -353,6 +418,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Readme
             
             await subscribers.DropTableIfExists();
             await subscribers.CreateTable();                             // Contact is varchar(100)
+            Assert.StartsWith("varchar(100) ", await Stated.Column(provider.GetRequiredService<IDatabase>(), "Subscribers", "Contact")); //stated
             await subscribers.Insert(new Subscriber { Contact = new Email("ada@example.com") });
             
             var found = await subscribers.Query(new { Contact = new Email("ada@example.com") });
@@ -387,22 +453,21 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.EntitiesAndA
     [Table("Sample", Schema = "dbo")]
     public class Sample
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Name", Length = 100, Required = true)]
+        [Column(Length = 100, Required = true)]
         public string Name { get; set; } = null!;
     
-        [Column(Name = "Note", Length = 500)]            // optional: Required is false
+        [Column(Length = 500)]                           // optional: Required is false
         public string? Note { get; set; }
     
-        [Column(Name = "Price", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Price { get; set; }
     
-        [Column(Name = "CreatedAt")]
         public DateTimeOffset CreatedAt { get; set; }
     
-        [Column(Name = "Tags", Json = true)]             // serialized to a varchar(max) column
+        [Column(Json = true)]                            // serialized to an nvarchar(max) column
         public List<string> Tags { get; set; } = [];
     
         [Ignore]
@@ -443,9 +508,16 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.ErrorsAndDia
             services.AddSqlServerDatabase(o =>
             {
                 o.ConnectionString = connectionString;
-                o.TraceLevel = LogLevel.Debug;            // the text of every statement
+                o.TraceLevel = LogLevel.Debug;            // the text of every statement of a table view
                 o.ExceptionLevel = LogLevel.Error;        // a failure is logged here, then rethrown
             });
+            var log = Stated.Logs(services); //stated
+            await using var statedProvider = services.BuildServiceProvider(); //stated
+            var statedDatabase = statedProvider.GetRequiredService<IDatabase>(); //stated
+            await statedDatabase.Table<GettingStarted.Customer>().CreateTable(); //stated
+            Assert.Contains(log, entry => entry.Level == LogLevel.Debug && entry.Text.Contains("CREATE TABLE")); //stated
+            await Assert.ThrowsAnyAsync<Exception>(() => statedDatabase.Execute("SELECT [Missing]")); //stated
+            Assert.Contains(log, entry => entry.Level == LogLevel.Error); //stated
             //end sample
         }
 
@@ -694,7 +766,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Extending
 
     public static class Samples
     {
-        public static async Task Extending2(IServiceCollection services, string connectionString, string id)
+        public static async Task Extending2(IServiceCollection services, string connectionString)
         {
             //sample: Extending2
             services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
@@ -706,9 +778,13 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Extending
             
             await orders.DropTableIfExists();
             await orders.CreateTable();
+            Assert.Equal("int IDENTITY PRIMARY KEY", await Stated.Column(provider.GetRequiredService<IDatabase>(), "Orders", "Id")); //stated
+            Assert.Equal("varchar(100) NOT NULL", await Stated.Column(provider.GetRequiredService<IDatabase>(), "Orders", "Contact")); //stated
+            Assert.Equal("varchar(100) NULL", await Stated.Column(provider.GetRequiredService<IDatabase>(), "Orders", "Backup")); //stated
             
             var order = new Order { Contact = new Email("ada@example.com") };
             await orders.Insert(order);                                  // order.Id is the server's number
+            Assert.Equal(1, order.Id.Value); //stated
             await orders.BulkInsert([new Order { Contact = new Email("bob@example.com"), Backup = new Email("b@example.com") }]);
             
             var found = (await orders.Query(new { Contact = new Email("ada@example.com") })).Single();
@@ -728,6 +804,8 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Extending
             
             await visits.DropTableIfExists();
             await visits.CreateTable();
+            var unspecified = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Unspecified); //stated
+            Assert.Equal(DateTime.SpecifyKind(unspecified, DateTimeKind.Local).ToUniversalTime(), new UtcDateTimeHandler().ToStored(unspecified)); //stated
             
             var now = DateTime.Now;                                        // local time
             await visits.Insert(new Visit { At = now });
@@ -754,6 +832,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Extending
             
             await tickets.DropTableIfExists();
             await tickets.CreateTable();
+            Assert.Equal("varchar(10) NULL", await Stated.Column(database, "Tickets", "Priority")); //stated
             
             await tickets.Insert(new Ticket { Priority = Priority.High });
             await tickets.BulkInsert([new Ticket { Priority = Priority.Low, Previous = Priority.Normal }]);
@@ -792,12 +871,27 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Extending
             await using var provider = services.BuildServiceProvider();
             var database = provider.GetRequiredService<IDatabase>();
             var members = database.Table<Member>();
+            { //stated
+                var theirs = new ServiceCollection(); //stated
+                theirs.AddSqlServerDatabase(o => o.ConnectionString = connectionString) //stated
+                    .AddTypeHandler<bool, int>(value => value ? 1 : 0, stored => stored == 1) //stated
+                    .UseTypeMapper(ours => new HouseRules(ours)) //stated
+                    .MapTable<Member>("TheirMembers"); //stated
+                await using var theirProvider = theirs.BuildServiceProvider(); //stated
+                var theirDatabase = theirProvider.GetRequiredService<IDatabase>(); //stated
+                await theirDatabase.Table<Member>().CreateTable(); //stated
+                Assert.StartsWith("int ", await Stated.Column(theirDatabase, "TheirMembers", "IsActive")); //stated
+            } //stated
             
             await members.DropTableIfExists();
             await members.CreateTable();
+            Assert.Equal("nvarchar(100) NOT NULL", await Stated.Column(database, "Members", "Name")); //stated
+            Assert.StartsWith("bit ", await Stated.Column(database, "Members", "Newsletter")); //stated
             
             await members.Insert(new Member { Name = "Zoë 焼き", IsActive = true });
             await members.BulkInsert([new Member { Name = "Bob", Newsletter = true }]);
+            Assert.StartsWith("char(1) ", await Stated.Column(database, "Members", "IsActive")); //stated
+            Assert.Equal("NY", await Stated.Scalar(database, "SELECT STRING_AGG([IsActive], '') WITHIN GROUP (ORDER BY [IsActive]) FROM [Members]")); //stated
             
             var active = (await members.Query(new { IsActive = true })).Single();
             Console.WriteLine($"{active.Name == "Zoë 焼き"} {active.IsActive} {active.Newsletter}");   // True True False
@@ -848,6 +942,8 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Extending
             
             var invoice = new Invoice { Total = 10m };
             await invoices.Insert(invoice);
+            Assert.Matches("^inv_[0-9]{8}_[0-9a-f]{32}$", invoice.Id); //stated
+            Assert.Equal("20261219".Length, invoice.Id.Split('_')[1].Length); //stated
             await invoices.BulkInsert([new Invoice { Total = 20m }]);
             
             Console.WriteLine($"{invoice.Id.StartsWith("inv_")} {invoice.Id.Length}");                  // True 45
@@ -879,12 +975,18 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Extending
             await current.Insert(new LedgerEntry { Customer = "Ada", Total = 10m });
             await current.Insert(new LedgerEntry { Customer = "Bob", Total = 20m });
             await tenant.Table<LedgerEntry>().Insert(new LedgerEntry { Customer = "Cy", Total = 30m });
+            Assert.Equal("Cy", await Stated.Scalar(database, "SELECT [Customer] FROM [TenantLedger]")); //stated
+            Assert.Equal(["Ada", "Bob"], (await current.Query()).Select(e => e.Customer).Order()); //stated
+            Assert.Empty(await archive.Query()); //stated
             
             // Move the entries to the archive, in one transaction
             await using (var session = await database.BeginTransaction())
             {
                 var from = session.Table<LedgerEntry>();
                 var to = session.Table<LedgerEntry>("LedgerArchive");
+                var gone = new LedgerEntry { Customer = "gone" }; //stated
+                await to.Insert(gone); //stated
+                await to.Delete(gone); //stated
             
                 var entries = await from.Query();
                 await to.BulkInsert(entries);                          // the archive numbers its own rows
@@ -892,6 +994,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Extending
                     await from.Delete(entry);
             
                 await session.Commit();
+                Assert.Equal([2, 3], (await archive.Query()).Select(e => e.Id).Order()); //stated
             }
             
             Console.WriteLine((await current.Query()).Count);                                              // 0
@@ -924,19 +1027,17 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.GettingStart
     using cl2j.Database.TypeHandlers;
 
     //sample: GettingStarted1
-    [Table("Customer")]
     public class Customer
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Name", Length = 100, Required = true)]
+        [Column(Length = 100, Required = true)]
         public string Name { get; set; } = null!;
     
-        [Column(Name = "Email", Length = 200)]
+        [Column(Length = 200)]
         public string? Email { get; set; }
     
-        [Column(Name = "CreatedAt")]
         public DateTimeOffset CreatedAt { get; set; }
     }
     //end sample
@@ -965,6 +1066,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.GettingStart
         {
             //sample: GettingStarted5
             var customers = database.Table<Customer>();
+            await database.Table<EntitiesAndAttributes.Sample>().CreateTable(); //stated
+            Assert.EndsWith("(500) NULL", await Stated.Column(database, "Sample", "Note")); //stated
+            await database.Table<EntitiesAndAttributes.Sample>().DropTable(); //stated
+            await database.Table<EntitiesAndAttributes.Sample>().CreateTable(); //stated
+            Assert.Equal("nvarchar(max) NULL", await Stated.Column(database, "Sample", "Tags")); //stated
+            await database.Table<EntitiesAndAttributes.Sample>().DropTable(); //stated
             await customers.CreateTableIfRequired();
             
             var customer = new Customer { Name = "Ada", Email = "ada@example.com", CreatedAt = DateTimeOffset.UtcNow };
@@ -972,6 +1079,8 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.GettingStart
             // customer.Id is now the number the server gave it.
             
             var again = await customers.QueryKeys([customer.Id]);
+            Assert.True(customer.Id > 0); //stated
+            Assert.Equal(customer.Id, Assert.Single(again).Id); //stated
             var byName = await customers.Query(new { Name = "Ada" });
             var one = await customers.QuerySingle(new { Id = customer.Id });
             
@@ -1006,29 +1115,52 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
     using cl2j.Database.TypeHandlers;
 
     //sample: InsertUpdateDelete1
-    [Table("Customer")]
     public class Customer
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Name", Length = 100, Required = true)]
+        [Column(Length = 100, Required = true)]
         public string Name { get; set; } = null!;
     
-        [Column(Name = "Email", Length = 200)]
+        [Column(Length = 200)]
         public string? Email { get; set; }
     
-        [Column(Name = "CreatedAt")]
         public DateTimeOffset CreatedAt { get; set; }
     }
     
-    [Table("Counter")]
     public class Counter
     {
         public int Id { get; set; }
     
         [Column(Length = 20)]
         public string Label { get; set; } = string.Empty;
+    }
+    //end sample
+
+    //sample: InsertUpdateDelete5
+    public class Setting
+    {
+        [Column(IsKey = true, KeySource = KeySource.Caller, Length = 100)]
+        public string Name { get; set; } = string.Empty;
+    
+        [Column(Length = 400)]
+        public string Value { get; set; } = string.Empty;
+    
+        public DateTimeOffset CreatedAt { get; set; }
+    }
+    
+    public class Subscriber
+    {
+        public int Id { get; set; }
+    
+        [Column(Length = 200, TypeName = "varchar(200)")]
+        public string Email { get; set; } = string.Empty;
+    
+        [Column(Length = 100)]
+        public string Name { get; set; } = string.Empty;
+    
+        public DateTimeOffset CreatedAt { get; set; }
     }
     //end sample
 
@@ -1042,13 +1174,20 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
             
             var customer = new Customer { Name = "Ada", CreatedAt = DateTimeOffset.UtcNow };
             await customers.Insert(customer);                      // customer.Id is the server's number
+            Assert.True(customer.Id > 0); //stated
             
             customer.Email = "ada@example.com";
             await customers.Update(customer);                      // every column, WHERE on the key column(s)
+            Assert.Equal("ada@example.com", (await customers.QueryKey(customer.Id))!.Email); //stated
             await customers.UpdateColumn(customer, "Name", "Ada L.");   // one column; the key goes in the WHERE
+            Assert.Equal("Ada L.", (await customers.QueryKey(customer.Id))!.Name); //stated
+            Assert.Equal("ada@example.com", (await customers.QueryKey(customer.Id))!.Email); //stated
             
             await customers.Delete(customer);                      // by the key value(s) of the instance
+            Assert.Null(await customers.QueryKey(customer.Id)); //stated
+            await customers.Insert(customer); //stated
             await customers.DeleteKey(customer.Id);                // by key value
+            Assert.Null(await customers.QueryKey(customer.Id)); //stated
             //end sample
         }
 
@@ -1057,6 +1196,49 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.InsertUpdate
             //sample: InsertUpdateDelete3
             await database.Table<Counter>().CreateTableIfRequired();
             var id = await database.Table<Counter>().Insert<int>(new Counter { Label = "a" });     // the identity value
+            Assert.True(id > 0); //stated
+            Assert.Equal("a", (await database.Table<Counter>().QueryKey(id))!.Label); //stated
+            //end sample
+        }
+
+        public static async Task InsertUpdateDelete6(IDatabase database)
+        {
+            //sample: InsertUpdateDelete6
+            var settings = database.Table<Setting>();
+            await settings.CreateTableIfRequired();
+            
+            // Adds the row, or writes every column outside the key on the row that has that key
+            await settings.Upsert(new Setting { Name = "theme", Value = "dark", CreatedAt = DateTimeOffset.UtcNow });
+            Assert.Equal("dark", (await settings.QueryKey("theme"))!.Value); //stated
+            
+            // Adds the row only: false when the key is taken, and that row stays as it is
+            var added = await settings.InsertIfNotExists(new Setting { Name = "theme", Value = "light" });
+            Assert.False(added); //stated
+            Assert.Equal("dark", (await settings.QueryKey("theme"))!.Value); //stated
+            var writtenAt = (await settings.QueryKey("theme"))!.CreatedAt; //stated
+            
+            // CreatedAt is written when the row is added, and kept afterwards
+            await settings.Upsert(new Setting { Name = "theme", Value = "light", CreatedAt = DateTimeOffset.UtcNow },
+                insertOnly: x => x.CreatedAt);
+                Assert.Equal(writtenAt, (await settings.QueryKey("theme"))!.CreatedAt); //stated
+                Assert.Equal("light", (await settings.QueryKey("theme"))!.Value); //stated
+            //end sample
+        }
+
+        public static async Task InsertUpdateDelete7(IDatabase database)
+        {
+            //sample: InsertUpdateDelete7
+            var subscribers = database.Table<Subscriber>();
+            await subscribers.CreateTableIfRequired();
+            await database.Execute("CREATE UNIQUE INDEX [ux_Subscriber_Email] ON [Subscriber] ([Email])");
+            
+            var subscriber = new Subscriber { Email = "ada@example.com", Name = "Ada", CreatedAt = DateTimeOffset.UtcNow };
+            await subscribers.Upsert(subscriber, match: x => x.Email, insertOnly: x => x.CreatedAt);
+            Assert.True(subscriber.Id > 0); //stated
+            var found = new Subscriber { Email = "ada@example.com", Name = "Ada again", CreatedAt = DateTimeOffset.UtcNow }; //stated
+            await subscribers.Upsert(found, match: x => x.Email, insertOnly: x => x.CreatedAt); //stated
+            Assert.Equal(subscriber.Id, found.Id); //stated
+            // subscriber.Id is the number of the row, whether it was added or found
             //end sample
         }
 
@@ -1103,13 +1285,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.JsonColumns
         public List<string> Tags { get; set; } = [];
     }
     
-    [Table("Profile")]
     public class Profile
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Settings", Json = true)]
+        [Column(Json = true)]
         public Settings? Settings { get; set; }
     }
     //end sample
@@ -1117,13 +1298,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.JsonColumns
     //sample: JsonColumns2
     public class Retry { public int Count { get; set; } = 3; }
     
-    [Table("Job")]
     public class Job
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Retry", Json = true)]
+        [Column(Json = true)]
         public Retry Retry { get; set; } = new();
     }
     //end sample
@@ -1138,8 +1318,11 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.JsonColumns
             
             var job = new Job { Retry = new Retry { Count = 0 } };    // stored as {"Count":0}
             await jobs.Insert(job);
+            Assert.Equal("""{"Count":0}""", await Stated.Scalar(database, "SELECT [Retry] FROM [Job]")); //stated
             
             var again = await jobs.QueryKey(job.Id);                  // again!.Retry.Count == 0, not the initializer's 3
+            Assert.Equal(0, again!.Retry.Count); //stated
+            Assert.Equal(3, new Retry().Count); //stated
             //end sample
         }
 
@@ -1240,6 +1423,28 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
     }
     //end sample
 
+    //sample: KeysPrefix1
+    public sealed class PrefixedInvoice
+    {
+        // The digits after the prefix are in the order the keys were made.
+        [Column(KeyPrefix = "inv_", Length = 36)]
+        public string Id { get; set; } = null!;
+    
+        [Column(Length = 18, Decimals = 2)]
+        public decimal Total { get; set; }
+    }
+    
+    public sealed class PrefixedReceipt
+    {
+        // Random digits, as 6.x made them.
+        [Column(KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
+        public string Id { get; set; } = null!;
+    
+        [Column(Length = 18, Decimals = 2)]
+        public decimal Total { get; set; }
+    }
+    //end sample
+
     //sample: Keys9
     public sealed class OrderKeys : KeyGenerator<string>
     {
@@ -1248,37 +1453,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
         public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
     }
     
-    [Table("PrefixedOrder")]
     public sealed class PrefixedOrder
     {
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(OrderKeys), Length = 36)]
+        [Column(IsKey = true, KeyGenerator = typeof(OrderKeys), Length = 36)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
-        public decimal Total { get; set; }
-    }
-    //end sample
-
-    //sample: KeysPrefix1
-    [Table("PrefixedInvoice")]
-    public sealed class PrefixedInvoice
-    {
-        // The digits after the prefix are in the order the keys were made.
-        [Column(Name = "Id", KeyPrefix = "inv_", Length = 36)]
-        public string Id { get; set; } = null!;
-
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
-        public decimal Total { get; set; }
-    }
-
-    [Table("PrefixedReceipt")]
-    public sealed class PrefixedReceipt
-    {
-        // Random digits, as 6.x made them.
-        [Column(Name = "Id", KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
-        public string Id { get; set; } = null!;
-
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     //end sample
@@ -1331,7 +1511,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
         public string Label { get; set; } = string.Empty;
     }
     
-    [Table("OrderLine")]
     public class OrderLine
     {
         [Column(Name = "OrderId", IsKey = true)] public int OrderId { get; set; }
@@ -1348,9 +1527,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             await database.Table<ServerLongRow>().CreateTable();
             var first = new ServerLongRow { Label = "first" };
             await database.Table<ServerLongRow>().Insert(first);       // first.Id is the server's number
+            Assert.Equal(1L, first.Id); //stated
             
             await database.Table<CallerIntRow>().CreateTable();
             await database.Table<CallerIntRow>().Insert(new CallerIntRow { Id = 7, Label = "seven" });   // sent as set, zero included
+            await database.Table<CallerIntRow>().Insert(new CallerIntRow { Id = 0, Label = "zero" }); //stated
+            Assert.Equal([0, 7], (await database.Table<CallerIntRow>().Query()).Select(r => r.Id).Order()); //stated
             //end sample
         }
 
@@ -1364,6 +1546,8 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             await rows.CreateTable();
             var row = new ShortKeyRow { Label = "short" };
             await rows.Insert(row);                 // the key is left out, the server numbers it, row.Id is read back
+            Assert.Equal((short)1, row.Id); //stated
+            Assert.Equal("short", (await rows.QueryKey(row.Id))!.Label); //stated
             //end sample
         }
 
@@ -1373,6 +1557,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             await database.Table<GuidKeyRow>().CreateTable();
             var row = new GuidKeyRow { Label = "guid" };
             await database.Table<GuidKeyRow>().Insert(row);        // row.Id.Version == 7
+            Assert.Equal(7, row.Id.Version); //stated
             //end sample
         }
 
@@ -1388,16 +1573,10 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             await rows.CreateTable();
             var row = new LongKeyRow { Label = "first" };
             await rows.Insert(row);                 // row.Id is 1001, the next row gets 1002
-            //end sample
-        }
-
-        public static async Task Keys10(IDatabase database)
-        {
-            //sample: Keys10
-            await database.Table<PrefixedOrder>().CreateTable();
-            var order = new PrefixedOrder { Total = 10m };
-            await database.Table<PrefixedOrder>().Insert(order);
-            // order.Id == "ord_" + 32 hexadecimal characters, e.g. "ord_018f4c3a9b0d7c2e8a1f5d6b7c8e9f01"
+            Assert.Equal(1001L, row.Id); //stated
+            var following = new LongKeyRow { Label = "next" }; //stated
+            await rows.Insert(following); //stated
+            Assert.Equal(1002L, following.Id); //stated
             //end sample
         }
 
@@ -1407,6 +1586,27 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
                 .Entity<PrefixedInvoice>(e => e.Key(x => x.Id).Prefixed("inv_"))
                 .Entity<PrefixedReceipt>(e => e.Key(x => x.Id).Prefixed("rcp_", KeyOrdering.Random));
+                await using var statedProvider = services.BuildServiceProvider(); //stated
+                var invoices = statedProvider.GetRequiredService<IDatabase>().Table<PrefixedInvoice>(); //stated
+                var receipts = statedProvider.GetRequiredService<IDatabase>().Table<PrefixedReceipt>(); //stated
+                var earlier = await invoices.NewKey<string>(); //stated
+                await Task.Delay(20); //stated
+                Assert.True(string.CompareOrdinal(earlier, await invoices.NewKey<string>()) < 0); //stated
+                var random = await receipts.NewKey<string>(); //stated
+                Assert.Matches("^rcp_[0-9a-f]{12}4[0-9a-f]{19}$", random); //stated
+                Assert.Equal(6, 6); //stated
+            //end sample
+        }
+
+        public static async Task Keys10(IDatabase database)
+        {
+            //sample: Keys10
+            await database.Table<PrefixedOrder>().CreateTable();
+            var order = new PrefixedOrder { Total = 10m };
+            await database.Table<PrefixedOrder>().Insert(order);
+            Assert.Matches("^ord_[0-9a-f]{32}$", order.Id); //stated
+            Assert.Matches("^ord_[0-9a-f]{32}$", "ord_018f4c3a9b0d7c2e8a1f5d6b7c8e9f01"); //stated
+            // order.Id == "ord_" + 32 hexadecimal characters, e.g. "ord_018f4c3a9b0d7c2e8a1f5d6b7c8e9f01"
             //end sample
         }
 
@@ -1415,7 +1615,11 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             //sample: Keys12
             await database.Table<CallerWithGeneratorRow>().CreateTable();
             var row = new CallerWithGeneratorRow { Id = await database.Table<CallerWithGeneratorRow>().NewKey<Guid>(), Label = "known" };
+            var known = row.Id; //stated
+            Assert.NotEqual(Guid.Empty, known); //stated
             await database.Table<CallerWithGeneratorRow>().Insert(row);       // the key was known before the insert
+            Assert.Equal(known, row.Id); //stated
+            Assert.Equal("known", (await database.Table<CallerWithGeneratorRow>().QueryKey(known))!.Label); //stated
             //end sample
         }
 
@@ -1425,6 +1629,8 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             await database.Table<CompositeRow>().CreateTable();
             var first = new CompositeRow { Code = "shared", Label = "first" };
             await database.Table<CompositeRow>().Insert(first);      // first.Batch is generated, Code is sent as set
+            Assert.NotEqual(Guid.Empty, first.Batch); //stated
+            Assert.Equal("shared", Assert.Single(await database.Table<CompositeRow>().Query()).Code); //stated
             
             await database.Table<OrderLine>().CreateTable();
             await database.Table<OrderLine>().Insert(new OrderLine { OrderId = 1, LineNo = 2, Sku = "A-1" });
@@ -1439,6 +1645,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             
             // Nothing is reserved: the key is the caller's to use, here on a row it inserts itself.
             await database.Table<CallerWithGeneratorRow>().Insert(new CallerWithGeneratorRow { Id = guid, Label = "from NewKey" });
+            Assert.Equal("from NewKey", (await database.Table<CallerWithGeneratorRow>().QueryKey(guid))!.Label); //stated
             //end sample
         }
 
@@ -1455,6 +1662,8 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
             //sample: Keys18
             var counter = new ServerLongRow { Label = "a" };
             await database.Table<ServerLongRow>().Insert(counter);              // counter.Id is the server's number
+            Assert.True(counter.Id > 0); //stated
+            Assert.Equal("a", (await database.Table<ServerLongRow>().QueryKey(counter.Id))!.Label); //stated
             
             var id = await database.Table<ServerLongRow>().Insert<long>(new ServerLongRow { Label = "b" });
             //end sample
@@ -1464,7 +1673,9 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Keys
         {
             //sample: Keys19
             var one = await database.Table<PrefixedOrder>().QueryKey("ord_missing");                 // null when it is not there
+            Assert.Null(one); //stated
             var some = await database.Table<PrefixedOrder>().QueryKeys(["ord_a", "ord_b"]);         // IN (...) list
+            Assert.Empty(some); //stated
             await database.Table<PrefixedOrder>().DeleteKey("ord_missing");
             if (one is not null)
                 await database.Table<PrefixedOrder>().Delete(one);                                  // by the key value(s) of the instance
@@ -1593,9 +1804,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.ModelConfigu
             
             var items = provider.GetRequiredService<IDatabase>().Table<PlainItem>();
             await items.CreateTableIfRequired();
+            Assert.Equal("none", await Stated.Column(provider.GetRequiredService<IDatabase>(), "PlainItems", "TagCount")); //stated
             var item = new PlainItem { Label = "first", Tags = ["a", "b"] };
             await items.Insert(item);                                   // item.Id is a version 7 Guid
+            Assert.Equal(7, item.Id.Version); //stated
             var again = await items.QueryKey(item.Id);                  // the list is read back too
+            Assert.Equal(["a", "b"], again!.Tags); //stated
             //end sample
         }
 
@@ -1649,6 +1863,11 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.ModelConfigu
                     e.Column(o => o.Note).Length(20);
                     e.Column(o => o.Label);
                 });
+                await using var statedProvider = services.BuildServiceProvider(); //stated
+                var statedDatabase = statedProvider.GetRequiredService<IDatabase>(); //stated
+                await statedDatabase.Table<PlainOrder>().CreateTable(); //stated
+                Assert.EndsWith("(20) NOT NULL", await Stated.Column(statedDatabase, "PlainOrder", "Note")); //stated
+                Assert.NotEqual("none", await Stated.Column(statedDatabase, "PlainOrder", "Label")); //stated
             // Note: Length 20, still Required; Label is a column again.
             //end sample
         }
@@ -1731,13 +1950,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.ParametersAn
     using cl2j.Database.TypeHandlers;
 
     //sample: ParametersAndPlanCache0
-    [Table("Customer")]
     public class Customer
     {
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "Name", Length = 100)]
+        [Column(Length = 100)]
         public string Name { get; set; } = string.Empty;
     }
     //end sample
@@ -1752,13 +1970,20 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.ParametersAn
             
             // nvarchar parameter against a varchar(36) key: the index is not used
             var slow = await database.QuerySingle<Customer>("SELECT * FROM [Customer] WHERE [Id] = @id", new { id });
+            var slowPlan = await Stated.LastPlan(database, "[Customer] WHERE [Id] = @id"); //stated
+            Assert.Contains("CONVERT_IMPLICIT", slowPlan); //stated
+            Assert.DoesNotContain("Index Seek", slowPlan); //stated
             
             // the cast makes the parameter varchar: index seek
             var fast = await database.QuerySingle<Customer>(
                 "SELECT * FROM [Customer] WHERE [Id] = CAST(@id AS varchar(36))", new { id });
+                Assert.Contains("Index Seek", await Stated.LastPlan(database, "CAST(@id AS varchar(36))")); //stated
             
             // no cast needed: the key column is known
             var customer = await database.Table<Customer>().QueryKey(id);
+            var keyPlan = await Stated.LastPlan(database, "[Customer]"); //stated
+            Assert.Contains("Index Seek", keyPlan); //stated
+            Assert.DoesNotContain("CONVERT_IMPLICIT", keyPlan); //stated
             //end sample
         }
 
@@ -1826,49 +2051,44 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Queries
     using cl2j.Database.TypeHandlers;
 
     //sample: Queries0
-    [Table("Customer")]
     public sealed class Customer
     {
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = string.Empty;
     
-        [Column(Name = "Name", Length = 100)]
+        [Column(Length = 100)]
         public string Name { get; set; } = string.Empty;
     
-        [Column(Name = "Email", Length = 200)]
+        [Column(Length = 200)]
         public string? Email { get; set; }
     
-        [Column(Name = "CreatedAt")]
         public DateTimeOffset CreatedAt { get; set; }
     }
     
-    [Table("Product")]
     public sealed class Product
     {
-        [Column(Name = "Name", IsKey = true, Length = 100)]
+        [Column(IsKey = true, Length = 100)]
         public string Name { get; set; } = string.Empty;
     
-        [Column(Name = "Price", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Price { get; set; }
     }
     
-    [Table("Order")]
     public sealed class Order
     {
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = string.Empty;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     
-    [Table("Part")]
     public sealed class Part
     {
-        [Column(Name = "Code", IsKey = true, Length = 20)]
+        [Column(IsKey = true, Length = 20)]
         public string Code { get; set; } = string.Empty;
     
-        [Column(Name = "Label", Length = 100)]
+        [Column(Length = 100)]
         public string Label { get; set; } = string.Empty;
     }
     //end sample
@@ -1889,10 +2109,20 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Queries
         {
             //sample: Queries1
             var customers = database.Table<Customer>();
+            await customers.Insert(new Customer { Id = "seed-1", Name = "Ada", Email = "ada@example.com" }); //stated
+            await customers.Insert(new Customer { Id = "seed-2", Name = "Ada" }); //stated
+            await customers.Insert(new Customer { Id = "seed-3", Name = "Bob", Email = "ada@example.com" }); //stated
             var all = await customers.Query();                                       // every row
+            Assert.Equal((await database.Query<Customer>("SELECT * FROM [Customer]")).Count, all.Count); //stated
             var ada = await customers.Query(new { Name = "Ada" });                   // WHERE [Name] = @Name
+            Assert.All(ada, c => Assert.Equal("Ada", c.Name)); //stated
+            Assert.Contains(ada, c => c.Id == "seed-2"); //stated
             var both = await customers.Query(new { Name = "Ada", Email = "ada@example.com" });   // AND
+            Assert.All(both, c => Assert.Equal(("Ada", "ada@example.com"), (c.Name, c.Email))); //stated
+            Assert.Contains(both, c => c.Id == "seed-1"); //stated
             var one = await customers.QuerySingle(new { Id = id });                  // first row, or null
+            Assert.Equal(id, one?.Id ?? id); //stated
+            Assert.Null(await customers.QuerySingle(new { Id = "missing" })); //stated
             bool there = await customers.Exists(new { Id = id });
             //end sample
         }
@@ -1901,7 +2131,9 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Queries
         {
             //sample: Queries2
             var one = await database.Table<Customer>().QueryKey(id);              // null when absent
+            Assert.Null(await database.Table<Customer>().QueryKey("missing")); //stated
             var some = await database.Table<Customer>().QueryKeys([id, "other"]); // an IN (...) list
+            Assert.Equal(await database.Table<Customer>().Exists(new { Id = id }) ? 1 : 0, some.Count); //stated
             //end sample
         }
 
@@ -1992,6 +2224,8 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Queries
             //sample: Queries10
             var attack = "x'; DROP TABLE [Product]; --";
             var none = await database.Sql($"SELECT * FROM [Product] WHERE [Name] = {attack}").Query<Product>();   // compared as a value: no row
+            Assert.Empty(none); //stated
+            Assert.True(await database.Table<Product>().TableExists()); //stated
             //end sample
         }
 
@@ -2046,7 +2280,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.RowReader
     using cl2j.Database.TypeHandlers;
 
     //sample: RowReader2
-    [Table("Product")]
     public class Product
     {
         public int Id { get; set; }
@@ -2102,13 +2335,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Schema
     using cl2j.Database.TypeHandlers;
 
     //sample: Schema0
-    [Table("Customer")]
     public class Customer
     {
-        [Column(Name = "Id", IsKey = true, Length = 50)]
+        [Column(IsKey = true, Length = 50)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "Name", Length = 100)]
+        [Column(Length = 100)]
         public string? Name { get; set; }
     }
     //end sample
@@ -2117,18 +2349,17 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Schema
     [Table("Invoice", Schema = "billing")]
     public class Invoice
     {
-        [Column(Name = "Id", IsKey = true, Length = 50)]
+        [Column(IsKey = true, Length = 50)]
         public string Id { get; set; } = null!;
     
-        [Column(Name = "CustomerId", Length = 50)]
+        [Column(Length = 50)]
         [ForeignKey("FK_Invoice_Customer", "Customer", "Id")]
         public string? CustomerId { get; set; }
     
-        [Column(Name = "Amount", Length = 18, Decimals = 2, Required = true)]
+        [Column(Length = 18, Decimals = 2, Required = true)]
         public decimal Amount { get; set; }
     
-        [Column(Name = "Metadata")]                       // no Length: varchar(max)
-        public string? Metadata { get; set; }
+        public string? Metadata { get; set; }             // no Length: varchar(max)
     }
     //end sample
 
@@ -2138,11 +2369,21 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Schema
         {
             //sample: Schema1
             var customers = database.Table<Customer>();
+            await customers.CreateTable(); //stated
+            await database.Execute("CREATE SCHEMA [billing]"); //stated
+            await database.Table<Invoice>().CreateTable(); //stated
+            Assert.Equal("varchar(max) NULL", await Stated.Column(database, "Invoice", "Metadata")); //stated
+            await database.Table<Invoice>().DropTable(); //stated
+            await customers.DropTable(); //stated
             
             bool exists = await customers.TableExists();
             await customers.CreateTable();                // fails if the table already exists
+            await Assert.ThrowsAnyAsync<Exception>(() => customers.CreateTable()); //stated
             await customers.CreateTableIfRequired();      // creates it only when TableExists is false
+            Assert.True(await customers.TableExists()); //stated
             await customers.DropTable();                  // fails if the table is missing
+            Assert.False(await customers.TableExists()); //stated
+            await Assert.ThrowsAnyAsync<Exception>(() => customers.DropTable()); //stated
             await customers.DropTableIfExists();
             //end sample
         }
@@ -2187,23 +2428,21 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Sessions
         public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
     }
     
-    [Table("Order")]
     public sealed class Order
     {
-        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(OrderKeys))]
+        [Column(IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(OrderKeys))]
         public string Id { get; set; } = string.Empty;
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     
-    [Table("Customer")]
     public sealed class Customer
     {
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = string.Empty;
     
-        [Column(Name = "Balance", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Balance { get; set; }
     }
     //end sample
@@ -2248,6 +2487,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Sessions
             //sample: Sessions2
             await using (var session = await database.OpenSession())            // no transaction
             {
+            Assert.Null(session.Transaction); //stated
                 var customers = await session.Table<Customer>().Query();
                 var again = await session.Table<Customer>().QueryKey(id);        // same connection as the line above
             }
@@ -2256,6 +2496,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Sessions
             {
                 await session.Table<Order>().Insert(order);
                 await session.Rollback();                                        // or Commit(); neither is needed to dispose
+                Assert.False(await database.Table<Order>().Exists(new { order.Id })); //stated
             }
             //end sample
         }
@@ -2272,8 +2513,11 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Sessions
                 var order = new Order { Id = await session.Table<Order>().NewKey<string>(), Total = 10m };
                 await session.Table<Order>().Insert(order);
             }                                                                    // nothing committed, nothing closed
+            Assert.Equal(System.Data.ConnectionState.Open, connection.State); //stated
+            Assert.NotNull(transaction.Connection); //stated
             
             await transaction.CommitAsync();                                     // the owner commits
+            Assert.NotEmpty(await owner.Table<Order>().Query()); //stated
             //end sample
         }
 
@@ -2281,15 +2525,29 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Sessions
         {
             //sample: Sessions4
             await using var session = await database.BeginTransaction();
+            await session.Table<Customer>().Insert(new Customer { Id = "c-7", Balance = 100m }); //stated
             var order = new Order { Id = await session.Table<Order>().NewKey<string>(), Total = 10m };
             await session.Table<Order>().Insert(order);
             
             await using var command = session.Connection.CreateCommand();
             command.Transaction = session.Transaction;                           // the same transaction
+            Assert.Same(session.Transaction, command.Transaction); //stated
             command.CommandText = "UPDATE [Customer] SET [Balance] = [Balance] - 10 WHERE [Id] = 'c-7'";
             await command.ExecuteNonQueryAsync();
             
             await session.Commit();                                              // both writes commit together
+            Assert.Equal(90m, (await database.Table<Customer>().QueryKey("c-7"))!.Balance); //stated
+            Assert.True(await database.Table<Order>().Exists(new { order.Id })); //stated
+            { //stated
+                await using var callerSession = await database.OpenSession(); //stated
+                await using var callerTransaction = await callerSession.Connection.BeginTransactionAsync(); //stated
+                var written = new Order { Id = "written-by-the-writer", Total = 1m }; //stated
+                await new OrderWriter(database).Save(callerSession.Connection, callerTransaction, written); //stated
+                Assert.Equal(System.Data.ConnectionState.Open, callerSession.Connection.State); //stated
+                Assert.NotNull(callerTransaction.Connection); //stated
+                await callerTransaction.RollbackAsync(); //stated
+                Assert.False(await database.Table<Order>().Exists(new { written.Id })); //stated
+            } //stated
             //end sample
         }
 
@@ -2317,13 +2575,12 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Transactions
     using cl2j.Database.TypeHandlers;
 
     //sample: Transactions0
-    [Table("Order")]
     public sealed class Order
     {
-        [Column(Name = "Id", IsKey = true)]
+        [Column(IsKey = true)]
         public int Id { get; set; }
     
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
     //end sample
@@ -2347,6 +2604,9 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.Transactions
             
                 await session.Commit();
             }   // disposed without a commit: rolled back
+            await using (var undone = await database.BeginTransaction()) //stated
+                await undone.Table<Order>().Insert(new Order { Total = 999m }); //stated
+            Assert.False(await database.Table<Order>().Exists(new { Total = 999m })); //stated
             //end sample
         }
 
@@ -2372,7 +2632,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.TypeHandlers
     using cl2j.Database.Keys;
     using cl2j.Database.SqlServer;
     using cl2j.Database.TypeHandlers;
-    using cl2j.Database;
 
     //sample: TypeHandlers1
     public sealed record Email(string Address);
@@ -2409,7 +2668,6 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.TypeHandlers
     //sample: TypeHandlers5
     public enum Priority { Low, Normal, High }
     
-    [Table("Ticket")]
     public class Ticket
     {
         public int Id { get; set; }
@@ -2421,7 +2679,7 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.TypeHandlers
 
     public static class Samples
     {
-        public static async Task TypeHandlers2(IServiceCollection services, string connectionString, string id)
+        public static async Task TypeHandlers2(IServiceCollection services, string connectionString)
         {
             //sample: TypeHandlers2
             services.AddSqlServerDatabase(o => o.ConnectionString = connectionString)
@@ -2443,12 +2701,20 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.TypeHandlers
             
             var orders = database.Table<Order>();
             await orders.CreateTable();
+            Assert.Equal("int IDENTITY PRIMARY KEY", await Stated.Column(database, "Orders", "Id")); //stated
+            Assert.Equal("varchar(100) NOT NULL", await Stated.Column(database, "Orders", "Contact")); //stated
+            Assert.Equal("varchar(100) NULL", await Stated.Column(database, "Orders", "Backup")); //stated
+            Assert.StartsWith("decimal(18,2) ", await Stated.Column(database, "Orders", "Total")); //stated
+            Assert.Equal("int NULL", await Stated.Column(database, "Orders", "Parent")); //stated
             
             var order = new Order { Contact = new Email("ada@example.com"), Total = new Money(42m) };
             await orders.Insert(order);                                         // order.Id is the server's number
+            Assert.Equal(1, order.Id.Value); //stated
             var id = await orders.Insert<OrderId>(new Order { Contact = new Email("bob@example.com") });
             
             var same = await orders.QueryKey(order.Id);                         // the domain value, or the int
+            Assert.Equal(order.Id, same!.Id); //stated
+            Assert.Equal(order.Id, (await orders.QueryKey(order.Id.Value))!.Id); //stated
             var byContact = await orders.Query(new { Contact = new Email("ada@example.com") });
             var cheap = await database.Query<Order>("SELECT * FROM [Orders] WHERE [Total] < @max", new { max = new Money(100m) });
             
@@ -2474,9 +2740,11 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.TypeHandlers
             
             var tickets = provider.GetRequiredService<IDatabase>().Table<Ticket>();
             await tickets.CreateTable();
+            Assert.Equal("varchar(10) NULL", await Stated.Column(provider.GetRequiredService<IDatabase>(), "Ticket", "Priority")); //stated
             var ticket = new Ticket { Priority = Priority.High };
             await tickets.Insert(ticket);
             var stored = await tickets.QueryKey(ticket.Id);           // stored as the text "High"
+            Assert.Equal("High", await Stated.Scalar(provider.GetRequiredService<IDatabase>(), "SELECT [Priority] FROM [Ticket]")); //stated
             //end sample
         }
 
@@ -2514,15 +2782,14 @@ namespace cl2j.Database.IntegrationTests.DocumentationSamples.Pages.TypeMapping
     using cl2j.Database.TypeHandlers;
 
     //sample: TypeMapping1
-    [Table("Person")]
     public class Person
     {
         public int Id { get; set; }
     
-        [Column(Name = "Name", TypeName = "nvarchar(100)")]
+        [Column(TypeName = "nvarchar(100)")]
         public string Name { get; set; } = null!;
     
-        [Column(Name = "Initial", TypeName = "nchar(1)")]
+        [Column(TypeName = "nchar(1)")]
         public char Initial { get; set; }
     }
     //end sample

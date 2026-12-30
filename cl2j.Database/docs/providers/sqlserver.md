@@ -35,7 +35,7 @@ services.AddSqlServerDatabase((provider, o) => o.ConnectionString = provider.Get
 | Default schema | `dbo`. Other schemas must already exist. |
 | Keys | `int`/`long` key the server supplies is `IDENTITY(1,1)`; `Guid` key is `DEFAULT NEWID()`; the string key constraint is `CONSTRAINT [PK_<Table>] PRIMARY KEY CLUSTERED`. |
 | Identity back | `Insert<TOut>` appends `SELECT CAST(SCOPE_IDENTITY() ...)`. |
-| Strings | `varchar`; use `TypeName = "nvarchar(n)"` for Unicode. A `Json` column is `nvarchar(max)`. See [Type mapping](../type-mapping.md). |
+| Strings | `varchar`; use `TypeName = "nvarchar(n)"` for Unicode, on a key or a `match` column whose values come from people above all: see [which values need it](../type-mapping.md#strings-are-varchar-not-nvarchar). A `Json` column is `nvarchar(max)`. |
 | `DateTime` | `datetime2`; parameters are `datetime2` too. |
 | Bulk insert | `SqlBulkCopy`: in the caller's transaction, else in one of its own (`UseInternalTransaction`) unless the connection is already in one. See [Bulk insert](../bulk-insert.md). |
 | Table existence | `INFORMATION_SCHEMA.TABLES`. |

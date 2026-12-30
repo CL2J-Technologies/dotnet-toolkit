@@ -8,13 +8,12 @@ The examples use this table:
 
 <!-- compiled: Transactions0 -->
 ```cs
-[Table("Order")]
 public sealed class Order
 {
-    [Column(Name = "Id", IsKey = true)]
+    [Column(IsKey = true)]
     public int Id { get; set; }
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 ```
@@ -64,3 +63,4 @@ cancelled `BulkInsert` leaves nothing after the rollback (`BulkInsertStreamingTe
 - An ambient `TransactionScope` is not something the library manages, and it is not for a session, which has its transaction. The calls made on `IDatabase` inside a scope (`Table<T>()` and raw SQL) run in the scope's transaction, as the driver enlists each connection, and are rolled back when it is not completed: run against the three servers by `AmbientTransactionTestsBase`. A `BulkInsert` inside one is not covered: see [Bulk insert](bulk-insert.md#failures-and-cancellation).
 - No nested transactions or savepoints in the API; use `session.Transaction` directly.
 - A database's own raw SQL methods take neither a transaction nor a cancellation token.
+- `Upsert` and `InsertIfNotExists` are not run again in a transaction, the session's or an ambient one: a deadlock, or on PostgreSQL a duplicate on a second unique index, reaches you and the transaction is run again as a whole. Neither is a call on a session without a transaction, on SQL Server and MySQL. See [Upsert and InsertIfNotExists](insert-update-delete.md#upsert-and-insertifnotexists).

@@ -315,8 +315,14 @@
          `GetReadaleWritableProperties` (use `GetReadableWritableProperties`), and the packages that
          depend on Microsoft.Extensions.* move from its 10.0 to its 11.0 major. No other signature
          of the toolkit line changes. The Database family is 7.0.0 in the same release, for its own
-         breaking changes: see cl2j.Database/docs/migrating-to-7.md. -->
-    <Version>7.0.0</Version>
+         breaking changes: see cl2j.Database/docs/migrating-to-7.md.
+
+         7.1.0 is a minor bump: no signature the toolkit line published changes. cl2j.Tooling's
+         EmailService no longer writes the recipients to its log texts, cl2j.Scripting moves to
+         Microsoft.CodeAnalysis.CSharp 5.13 and cl2j.FileStorage.Provider.S3 to a newer
+         AWSSDK.S3. The Database family is 7.1.0 in the same release: it gains Upsert,
+         InsertIfNotExists and the cl2j.Database.SqlServer.Maintenance package. -->
+    <Version>7.1.0</Version>
         
   
     <Authors>CL2J Technologies</Authors>

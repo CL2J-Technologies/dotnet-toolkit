@@ -96,7 +96,6 @@ reader on its own (several result sets, a stream of your own; for the common cas
 
 <!-- compiled: RowReader2 -->
 ```cs
-[Table("Product")]
 public class Product
 {
     public int Id { get; set; }

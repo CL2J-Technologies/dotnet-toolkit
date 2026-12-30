@@ -10,7 +10,7 @@
 | [apply a rule that depends on the column](#extend-the-type-mapping) (its name, its length, its entity) | a type mapper that extends the provider's | One class. Only the columns it gives a handler to are converted. |
 | [decide the whole type table myself](#replace-the-type-mapping) | a type mapper that replaces the provider's | You answer for every column. |
 | [produce my own keys](#my-own-key-generator) | a key generator named on the column | One class. |
-| [read and write another table](#another-table) (an archive, a table per tenant) | `Table<T>(name)`, or `MapTable<T>` for a whole database | Nothing to the entity. A view builds its statements once. |
+| [read and write another table](#another-table) (an archive, a table per tenant) | `Table<T>(name)`, or `MapTable<T>` for a whole database | Nothing to the entity. A view of a named table builds its statements once, so keep it. |
 | [support a related engine](#a-related-engine) (one that speaks nearly the SQL of SQL Server, MySQL or PostgreSQL) | a provider derived from one of the three | What differs, and tests against the engine. |
 | [change which keys the server supplies](#key-rules) | two members of the command builder of a derived or own provider | A class. It applies to every entity of the database. |
 | [support another database engine](#another-database-engine) | a provider, on `RelationalCommandBuilder` | The largest: SQL dialect, type map, bulk insert, tests. |
@@ -764,10 +764,14 @@ schema of `[Table]`.
 
 **Cost and limits.**
 
-- A view builds each statement when first needed and keeps it, so keep a view you use repeatedly. A
-  table name given at run time is kept nowhere else: it enters no process-wide cache, whatever the
-  number of tables. `MapTable` is resolved once, when the database first describes the type. Without
-  a view or a mapping, nothing changes.
+- The statements of the default table of a type are built when first needed and kept with the command
+  builder, so every view and database of that builder shares them. The builder is asked for each one
+  once: text that depends on something that changes (a current tenant, a setting read at run time) is
+  not asked for again.
+- A view of a table named at run time builds its own statements and keeps them, so keep a view you use
+  repeatedly. The name is kept nowhere else: it enters no process-wide cache, whatever the number of
+  tables. `MapTable` is resolved once, when the database first describes the type. Without a view or a
+  mapping, nothing changes.
 - **Raw SQL is never rewritten.** `Query<T>(sql)`, `Execute` and the others read the tables your SQL
   names. `BuildSelectStatement` on a view starts a statement on its table.
 - **Foreign keys** keep referencing the table their attribute names: a second table of order lines
@@ -817,6 +821,11 @@ tested against MariaDB.
 **Behaviour.** Everything the builder does not override is the provider's, bulk insert included. The handlers,
 mappings and entity configurations of the database apply to it.
 
+`Exists(filter)` and `QuerySingle(filter)` ask `GetQuerySingleStatement(table, filterType)`, which is the text
+of `GetQueryStatement(table, filterType)` limited to one row where the provider knows how: `TOP (1)` on SQL
+Server, `LIMIT 1` on PostgreSQL. A query your builder writes itself is left as it is; override
+`GetQuerySingleStatement` too to limit it, or to take the limit away for an engine that spells it differently.
+
 **Cost and limits.** The factory must return a new builder for each database: create one per database, once,
 since every instance is kept for the life of the process, and an instance shared by two is refused when the
 second database is resolved. A connection you give to `database.Use(...)` gets the handlers and the builder of that database. The whole class, what can be overridden and what to watch for:
@@ -844,6 +853,33 @@ insert and `CREATE TABLE` follow.
 **Cost and limits.** The rules are those of the provider, for every entity of the database; one column says
 otherwise with [`KeySource`](keys.md#who-supplies-the-value). Both members, and what else a new type needs:
 [Keys](keys.md#key-rules-a-provider-can-change).
+
+## Upsert statements
+
+**When.** The server writes "insert or update" differently, or a provider of your own has `Upsert` and
+`InsertIfNotExists` to offer. A builder that writes neither refuses both with `NotSupportedException`; a
+builder derived from a provider has the statements of that provider.
+
+**Behaviour.** Override `GetUpsertStatement` and `GetInsertIfNotExistsStatement`. Each takes an
+`UpsertDescriptor`, built from the `match` and `insertOnly` of the call: `Table`, `Match`, the `Insert` and
+`Update` columns, and `MatchesKey`. A statement is asked for once per pair of `match` and `insertOnly` columns.
+
+The result each statement must give:
+
+| Statement | Result |
+| --- | --- |
+| `Upsert`, matching the primary key | none |
+| `Upsert`, another match | one row: the key columns, by name, as stored (none for a table without a key) |
+| `InsertIfNotExists` | one row when the row was added, none otherwise; its first column is the identity to read back when the table has one, else `1` |
+
+- Bind every column by `FormatParameterName(column.ParameterName)`. A match column of another match than the
+  key is also bound as `UpsertDescriptor.SearchParameterName(column)`, typed as filters are.
+- Several connections must be able to write the same new row without an error and without a second row.
+- `Upsert` must never write a row the `match` did not name.
+
+**Cost and limits.** The library runs a call again for a deadlock or a duplicate the three providers name.
+Another builder is read by SQLSTATE, `23505` and `40P01`, and on a session its call is not run again. See
+[Upsert and InsertIfNotExists](insert-update-delete.md#upsert-and-insertifnotexists).
 
 ## Another database engine
 

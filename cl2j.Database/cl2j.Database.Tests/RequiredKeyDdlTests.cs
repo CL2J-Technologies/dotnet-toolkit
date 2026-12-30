@@ -22,9 +22,9 @@ namespace cl2j.Database.Tests
 
         [Theory]
         [InlineData(typeof(RkCallerGuidRow), "[Id] uniqueidentifier NOT NULL", "[PK_RkCallerGuid] PRIMARY KEY ([Id])")]
-        [InlineData(typeof(RkSelfGuidRow), "[Id] uniqueidentifier NOT NULL", "[PK_RkSelfGuid] PRIMARY KEY ([Id])")]
+        [InlineData(typeof(RkKeyCallerGuidRow), "[Id] uniqueidentifier NOT NULL", "[PK_RkKeyCallerGuid] PRIMARY KEY ([Id])")]
         [InlineData(typeof(RkCallerIntRow), "[Id] int NOT NULL", "[PK_RkCallerInt] PRIMARY KEY ([Id])")]
-        [InlineData(typeof(RkSelfIntRow), "[Id] int NOT NULL", "[PK_RkSelfInt] PRIMARY KEY ([Id])")]
+        [InlineData(typeof(RkKeyCallerIntRow), "[Id] int NOT NULL", "[PK_RkKeyCallerInt] PRIMARY KEY ([Id])")]
         [InlineData(typeof(RkStringKeyRow), "[Code] varchar(20) NOT NULL", "[PK_RkStringKey] PRIMARY KEY ([Code])")]
         public void A_required_key_the_server_does_not_supply_is_NOT_NULL_once(Type type, string column, string constraint)
         {
@@ -60,8 +60,8 @@ namespace cl2j.Database.Tests
             public Guid Id { get; set; }
         }
 
-        [Table("RkSelfGuid")]
-        private sealed class RkSelfGuidRow
+        [Table("RkKeyCallerGuid")]
+        private sealed class RkKeyCallerGuidRow
         {
             [Column(IsKey = true, KeySource = KeySource.Caller, Required = true)]
             public Guid Id { get; set; }
@@ -74,8 +74,8 @@ namespace cl2j.Database.Tests
             public int Id { get; set; }
         }
 
-        [Table("RkSelfInt")]
-        private sealed class RkSelfIntRow
+        [Table("RkKeyCallerInt")]
+        private sealed class RkKeyCallerIntRow
         {
             [Column(IsKey = true, KeySource = KeySource.Caller, Required = true)]
             public int Id { get; set; }

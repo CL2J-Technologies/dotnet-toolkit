@@ -320,12 +320,14 @@ namespace cl2j.Database.Tests
             var token = TestContext.Current.CancellationToken;
 
             await UseContacts(database, "Contacts_warm_up", token);
-            var before = CacheSizes();
+            var (before, keys) = CacheSizes();
 
             for (var i = 0; i < 200; ++i)
                 await UseContacts(database, $"Contacts_{i}", token);
 
-            Assert.Equal(before, CacheSizes());
+            Assert.Equal(before, CacheSizes().Sizes);
+            //Nothing counted above could be collected before the comparison.
+            GC.KeepAlive(keys);
         }
 
         private static async Task UseContacts(RecordingDatabase database, string name, CancellationToken token)
@@ -341,30 +343,37 @@ namespace cl2j.Database.Tests
             await view.Insert(new Contact { Email = new Email("a@b.c") }, token);
         }
 
-        private static List<int> CacheSizes()
+        //How many entries the library's caches hold, and the builders and descriptors the weak ones
+        //hold them for. The caller keeps those alive until its last assertion: an entry counted the
+        //first time cannot be gone the second, whenever a collection runs.
+        private static (List<int> Sizes, List<object> Keys) CacheSizes()
         {
-            //A weak table drops the entries of the builders of earlier tests when they are collected:
-            //collect them now, so that the count taken after moves only with what this test adds.
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-
-            return
+            var keys = new List<object>();
+            List<int> sizes =
             [
-                CacheSize(typeof(Descriptors.TableDescriptorFactory), "TableDescriptors"),
-                CacheSize(typeof(Helpers.DbReaderExtensions), "RowReaders"),
-                CacheSize(typeof(Helpers.DbReaderExtensions), "HandledRowReaders"),
+                CacheSize(typeof(Descriptors.TableDescriptorFactory), "TableDescriptors", keys),
+                CacheSize(typeof(Helpers.DbReaderExtensions), "RowReaders", keys),
+                CacheSize(typeof(Helpers.DbReaderExtensions), "HandledRowReaders", keys),
             ];
+            return (sizes, keys);
         }
 
-        private static int CacheSize(Type owner, string field)
+        private static int CacheSize(Type owner, string field, List<object> keys)
         {
             var cache = owner.GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+            if (cache is System.Collections.ICollection collection)
+                return collection.Count;
+
             //A weak table holds one dictionary per owner: their entries are counted.
-            return cache is System.Collections.ICollection collection
-                ? collection.Count
-                : ((System.Collections.IEnumerable)cache).Cast<object>()
-                    .Sum(entry => ((System.Collections.ICollection)entry.GetType().GetProperty("Value")!.GetValue(entry)!).Count);
+            var size = 0;
+            foreach (var entry in (System.Collections.IEnumerable)cache)
+            {
+                var type = entry.GetType();
+                keys.Add(type.GetProperty("Key")!.GetValue(entry)!);
+                size += ((System.Collections.ICollection)type.GetProperty("Value")!.GetValue(entry)!).Count;
+            }
+
+            return size;
         }
 
         private static DataTable ContactRow()

@@ -9,49 +9,44 @@ The examples use these four entities:
 
 <!-- compiled: Queries0 -->
 ```cs
-[Table("Customer")]
 public sealed class Customer
 {
-    [Column(Name = "Id", IsKey = true, Length = 36)]
+    [Column(IsKey = true, Length = 36)]
     public string Id { get; set; } = string.Empty;
 
-    [Column(Name = "Name", Length = 100)]
+    [Column(Length = 100)]
     public string Name { get; set; } = string.Empty;
 
-    [Column(Name = "Email", Length = 200)]
+    [Column(Length = 200)]
     public string? Email { get; set; }
 
-    [Column(Name = "CreatedAt")]
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-[Table("Product")]
 public sealed class Product
 {
-    [Column(Name = "Name", IsKey = true, Length = 100)]
+    [Column(IsKey = true, Length = 100)]
     public string Name { get; set; } = string.Empty;
 
-    [Column(Name = "Price", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Price { get; set; }
 }
 
-[Table("Order")]
 public sealed class Order
 {
-    [Column(Name = "Id", IsKey = true, Length = 36)]
+    [Column(IsKey = true, Length = 36)]
     public string Id { get; set; } = string.Empty;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 
-[Table("Part")]
 public sealed class Part
 {
-    [Column(Name = "Code", IsKey = true, Length = 20)]
+    [Column(IsKey = true, Length = 20)]
     public string Code { get; set; } = string.Empty;
 
-    [Column(Name = "Label", Length = 100)]
+    [Column(Length = 100)]
     public string Label { get; set; } = string.Empty;
 }
 ```
@@ -85,6 +80,11 @@ bool there = await customers.Exists(new { Id = id });
   true. Write `WHERE [Name] IS NULL` yourself. (A `null` example object, `Query((object?)null)`, returns every
   row.)
 - `Exists` returns `true` when at least one row matches.
+- `QuerySingle` and `Exists` read one row: since 7.1, on SQL Server the statement the library writes starts with
+  `SELECT TOP (1)`, on PostgreSQL it ends with `LIMIT 1`. MySQL's text is that of `Query`. Without an
+  `ORDER BY` the server chooses which of several matching rows comes first.
+- SQL you write is sent as written: `QuerySingle<T>(sql)` reads the first row of whatever the statement
+  returns, so ask for one row in it (`TOP (1)`, or `LIMIT 1`).
 
 ## By key
 
@@ -195,7 +195,7 @@ abandoned keeps its connection, and the pool eventually runs dry.
   or use a second connection.
 - **A `null` text is refused**: `QueryStream<T>(null)` throws an `ArgumentNullException` naming `sql` when it is
   first enumerated, as `Query`, `QuerySingle` and `Execute` throw it when called.
-- **Performance: `Query` against `QueryStream`.** Measured with 7.0 on SQL Server, reading 10,000 rows of one table ([benchmark tables](../../benchmarks/README.md#list-select-all-rows)): `Query` took 4.61 ms and allocated 1,665 KB, `QueryStream` took 4.43 ms and allocated 1,791 KB, about 8 percent more in total. The difference that matters at that size is the memory held at once: `QueryStream` shows no generation 1 or generation 2 collection in that run, where `Query` shows 125 and 39 per 1,000 operations, because no list of 10,000 rows is ever built. At 1 row the two cost 689 and 650 us, and at 100 rows 702 and 687 us: differences of that size are within the noise of the runs, and at 1 row the order was the other way round in 6.7.0. Peak memory was not measured, so there is no figure for it, and one run on one machine reads as a ratio, not as a promise: the benchmark page has the conditions. Use `Query` for a result you will hold anyway, and `QueryStream` for one you can handle row by row.
+- **Performance: `Query` against `QueryStream`.** Measured with 7.1.0 on SQL Server, reading 10,000 rows of one table ([benchmark tables](../../benchmarks/README.md#list-select-all-rows)): `Query` took 4.32 ms and allocated 1,487 KB, `QueryStream` took 4.27 ms and allocated 1,788 KB, about 20 percent more in total. The difference that matters at that size is the memory held at once: `QueryStream` builds no list of 10,000 rows, so its rows can be collected as they are read, and its run shows no generation 1 or generation 2 collection. At 1 row the two cost 695 and 694 us, and at 100 rows 708 and 709 us. Peak memory was not measured, so there is no figure for it, and one run on one machine reads as a ratio, not as a promise: the benchmark page has the conditions. Use `Query` for a result you will hold anyway, and `QueryStream` for one you can handle row by row.
 - **Nothing runs until the first row is requested**, so a stream that is never enumerated costs nothing, and
   one enumerated twice runs the query twice.
 - **Leaving early is cheap.** The command is cancelled before the reader is disposed, so the provider does not
@@ -398,7 +398,8 @@ and `On_a_session_a_failure_is_logged_at_the_exception_level_with_the_text_and_n
 A `string` is sent as `nvarchar`. Compared with a `varchar` column, SQL Server converts the **column**, and a
 converted column cannot be seeked: the index is still there, and the query scans it. Nothing fails and the answer is
 correct; the query only gets slower as the table grows. For the key columns of an entity, and for filters on columns declared `varchar`, the
-library already declares the parameter `varchar`; raw SQL has no column to read it from, so you say it, with `AnsiString`:
+library already declares the parameter `varchar` for a value of ASCII characters, and leaves any
+other to `nvarchar`. Raw SQL has no column to read it from, so you say it, with `AnsiString`:
 
 <!-- compiled: Queries13 -->
 ```cs
@@ -416,6 +417,9 @@ session), and as a hole of `Sql(...)`.
   conversion from `string` and no option that makes every string ANSI: an ANSI parameter loses every character its code
   page cannot hold, and a write of text to an `nvarchar` column would lose them silently. Use it for a code or an
   identifier compared with a `varchar` column, never for text a person wrote.
+- **It is what you ask for.** An `AnsiString` is declared `varchar` whatever it holds. A character the database's code
+  page does not hold is replaced by `?` or by a look-alike before the server compares or writes the value, so the
+  statement can read or change the row of another value. Pass a plain `string` when the value may hold such a character.
 - **`Length`** is the declared length of the parameter in characters; `-1` declares `max`. Without it, the parameter is
   declared 8000 long, or `max` beyond, so one declaration serves values of any length (the plan cache stays small). A
   `Length` shorter than the value is refused with an `ArgumentException` that names the parameter, and nothing is written

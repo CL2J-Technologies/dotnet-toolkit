@@ -21,7 +21,10 @@ namespace cl2j.Database.Tests
             {
                 var last = m.GetParameters()[^1];
                 Assert.Equal(typeof(CancellationToken), last.ParameterType);
-                Assert.True(last.IsOptional, m.Name);
+                //Upsert(item, token) requires its token: the call without one is the overload where
+                //everything after the item is optional.
+                Assert.True(last.IsOptional || methods.Any(other => other.Name == m.Name && other.GetParameters().Skip(1).All(p => p.IsOptional)
+                    && other.GetParameters()[^1].ParameterType == typeof(CancellationToken)), m.Name);
             });
         }
 

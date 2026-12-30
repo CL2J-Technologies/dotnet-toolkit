@@ -44,11 +44,11 @@ namespace cl2j.Database.IntegrationTests
 
         [Fact]
         public Task A_required_int_key_the_caller_supplies_round_trips()
-            => With<RkSelfIntRow>(async connection =>
+            => With<RkKeyCallerIntRow>(async connection =>
             {
-                await fixture.Database.Use(connection).Table<RkSelfIntRow>().Insert(new RkSelfIntRow { Id = 42, Label = "forty-two" }, Cancel);
+                await fixture.Database.Use(connection).Table<RkKeyCallerIntRow>().Insert(new RkKeyCallerIntRow { Id = 42, Label = "forty-two" }, Cancel);
 
-                Assert.Equal("forty-two", (await fixture.Database.Use(connection).Table<RkSelfIntRow>().QueryKey(42, Cancel))!.Label);
+                Assert.Equal("forty-two", (await fixture.Database.Use(connection).Table<RkKeyCallerIntRow>().QueryKey(42, Cancel))!.Label);
             });
 
         [Fact]
@@ -81,8 +81,8 @@ namespace cl2j.Database.IntegrationTests
         public string Label { get; set; } = string.Empty;
     }
 
-    [Table("RkSelfInt")]
-    public sealed class RkSelfIntRow
+    [Table("RkKeyCallerInt")]
+    public sealed class RkKeyCallerIntRow
     {
         [Column(IsKey = true, KeySource = KeySource.Caller, Required = true)]
         public int Id { get; set; }

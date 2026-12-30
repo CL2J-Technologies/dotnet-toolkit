@@ -6,22 +6,23 @@ Hand-writing `INSERT`, `UPDATE` and row-mapping code for every table is slow to 
 
 <!-- compiled: Readme1 -->
 ```cs
-[Table("Sale")]
 public class Sale
 {
-    [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
+    [Column(IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
     public Guid Id { get; set; }                            // a version 7 Guid, generated on insert
 
-    [Column(Name = "Customer", Length = 100, Required = true)]
+    [Column(Length = 100, Required = true)]
     public string Customer { get; set; } = null!;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2, Required = true)]
     public decimal Total { get; set; }
 
-    [Column(Name = "Lines", Json = true)]                   // stored as JSON, no converter to write
+    [Column(Json = true)]                                   // stored as JSON, no converter to write
     public List<string> Lines { get; set; } = [];
 }
 ```
+
+The table takes the name of the class and a column the name of its property: write a name only when it differs. A column accepts `NULL` unless it says `Required = true`, whatever the C# type says ([the rules](#defining-an-entity)).
 
 <!-- compiled: Readme2 -->
 ```cs
@@ -39,8 +40,8 @@ await sales.BulkInsert(manySales);                                      // one S
 
 # Why cl2j.Database
 
-- **The speed of hand-written ADO.NET.** Reads are within 4 percent of a hand-written loop from one row to 10,000: a list of 10,000 rows takes 4.61 ms and allocates 1,665 KB, and a one-row read allocates 7.00 KB, about 1.2 times what the hand-written code allocates.
-- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.2 to 1.6 s (1.57 s and 1.17 s in two passes), against 1.5 to 1.6 s for a hand-written `SqlBulkCopy` fed from a `DataTable`; at 10,000 rows it takes 29 ms against 22 ms, or 25 ms for the same hand-written copy in a transaction, which `BulkInsert` has: a copy that fails or is cancelled writes nothing.
+- **The speed of hand-written ADO.NET.** Reads are within 4 percent of a hand-written loop from one row to 10,000: a list of 10,000 rows takes 4.32 ms and allocates 1,487 KB, and a one-row read allocates 6.48 KB, about 1.1 times what the hand-written code allocates.
+- **Bulk insert is built in, and fast.** 1,000,000 rows in 1.1 to 1.2 s (1.15 s and 1.14 s in two passes), against 1.47 s for a hand-written `SqlBulkCopy` fed from a `DataTable`; at 10,000 rows it takes 41 ms against 22 ms (30 ms against 24 ms in the second pass), or 24 ms for the same hand-written copy in a transaction, which `BulkInsert` has: a copy that fails or is cancelled writes nothing.
 - **The SQL is written for you.** `CreateTable`, `Insert`, `Update`, `Delete`, `QueryKey`, `QueryKeys` (batched) and queries by example come from the class.
 - **JSON columns with one attribute:** `Json = true`.
 - **Extensible per database:** your own property types, another storage rule for a built-in type, provider-specific columns, your own key generator, another engine ([Extending](#extending-cl2jdatabase)).
@@ -49,7 +50,7 @@ await sales.BulkInsert(manySales);                                      // one S
 - **Three database engines behind one API:** SQL Server, MySQL and PostgreSQL, each tested against a real server.
 - **18 types round-tripped against a real SQL Server**, with what each keeps and loses written down ([Type mapping](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-mapping.md)); the MySQL and PostgreSQL pages list their own mapping.
 
-Numbers come from the [benchmarks](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/benchmarks/README.md): the first of two passes of version 7.0, one workstation, SQL Server only, in a local container, steady state. Read them as ratios, not as absolute times.
+Numbers come from the [benchmarks](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/benchmarks/README.md): the first of two passes of version 7.1.0, one workstation, SQL Server only, in a local container, steady state. Read them as ratios, not as absolute times.
 
 **Lightweight by design, which means no LINQ, no migrations and no change tracking.** It handles one table per call: for joins, you write the SQL. The row readers are generated at build time, so nothing is compiled at run time ([How rows are read](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/row-reader.md)).
 
@@ -69,6 +70,8 @@ Install-Package cl2j.Database.SqlServer   # or cl2j.Database.MySql, or cl2j.Data
   | `cl2j.Database.MySql` | MySQL 8.0 or later | `MySqlConnector` | [MySQL provider](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/mysql.md) |
   | `cl2j.Database.PostgreSql` | PostgreSQL 13 or later | `Npgsql` | [PostgreSQL provider](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/postgresql.md) |
 
+- Optional, for SQL Server and Azure SQL Database: [`cl2j.Database.SqlServer.Maintenance`](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/sqlserver-maintenance.md) refreshes stale statistics and rebuilds half-empty indexes within a time budget, for a database with no agent to schedule that work.
+
   The examples below use SQL Server; the provider pages show the same wiring for the other two. To write another provider, see [Implementing a provider](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/implementing-a-provider.md); a related engine can be supported by [deriving one of these three](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/implementing-a-provider.md#a-related-engine-derive-a-provider) and overriding what differs.
 - Target framework: `net10.0`. It replaces `cl2j.DataStore.Database-deprecated` (see [Migrating](#migrating-from-cl2jdatastoredatabase-deprecated)).
 
@@ -87,7 +90,7 @@ Every page lists what the repository's tests prove and says plainly what the lib
 | Rules for every class of one database: table and column naming, the key, the default string length | [Conventions](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/model-configuration.md#conventions) |
 | Who supplies a key (server, key generator, caller), key generators of any type, typed ids, `NewKey<TKey>`, identity, string keys | [Keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/keys.md) |
 | Queries by example, by key and by batch of keys, raw SQL, interpolated SQL with `Sql($"...")` (every hole a parameter), `AnsiString` for a `varchar` column, `Exists`, streaming with `IAsyncEnumerable<T>` | [Queries](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/queries.md) |
-| Insert, update (whole row or one column), delete | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
+| Insert, update (whole row or one column), delete, `Upsert` and `InsertIfNotExists` | [Insert, update and delete](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md) |
 | Bulk insert from a list or a lazy sequence, streamed | [Bulk insert](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/bulk-insert.md) |
 | Properties stored as JSON | [JSON columns](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/json-columns.md) |
 | Properties of your own types (`Email`, `Money`, `OrderId`) through type handlers | [Type handlers](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-handlers.md) |
@@ -117,13 +120,12 @@ services.AddSqlServerDatabase(o => o.ConnectionString = connectionString);
 
 <!-- compiled: Readme4 -->
 ```cs
-[Table("Order")]
 public class Order
 {
-    [Column(Name = "Id", IsKey = true)]
+    [Column(IsKey = true)]
     public int Id { get; set; }
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 
@@ -188,22 +190,21 @@ A table is a class with attributes from `cl2j.Database.DataAnnotations`. Every p
 [Table("Sample", Schema = "dbo")]
 public class Sample
 {
-    [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
+    [Column(IsKey = true, KeyGenerator = typeof(GuidV7KeyGenerator))]
     public Guid Id { get; set; }
 
-    [Column(Name = "Name", Length = 100, Required = true)]
+    [Column(Length = 100, Required = true)]
     public string Name { get; set; } = null!;
 
-    [Column(Name = "Note", Length = 500)]            // nullable: Required is false
+    [Column(Length = 500)]                           // nullable: Required is false
     public string? Note { get; set; }
 
-    [Column(Name = "Price", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Price { get; set; }
 
-    [Column(Name = "CreatedAt")]
     public DateTimeOffset CreatedAt { get; set; }
 
-    [Column(Name = "Tags", Json = true)]             // serialized to an nvarchar(max) column (SQL Server)
+    [Column(Json = true)]                            // serialized to an nvarchar(max) column (SQL Server)
     public List<string> Tags { get; set; } = [];
 
     [Ignore]
@@ -217,6 +218,9 @@ public class Sample
 | `[Column]` | `Name` (defaults to the property name), `TypeName` (raw provider type, overrides the mapping), `Length`, `Decimals`, `IsKey`, `KeySource`, `KeyGenerator`, `Required`, `Json`, `Default` |
 | `[ForeignKey(name, referenceTable, referenceField, referenceSchema)]` | Emitted as a constraint by `CreateTable`. `referenceSchema` is optional. |
 | `[Ignore]` | The property is not a column. |
+
+- **Names are optional.** `[Table("Sales")]` and `[Column(Name = "client_name")]` are for a name that differs from the class or the property, or that a [naming convention](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/model-configuration.md#conventions) must not change. A property that needs no setting needs no `[Column]`.
+- **`Required = true` makes a column `NOT NULL`**, and reading a `NULL` from it throws. The C# type does not: `string` and `string?` declare the same nullable column, and a `NULL` in a `decimal` without `Required` reads as `0`. Keys and non-nullable enums are `NOT NULL` without it.
 
 Details: [Entities and attributes](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/entities-and-attributes.md).
 
@@ -244,7 +248,7 @@ A string key a generator makes is a prefix and 32 hexadecimal characters, which 
 
 Three things to know:
 
-- **`string` and `char` columns are `varchar`, not `nvarchar`** (JSON columns are `nvarchar`). A character outside the column collation is stored as `?` with no error. Use `TypeName = "nvarchar(100)"` when you need Unicode.
+- **`string` and `char` columns are `varchar`, not `nvarchar`** (JSON columns are `nvarchar`). A character outside the column collation is stored as `?` or a look-alike, with no error. Use `TypeName = "nvarchar(100)"` when you need Unicode, and on a key or a `match` column whose values come from people ([which values](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/type-mapping.md#strings-are-varchar-not-nvarchar)).
 - **`Default` is appended to the DDL as `DEFAULT <value>`, but the library's own `Insert` never relies on it:** it sends every column the server does not supply, so a `null` property is written as `NULL`.
 - **A key of type `Guid` the server supplies is left to the server** (`DEFAULT NEWID()`): on `Insert`, a value set on the property is ignored.
 
@@ -314,6 +318,7 @@ Notes:
 - A query by example with a `null` property matches nothing (it becomes `= NULL`); write `IS NULL` in SQL for that.
 - `Insert<TOut>(item)` returns the value of the `IDENTITY` column for `int`/`long` keys. `Insert` also writes that value onto the entity's key property; `BulkInsert` does not read identities back.
 - `BulkInsert` leaves out the same key columns as `Insert`: the keys the server supplies. A key with a generator is generated as the rows are read, and a caller key is sent. The rows are streamed: a lazy sequence is read once, during the write, and until it is over no other operation of the library may use that connection. It uses `DatabaseOptions.BulkInsertTimeout` of the database or session that runs it, or the connection timeout when it is unset. It is not on `IDatabase`.
+- `Upsert(item)` adds the row or writes the one with its key, and `InsertIfNotExists(item)` adds it only when it is absent; both can name a unique column instead of the key (not on MySQL). See [Upsert and InsertIfNotExists](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/insert-update-delete.md#upsert-and-insertifnotexists).
 - `CreateTable` generates a `CREATE TABLE` from the attributes; it does not migrate an existing table, and it does not create the schema.
 - `BuildSelectStatement(sql)` on a table view returns the `SELECT` the library would build for `T`, optionally followed by your own `WHERE`/`ORDER BY` text.
 
@@ -393,15 +398,28 @@ public sealed class TicketKeys : KeyGenerator<string>
         => "tck_" + Guid.CreateVersion7().ToString("N");
 }
 
-[Table("Ticket")]
 public class Ticket
 {
-    [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(TicketKeys), Length = 36)]
+    [Column(IsKey = true, KeyGenerator = typeof(TicketKeys), Length = 36)]
     public string Id { get; set; } = null!;
 }
 ```
 
 Keep the generated length within the column `Length`. Each database has its own instance of a generator. [Keys](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/keys.md#key-generators) has the rules: where the instance comes from, generators of other key types and typed ids.
+
+# Upgrading from 7.0 to 7.1
+
+No signature of 7.0 was removed or changed. Move every `cl2j.*` reference to 7.1.0 together. What can behave
+differently:
+
+- **SQL Server**: on a key or a `varchar` column, a string holding a character outside ASCII is now compared as
+  `nvarchar`, so that it matches only its own row, and the index of the column may be scanned. Declare `nvarchar`
+  a column whose values are often accented.
+- `Exists(filter)` and `QuerySingle(filter)` ask for one row.
+- **MySQL**: the driver moves to [MySqlConnector 3.1](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/cl2j.Database/docs/providers/mysql.md#upgrading-to-71-mysqlconnector-31).
+
+The [release notes](https://github.com/CL2J-Technologies/dotnet-toolkit/blob/main/docs/releases/7.1.0.md) give the
+whole list.
 
 # Migrating to 7.0
 

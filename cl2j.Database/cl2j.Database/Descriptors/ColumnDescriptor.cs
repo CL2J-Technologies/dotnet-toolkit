@@ -26,6 +26,9 @@ namespace cl2j.Database.Descriptors
         /// <summary>Set when <see cref="Name"/> can be the name of a parameter as it is.</summary>
         internal bool KeepsName { get; set; }
 
+        //The second parameter of a column that an upsert matches on, given with the first.
+        internal string? SearchName { get; set; }
+
         //What a parameter object of raw SQL is bound under. The caller wrote the names of its
         //properties in the SQL, so a name stays even where another differs by case alone.
         //A convention renames the column, never a parameter the caller wrote in SQL.
@@ -130,7 +133,8 @@ namespace cl2j.Database.Descriptors
         ///     such as <c>GetJsonColumnType</c> take: built from the resolved settings, not read from
         ///     the attribute on the property. The name, the key source and the key generator come from
         ///     <see cref="ColumnAttribute"/>, which still holds them as declared, on the attribute or
-        ///     in code. Built on first use, once the descriptor is complete.
+        ///     in code. <c>IsKey</c> says whether the column is a key of its table, however that was
+        ///     declared. Built on first use, once the descriptor is complete.
         /// </summary>
         internal ColumnAttribute ResolvedAttribute => resolvedAttribute ??= new ColumnAttribute
         {
@@ -138,7 +142,7 @@ namespace cl2j.Database.Descriptors
             TypeName = TypeName ?? string.Empty,
             Length = Length,
             Decimals = Decimals,
-            IsKey = ColumnAttribute.IsKey,
+            IsKey = IsKey,
             Required = Required,
             Json = Json,
             Default = Default ?? string.Empty,
@@ -213,9 +217,9 @@ namespace cl2j.Database.Descriptors
 
         public override string ToString()
         {
-            //The declared name and whether the attribute says it is a key have no setting of their own:
-            //they are read from the attribute, so the text stays what 6.7 wrote.
-            return $"{Name} Column[Name={ColumnAttribute.Name}, TypeName={TypeName}, Key={(ColumnAttribute.IsKey ? "Key" : "None")}, Required={Required}, Json={Json}, Length={Length}, Decimals={Decimals}, Default={Default}]";
+            //The declared name has no setting of its own: it is read from the attribute, so the text
+            //stays what 6.7 wrote.
+            return $"{Name} Column[Name={ColumnAttribute.Name}, TypeName={TypeName}, Key={(IsKey ? "Key" : "None")}, Required={Required}, Json={Json}, Length={Length}, Decimals={Decimals}, Default={Default}]";
         }
     }
 }

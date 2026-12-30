@@ -57,6 +57,8 @@ method public System.Threading.Tasks.Task cl2j.Database.IDatabaseTable<T>.Create
 method public System.Threading.Tasks.Task cl2j.Database.IDatabaseTable<T>.DropTable(System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task cl2j.Database.IDatabaseTable<T>.DropTableIfExists(System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task cl2j.Database.IDatabaseTable<T>.UpdateColumn<TValue>(T item, string columnName, TValue? value, System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task cl2j.Database.IDatabaseTable<T>.Upsert(T item, System.Linq.Expressions.Expression<System.Func<T, object?>>? match = null, System.Linq.Expressions.Expression<System.Func<T, object?>>? insertOnly = null, System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task cl2j.Database.IDatabaseTable<T>.Upsert(T item, System.Threading.CancellationToken cancellationToken)
 method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.Databases.BaseDatabase.Query<T>(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.Databases.IDatabase.Query<T>(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<System.Collections.Generic.List<T>> cl2j.Database.Databases.IDatabaseSession.Query<T>(string sql, object? param = null, System.Threading.CancellationToken cancellationToken = default)
@@ -73,6 +75,8 @@ method public System.Threading.Tasks.Task<T?> cl2j.Database.SqlStatement.QuerySi
 method public System.Threading.Tasks.Task<TKey> cl2j.Database.IDatabaseTable<T>.NewKey<TKey>(System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<TOut?> cl2j.Database.IDatabaseTable<T>.Insert<TOut>(T item, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<bool> cl2j.Database.IDatabaseTable<T>.Exists(object filter, System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task<bool> cl2j.Database.IDatabaseTable<T>.InsertIfNotExists(T item, System.Linq.Expressions.Expression<System.Func<T, object?>>? match, System.Threading.CancellationToken cancellationToken = default)
+method public System.Threading.Tasks.Task<bool> cl2j.Database.IDatabaseTable<T>.InsertIfNotExists(T item, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<bool> cl2j.Database.IDatabaseTable<T>.TableExists(System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<cl2j.Database.Databases.IDatabaseSession> cl2j.Database.Databases.BaseDatabase.BeginTransaction(System.Data.IsolationLevel isolationLevel = System.Data.IsolationLevel.Unspecified, System.Threading.CancellationToken cancellationToken = default)
 method public System.Threading.Tasks.Task<cl2j.Database.Databases.IDatabaseSession> cl2j.Database.Databases.BaseDatabase.OpenSession(System.Threading.CancellationToken cancellationToken = default)
@@ -101,14 +105,17 @@ method public bool cl2j.Database.Descriptors.TableDescriptor.IsKey(cl2j.Database
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetCreateTableStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetDeleteStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetDropTableStatement(cl2j.Database.Descriptors.TableDescriptor table)
+method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetInsertIfNotExistsStatement(cl2j.Database.CommandBuilders.UpsertDescriptor upsert)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetInsertStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetQueryByKeyStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetQueryByKeysStatement(cl2j.Database.Descriptors.TableDescriptor table, System.Collections.Generic.IEnumerable<object> values)
+method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetQuerySingleStatement(cl2j.Database.Descriptors.TableDescriptor table, System.Type paramType)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetQueryStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetQueryStatement(cl2j.Database.Descriptors.TableDescriptor table, System.Type paramType)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetTableExistsStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetUpdateColumnStatement(cl2j.Database.Descriptors.TableDescriptor table, string columnName)
 method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetUpdateStatement(cl2j.Database.Descriptors.TableDescriptor table)
+method public cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.ICommandBuilder.GetUpsertStatement(cl2j.Database.CommandBuilders.UpsertDescriptor upsert)
 method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.Decimals(int decimals)
 method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.Default(string value)
 method public cl2j.Database.Configuration.ColumnBuilder<T> cl2j.Database.Configuration.ColumnBuilder<T>.ForeignKey(string name, string referenceTable, string referenceField, string? referenceSchema = null)
@@ -178,6 +185,7 @@ method public static cl2j.Database.Databases.IDatabaseBuilder cl2j.Database.Data
 method public static cl2j.Database.Descriptors.TableDescriptor cl2j.Database.Descriptors.TableDescriptorFactory.Create(System.Type type, cl2j.Database.Descriptors.IDatabaseFormatter formatter)
 method public static cl2j.Database.Helpers.DbRowReader<T> cl2j.Database.Helpers.DbReaderExtensions.GetRowReader<T>(cl2j.Database.Descriptors.TableDescriptor tableDescriptor)
 method public static float cl2j.Database.Helpers.DbReaderValues.ToSingle(object value)
+method public static string cl2j.Database.CommandBuilders.UpsertDescriptor.SearchParameterName(cl2j.Database.Descriptors.ColumnDescriptor column)
 method public static string cl2j.Database.Configuration.NamingConventions.SnakeCase(string name)
 method public static void cl2j.Database.Helpers.GeneratedDbReaders.Register<T>(string shape, string[] columnNames, System.Func<System.Data.Common.DbDataReader, int[], object?[]?, T> read)
 method public string cl2j.Database.Descriptors.IDatabaseFormatter.FormatColumnName(string name)
@@ -190,14 +198,17 @@ method public virtual bool cl2j.Database.CommandBuilders.RelationalCommandBuilde
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetCreateTableStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetDeleteStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetDropTableStatement(cl2j.Database.Descriptors.TableDescriptor table)
+method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetInsertIfNotExistsStatement(cl2j.Database.CommandBuilders.UpsertDescriptor upsert)
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetInsertStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetQueryByKeyStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetQueryByKeysStatement(cl2j.Database.Descriptors.TableDescriptor table, System.Collections.Generic.IEnumerable<object> values)
+method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetQuerySingleStatement(cl2j.Database.Descriptors.TableDescriptor table, System.Type paramType)
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetQueryStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetQueryStatement(cl2j.Database.Descriptors.TableDescriptor table, System.Type paramType)
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetTableExistsStatement(cl2j.Database.Descriptors.TableDescriptor table)
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetUpdateColumnStatement(cl2j.Database.Descriptors.TableDescriptor table, string columnName)
 method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetUpdateStatement(cl2j.Database.Descriptors.TableDescriptor table)
+method public virtual cl2j.Database.CommandBuilders.TextStatement cl2j.Database.CommandBuilders.RelationalCommandBuilder.GetUpsertStatement(cl2j.Database.CommandBuilders.UpsertDescriptor upsert)
 method public virtual string cl2j.Database.CommandBuilders.RelationalCommandBuilder.FormatColumnName(string name)
 method public virtual string cl2j.Database.CommandBuilders.RelationalCommandBuilder.FormatParameterName(string name)
 method public virtual string cl2j.Database.CommandBuilders.RelationalCommandBuilder.FormatTableName(string table, string? schema = null)
@@ -224,6 +235,9 @@ property public Microsoft.Extensions.Logging.LogLevel cl2j.Database.Databases.Da
 property public Microsoft.Extensions.Logging.LogLevel cl2j.Database.Databases.DatabaseOptions.TraceLevel { get; set; }
 property public System.Collections.Generic.IList<cl2j.Database.CommandBuilders.StatementParameter> cl2j.Database.CommandBuilders.TextStatement.Parameters { get; }
 property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.CommandBuilders.BulkWrite.Columns { get; }
+property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.CommandBuilders.UpsertDescriptor.Insert { get; }
+property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.CommandBuilders.UpsertDescriptor.Match { get; }
+property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.CommandBuilders.UpsertDescriptor.Update { get; }
 property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.Descriptors.TableDescriptor.Columns { get; init; }
 property public System.Collections.Generic.IReadOnlyList<cl2j.Database.Descriptors.ColumnDescriptor> cl2j.Database.Descriptors.TableDescriptor.Keys { get; init; }
 property public System.Collections.Generic.IReadOnlyList<string> cl2j.Database.Helpers.DbRowReader<T>.ColumnNames { get; }
@@ -240,6 +254,7 @@ property public System.Type cl2j.Database.Keys.KeyGenerator<TKey>.KeyType { get;
 property public System.Type? cl2j.Database.DataAnnotations.ColumnAttribute.KeyGenerator { get; set; }
 property public abstract System.Type cl2j.Database.TypeHandlers.TypeHandler.ClrType { get; }
 property public abstract System.Type cl2j.Database.TypeHandlers.TypeHandler.StoredType { get; }
+property public bool cl2j.Database.CommandBuilders.UpsertDescriptor.MatchesKey { get; }
 property public bool cl2j.Database.DataAnnotations.ColumnAttribute.IsKey { get; set; }
 property public bool cl2j.Database.DataAnnotations.ColumnAttribute.Json { get; set; }
 property public bool cl2j.Database.DataAnnotations.ColumnAttribute.Required { get; set; }
@@ -255,6 +270,7 @@ property public cl2j.Database.Descriptors.IDatabaseFormatter cl2j.Database.Comma
 property public cl2j.Database.Descriptors.IDatabaseFormatter cl2j.Database.CommandBuilders.RelationalCommandBuilder.DatabaseFormatter { get; }
 property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.BulkWrite.Table { get; }
 property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.TextStatement.TableDescriptor { get; set; }
+property public cl2j.Database.Descriptors.TableDescriptor cl2j.Database.CommandBuilders.UpsertDescriptor.Table { get; }
 property public cl2j.Database.Keys.IKeyGenerator? cl2j.Database.Descriptors.ColumnDescriptor.KeyGenerator { get; }
 property public cl2j.Database.Keys.KeyOrdering cl2j.Database.DataAnnotations.ColumnAttribute.KeyOrdering { get; set; }
 property public cl2j.Database.Keys.KeyOrdering cl2j.Database.Keys.PrefixedStringKeyGenerator.Ordering { get; }
@@ -336,6 +352,7 @@ type public readonly record struct cl2j.Database.AnsiString : System.IEquatable<
 type public ref struct cl2j.Database.SqlInterpolatedStringHandler
 type public sealed class cl2j.Database.CommandBuilders.BulkWrite
 type public sealed class cl2j.Database.CommandBuilders.StatementParameter
+type public sealed class cl2j.Database.CommandBuilders.UpsertDescriptor
 type public sealed class cl2j.Database.Configuration.ColumnBuilder<T> where T : class
 type public sealed class cl2j.Database.Configuration.ConventionsBuilder
 type public sealed class cl2j.Database.Configuration.EntityBuilder<T> where T : class

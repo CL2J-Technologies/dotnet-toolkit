@@ -6,6 +6,7 @@ using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
+using cl2j.Database.Keys;
 using MySqlConnector;
 
 namespace cl2j.Database.MySql
@@ -57,6 +58,72 @@ namespace cl2j.Database.MySql
         //the database of the connection.
         /// <inheritdoc />
         protected override string CurrentSchemaExpression => "DATABASE()";
+
+        //More than one row where one value is wanted: the server fails the statement.
+        private const string FailedCheck = "(SELECT 1 UNION ALL SELECT 2)";
+
+        //What LAST_INSERT_ID holds when InsertIfNotExists found the row. A row added leaves 0, or the number
+        //the server gave a column outside the key: never this one, the largest there is.
+        private const string Found = "18446744073709551615";
+
+        /// <summary>
+        ///     <c>INSERT ... ON DUPLICATE KEY UPDATE</c>, matched on the primary key only: MySQL cannot
+        ///     choose the index. A duplicate found on another unique index fails the statement instead
+        ///     of writing over that row.
+        /// </summary>
+        /// <exception cref="NotSupportedException">The match is not the primary key.</exception>
+        public override TextStatement GetUpsertStatement(UpsertDescriptor upsert)
+        {
+            ArgumentNullException.ThrowIfNull(upsert);
+
+            var set = string.Concat(upsert.Update.Select(c => $", {c.NameFormatted}={FormatParameterName(c.ParameterName)}"));
+
+            return new TextStatement { TableDescriptor = upsert.Table, Text = GetInsertOnKeyText(upsert, string.Empty) + set };
+        }
+
+        /// <summary>
+        ///     The same, with no column to update. <c>LAST_INSERT_ID</c> is set when the row was found,
+        ///     so that the statement answers a row only for one that was added.
+        /// </summary>
+        /// <exception cref="NotSupportedException">The match is not the primary key.</exception>
+        public override TextStatement GetInsertIfNotExistsStatement(UpsertDescriptor upsert)
+        {
+            ArgumentNullException.ThrowIfNull(upsert);
+
+            return new TextStatement
+            {
+                TableDescriptor = upsert.Table,
+                Text = "DO LAST_INSERT_ID(0);" + GetInsertOnKeyText(upsert, $" AND LAST_INSERT_ID({Found})>0")
+                    + $";SELECT 1 FROM DUAL WHERE LAST_INSERT_ID()<>{Found}"
+            };
+        }
+
+        //MySQL has its own error for a deadlock, and rolls the statement back whole.
+        internal override RunAgain RunAgainAfter(DbException error)
+            => error is MySqlException { Number: 1213 } ? RunAgain.Again : RunAgain.Never;
+
+        //The check that no other unique index was met answers as a subquery of several rows does. A
+        //row found by its key that takes the value of another is the duplicate the server reports.
+        internal override DatabaseException? UpsertFailure(DbException error, TableDescriptor table)
+            => error is MySqlException { Number: 1242 or 1062 }
+                ? new DatabaseException($"'{table.Name}': another unique index already holds a value of the row, so it was not written.", error)
+                : null;
+
+        //The insert, up to the assignment that fails unless the row found has the key of the call.
+        private string GetInsertOnKeyText(UpsertDescriptor upsert, string alsoWhenFound)
+        {
+            if (!upsert.MatchesKey)
+                throw new NotSupportedException("Upsert and InsertIfNotExists on MySQL match the primary key only: MySQL cannot choose the index"
+                    + " a duplicate is found on, so another match could write over a row other than the one asked for.");
+
+            var columns = string.Join(',', upsert.Insert.Select(c => c.NameFormatted));
+            var values = string.Join(',', upsert.Insert.Select(c => FormatParameterName(c.ParameterName)));
+            var sameKey = string.Join(" AND ", upsert.Match.Select(c => $"{c.NameFormatted}={FormatParameterName(c.ParameterName)}"));
+            var key = upsert.Match[0].NameFormatted;
+
+            return $"INSERT INTO {upsert.Table.NameFormatted} ({columns}) VALUES ({values}) ON DUPLICATE KEY UPDATE"
+                + $" {key}=IF({sameKey}{alsoWhenFound}, {key}, {FailedCheck})";
+        }
 
         /// <inheritdoc />
         protected override string QuoteIdentifier(string name)

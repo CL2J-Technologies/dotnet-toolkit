@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using cl2j.Database.CommandBuilders;
 using Microsoft.Extensions.Logging;
 
@@ -23,9 +24,27 @@ namespace cl2j.Database.Databases
         /// </summary>
         public Func<CancellationToken, Task>? BeforeOperation { get; init; }
 
+        /// <summary>
+        ///     Whether the database opened the connection for this operation alone, so that nothing but an
+        ///     ambient transaction can be on it.
+        /// </summary>
+        public bool OpenedForThisCall { get; init; }
+
+        /// <summary>Whether the connection is one the database opened and closes itself.</summary>
+        public bool OwnsConnection { get; init; }
+
+        /// <summary>
+        ///     Whether an operation that failed may be run again, outside an ambient transaction: the
+        ///     connection was opened for it alone, or it is that of a session on a server that writes
+        ///     nothing more in a transaction an error ended. Elsewhere the connection may be in a
+        ///     transaction the library was not told of, and a second run would write outside it.
+        /// </summary>
+        public bool CanRunAgain => Transaction is null && (OpenedForThisCall
+            || (OwnsConnection && CommandBuilder is RelationalCommandBuilder { RefusesStatementsInAFailedTransaction: true }));
+
         /// <summary>Runs <see cref="BeforeOperation"/>, or opens the connection when it is closed.</summary>
         public Task Prepare(CancellationToken cancellationToken)
-            => BeforeOperation?.Invoke(cancellationToken) ?? ConnectionExtensions.EnsureConnectionOpen(Connection, cancellationToken);
+            => BeforeOperation?.Invoke(cancellationToken) ?? TableOperations.EnsureConnectionOpen(Connection, cancellationToken);
 
         /// <summary>
         ///     A command of <paramref name="sql"/> on the connection, in the transaction. Every command
@@ -45,5 +64,15 @@ namespace cl2j.Database.Databases
 
         /// <summary>Writes <paramref name="text"/> to the logger, at the trace level of the options.</summary>
         public void Trace(string text) => Logger.Log(Options.TraceLevel, text);
+
+        /// <summary>
+        ///     Writes an interpolated text to the logger, at the trace level of the options. The text is
+        ///     only built, and its values only formatted, when the logger takes that level.
+        /// </summary>
+        public void Trace([InterpolatedStringHandlerArgument("")] ref TraceText text)
+        {
+            if (text.Enabled)
+                Trace(text.ToStringAndClear());
+        }
     }
 }

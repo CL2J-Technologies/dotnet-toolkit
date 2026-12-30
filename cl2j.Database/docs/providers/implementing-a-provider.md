@@ -227,6 +227,8 @@ Each statement method takes the `TableDescriptor` of the table it is for: `GetIn
 so on for `GetTableExistsStatement`, `GetDropTableStatement`, `GetCreateTableStatement`, `GetUpdateStatement`,
 `GetUpdateColumnStatement`, `GetDeleteStatement`, `GetQueryStatement` (with and without a filter type),
 `GetQueryByKeyStatement` and `GetQueryByKeysStatement`. There is no overload that takes a `Type`.
+`GetUpsertStatement` and `GetInsertIfNotExistsStatement` take an `UpsertDescriptor` instead: see
+[Upsert statements](../extending.md#upsert-statements).
 
 - **Override the member that takes the `TableDescriptor`.** It serves the default table and any other one.
 - Take every name from the descriptor (`table.NameFormatted`, `table.Name`, `table.Schema`, the
@@ -236,6 +238,8 @@ so on for `GetTableExistsStatement`, `GetDropTableStatement`, `GetCreateTableSta
   `TableDescriptor` (and `ColumnDescriptor`) with an object initializer. The `ColumnAttribute` of a described
   column (`column.ColumnAttribute`, and the one `GetJsonColumnType` receives) is frozen too: writing to one of
   its settings throws `InvalidOperationException`.
+- **The text depends on the table alone.** For the default table of a type, each statement is asked for once and
+  kept with the command builder: a method is not called again when something else changes.
 - Keep the parameter names the base uses: the core binds by name. The parameter of a column is
   `FormatParameterName(column.ParameterName)`, not `column.Name`.
 - Calling one with `null` or `default` binds to this member and throws `ArgumentNullException`: there is no table

@@ -1,9 +1,12 @@
 ﻿using System.Data.Common;
 using System.Globalization;
+using System.Numerics;
+using System.Text;
 using cl2j.Database.CommandBuilders;
 using cl2j.Database.DataAnnotations;
 using cl2j.Database.Descriptors;
 using cl2j.Database.Exceptions;
+using cl2j.Database.Keys;
 using Microsoft.Data.SqlClient;
 
 namespace cl2j.Database.SqlServer
@@ -19,6 +22,60 @@ namespace cl2j.Database.SqlServer
         public override bool Support(DbConnection connection)
         {
             return connection is SqlConnection;
+        }
+
+        /// <summary>
+        ///     The text of <c>GetQueryStatement</c> with <c>TOP (1)</c>, so that the server sends one row
+        ///     of those that match. A text written by an override is left as it is.
+        /// </summary>
+        public override TextStatement GetQuerySingleStatement(TableDescriptor table, Type paramType)
+        {
+            var statement = base.GetQuerySingleStatement(table, paramType);
+            if (statement.Text != base.GetQueryStatement(table, paramType).Text)
+                return statement;
+
+            //A new one: an override may give the same statement to every caller.
+            var single = new TextStatement
+            {
+                TableDescriptor = statement.TableDescriptor,
+                Text = "SELECT TOP (1) " + statement.Text["SELECT ".Length..]
+            };
+            foreach (var parameter in statement.Parameters)
+                single.Parameters.Add(parameter);
+
+            return single;
+        }
+
+        /// <summary>
+        ///     The <c>SELECT</c> of <c>QueryKeys</c>. SQL Server keeps a plan for each number of
+        ///     parameters, so beyond sixteen keys the list is rounded up by repeating its last key,
+        ///     which changes no row: at most an eighth more parameters than keys,
+        ///     never above <see cref="RelationalCommandBuilder.MaxKeysPerStatement"/>.
+        /// </summary>
+        public override TextStatement GetQueryByKeysStatement(TableDescriptor table, IEnumerable<object> values)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+
+            List<object> keys = [.. values];
+            var length = PaddedLength(keys.Count);
+            while (keys.Count < length)
+                keys.Add(keys[^1]);
+
+            return base.GetQueryByKeysStatement(table, keys);
+        }
+
+        //Up to 16 keys as they are, then eight lengths between a power of two and the next: at most an
+        //eighth of parameters more than asked, and 72 statements per table up to 2,000 keys.
+        private int PaddedLength(int count)
+        {
+            if (count <= 16)
+                return count;
+
+            var step = (int)BitOperations.RoundUpToPowerOf2((uint)count) / 16;
+            var length = Math.Min((count + step - 1) / step * step, MaxKeysPerStatement);
+
+            //A caller of its own may give more keys than one statement takes.
+            return Math.Max(length, count);
         }
 
         //The server compares parameter names by its collation, which takes more for one than case:
@@ -68,7 +125,10 @@ namespace cl2j.Database.SqlServer
 
             //Outside any transaction the copy has one of its own, so that a copy that fails or is
             //cancelled writes nothing: it would keep the rows it had sent.
-            var options = write.Transaction is null && !await IsInATransaction(sqlConnection, cancellationToken)
+            //A connection opened for this call is in no transaction unless one is ambient, which needs no
+            //question to the server.
+            var isOutsideOfAny = write.OpenedForThisCall && System.Transactions.Transaction.Current is null;
+            var options = write.Transaction is null && (isOutsideOfAny || !await IsInATransaction(sqlConnection, cancellationToken))
                 ? SqlBulkCopyOptions.UseInternalTransaction
                 : SqlBulkCopyOptions.Default;
             using var bulkCopy = new SqlBulkCopy(sqlConnection, options, write.Transaction as SqlTransaction);
@@ -91,6 +151,89 @@ namespace cl2j.Database.SqlServer
             command.CommandText = "SELECT @@TRANCOUNT";
             return (int)(await command.ExecuteScalarAsync(cancellationToken))! > 0;
         }
+
+        //The calls of an upsert lock ranges of the index of the match, and can end each other on one
+        //that is not the primary key.
+        internal override RunAgain RunAgainAfter(DbException error)
+            => error is SqlException { Number: 1205 } ? RunAgain.Again : base.RunAgainAfter(error);
+
+        /// <summary>
+        ///     One batch: <c>UPDATE</c> under <c>UPDLOCK, SERIALIZABLE</c>, which holds the row or the
+        ///     place where it would be, then <c>INSERT</c> when nothing was updated. A call made in no
+        ///     transaction opens one, with <c>XACT_ABORT</c> so that a failure or a cancellation leaves
+        ///     nothing behind. For another match than the key, more than one matching row is refused
+        ///     before anything is written, and the key of the row is selected.
+        /// </summary>
+        public override TextStatement GetUpsertStatement(UpsertDescriptor upsert)
+        {
+            ArgumentNullException.ThrowIfNull(upsert);
+
+            var table = upsert.Table.NameFormatted;
+            var where = GetMatchClause(upsert);
+
+            //One statement that writes: it needs no transaction of its own.
+            if (upsert.MatchesKey && upsert.Update.Count == 0)
+                return new TextStatement { TableDescriptor = upsert.Table, Text = GetInsertWhereNoneText(upsert, where) + ";" };
+
+            var text = new StringBuilder("DECLARE @cl2j_own bit = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;\n")
+                .Append("IF @cl2j_own = 1 BEGIN SET XACT_ABORT ON; BEGIN TRANSACTION; END;\n");
+
+            if (!upsert.MatchesKey)
+            {
+                var message = $"More than one row of {table} matches: the match of an upsert names one row.".Replace("'", "''", StringComparison.Ordinal);
+                text.Append($"IF (SELECT COUNT(*) FROM (SELECT TOP (2) 1 AS [x] FROM {table} WITH (UPDLOCK, SERIALIZABLE) WHERE {where}) AS [m]) > 1")
+                    .Append($" THROW 50000, N'{message}', 1;\n");
+            }
+
+            if (upsert.Update.Count > 0)
+            {
+                var set = string.Join(", ", upsert.Update.Select(c => $"{c.NameFormatted}={FormatParameterName(c.ParameterName)}"));
+                text.Append($"UPDATE {table} WITH (UPDLOCK, SERIALIZABLE) SET {set} WHERE {where};\n")
+                    .Append($"IF @@ROWCOUNT = 0 INSERT INTO {table} ({GetInsertColumns(upsert)}) VALUES ({GetInsertValues(upsert)});\n");
+            }
+            else
+                text.Append(GetInsertWhereNoneText(upsert, where)).Append(";\n");
+
+            if (!upsert.MatchesKey && upsert.Table.Keys.Count > 0)
+                text.Append($"SELECT {string.Join(',', upsert.Table.Keys.Select(k => k.NameFormatted))} FROM {table} WHERE {where};\n");
+
+            text.Append("IF @cl2j_own = 1 COMMIT;");
+
+            return new TextStatement { TableDescriptor = upsert.Table, Text = text.ToString() };
+        }
+
+        /// <summary>
+        ///     <c>INSERT ... SELECT ... WHERE NOT EXISTS</c>, the search under
+        ///     <c>UPDLOCK, SERIALIZABLE</c>: one statement, so that it needs no transaction.
+        /// </summary>
+        public override TextStatement GetInsertIfNotExistsStatement(UpsertDescriptor upsert)
+        {
+            ArgumentNullException.ThrowIfNull(upsert);
+
+            var identity = upsert.Table.Keys.FirstOrDefault(k => k.KeySource == KeySource.Server && HasIdentityReadBack(k));
+            var answer = identity is null ? "SELECT 1" : GetIdentityRetrieval(upsert.Table, identity).TrimStart(';');
+
+            return new TextStatement
+            {
+                TableDescriptor = upsert.Table,
+                Text = $"{GetInsertWhereNoneText(upsert, GetMatchClause(upsert))};\nIF @@ROWCOUNT = 1 {answer};"
+            };
+        }
+
+        private string GetMatchClause(UpsertDescriptor upsert)
+            => string.Join(" AND ", upsert.Match.Select(c => upsert.MatchesKey
+                ? $"{c.NameFormatted}={FormatParameterName(c.ParameterName)}"
+                : $"{c.NameFormatted}={FormatParameterName(UpsertDescriptor.SearchParameterName(c))} AND {c.NameFormatted}={FormatParameterName(c.ParameterName)}"));
+
+        private static string GetInsertColumns(UpsertDescriptor upsert)
+            => string.Join(',', upsert.Insert.Select(c => c.NameFormatted));
+
+        private string GetInsertValues(UpsertDescriptor upsert)
+            => string.Join(',', upsert.Insert.Select(c => FormatParameterName(c.ParameterName)));
+
+        private string GetInsertWhereNoneText(UpsertDescriptor upsert, string where)
+            => $"INSERT INTO {upsert.Table.NameFormatted} ({GetInsertColumns(upsert)}) SELECT {GetInsertValues(upsert)}"
+                + $" WHERE NOT EXISTS (SELECT 1 FROM {upsert.Table.NameFormatted} WITH (UPDLOCK, SERIALIZABLE) WHERE {where})";
 
         /// <inheritdoc />
         protected override string QuoteIdentifier(string name)

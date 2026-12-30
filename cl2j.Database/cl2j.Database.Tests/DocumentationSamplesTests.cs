@@ -10,60 +10,58 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 using cl2j.Database.Keys;
+using cl2j.Database.CommandBuilders;
+using cl2j.Database.Descriptors;
+using cl2j.Database.MySql;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace cl2j.Database.Tests.DocumentationSamples
 {
     //The entities the pages assume: Order, Customer, Product and Part. They live in this namespace so
     //that the short names of the pages resolve here.
-    [Table("Order")]
     public sealed class Order
     {
-        [Column(Name = "Id", IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(StringKeys))]
+        [Column(IsKey = true, KeySource = KeySource.Caller, Length = 36, KeyGenerator = typeof(StringKeys))]
         public string Id { get; set; } = string.Empty;
 
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
 
-    [Table("Customer")]
     public sealed class Customer
     {
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = string.Empty;
 
-        [Column(Name = "Balance", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Balance { get; set; }
     }
 
-    [Table("Product")]
     public sealed class Product
     {
-        [Column(Name = "Name", IsKey = true, Length = 100)]
+        [Column(IsKey = true, Length = 100)]
         public string Name { get; set; } = string.Empty;
 
-        [Column(Name = "Price", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Price { get; set; }
     }
 
-    [Table("Part")]
     public sealed class Part
     {
-        [Column(Name = "Code", IsKey = true, Length = 20)]
+        [Column(IsKey = true, Length = 20)]
         public string Code { get; set; } = string.Empty;
 
-        [Column(Name = "Label", Length = 100)]
+        [Column(Length = 100)]
         public string Label { get; set; } = string.Empty;
     }
 
-    [Table("Reading")]
     public sealed class Reading
     {
         public int Id { get; set; }
 
-        [Column(Name = "Sensor", Length = 10)]
+        [Column(Length = 10)]
         public string Sensor { get; set; } = string.Empty;
 
-        [Column(Name = "Value")]
         public int Value { get; set; }
     }
 
@@ -76,6 +74,34 @@ namespace cl2j.Database.Tests.DocumentationSamples
     public class DocumentationSamplesTests
     {
         private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+        //A sample of implementing-a-provider.md says which of two wins for a bool.
+        private sealed class Flagged
+        {
+            public int Id { get; set; }
+
+            public bool Active { get; set; }
+        }
+
+        [Fact]
+        public void The_mapper_of_the_provider_page_lets_a_handler_registered_for_bool_win()
+        {
+            static string CreateTable(Action<IDatabaseBuilder> register)
+            {
+                var services = new ServiceCollection();
+                register(services.AddMySqlDatabase(o => o.ConnectionString = "Server=localhost;Database=app",
+                    _ => new Pages.ProvidersImplementingAProvider.FlagsCommandBuilder()));
+
+                using var provider = services.BuildServiceProvider();
+                _ = provider.GetRequiredService<IDatabase>();
+                var builder = provider.GetRequiredService<ICommandBuilder>();
+
+                return builder.GetCreateTableStatement(TableDescriptorFactory.Create(typeof(Flagged), builder.DatabaseFormatter)).Text;
+            }
+
+            Assert.Contains("number(1)", CreateTable(_ => { }));
+            Assert.DoesNotContain("number(1)", CreateTable(b => b.AddTypeHandler<bool, string>(v => v ? "Y" : "N", v => v == "Y")));
+        }
 
         #region Run: what Sql(...) renders to
 
@@ -390,25 +416,23 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
     //The entities the migration guide (docs/migrating-to-7.md) assumes. They live in their own namespace
     //so that Order here is not the Order of the other pages.
 
-    [Table("Order")]
     public sealed class Order
     {
-        [Column(Name = "Id", Length = 40)]
+        [Column(Length = 40)]
         public string Id { get; set; } = null!;
 
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
 
-    [Table("Customer")]
     public sealed class Customer
     {
         //sample: PlainKey
-        [Column(Name = "Id", IsKey = true, Length = 36)]
+        [Column(IsKey = true, Length = 36)]
         public string Id { get; set; } = null!;
         //end sample
 
-        [Column(Name = "Balance", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Balance { get; set; }
     }
 
@@ -421,27 +445,25 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
     }
     //end sample
 
-    [Table("Shipment")]
     public sealed class Shipment
     {
         //sample: GeneratedKeyOnTheAttribute
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(ShipmentKeys), Length = 40)]
+        [Column(IsKey = true, KeyGenerator = typeof(ShipmentKeys), Length = 40)]
         public string Id { get; set; } = null!;
         //end sample
 
-        [Column(Name = "Weight", Length = 10, Decimals = 2)]
+        [Column(Length = 10, Decimals = 2)]
         public decimal Weight { get; set; }
     }
 
-    [Table("Parcel")]
     public sealed class Parcel
     {
         //sample: PrefixedKeyOnTheAttribute
-        [Column(Name = "Id", KeyPrefix = "prc_", KeyOrdering = KeyOrdering.Random, Length = 40)]
+        [Column(KeyPrefix = "prc_", KeyOrdering = KeyOrdering.Random, Length = 40)]
         public string Id { get; set; } = null!;
         //end sample
 
-        [Column(Name = "Weight", Length = 10, Decimals = 2)]
+        [Column(Length = 10, Decimals = 2)]
         public decimal Weight { get; set; }
     }
 
@@ -452,19 +474,17 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
         public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
     }
 
-    [Table("Invoice")]
     public sealed class Invoice
     {
         //sample: CallerKey
-        [Column(Name = "Id", KeySource = KeySource.Caller, KeyGenerator = typeof(InvoiceKeys), Length = 40)]
+        [Column(KeySource = KeySource.Caller, KeyGenerator = typeof(InvoiceKeys), Length = 40)]
         public string Id { get; set; } = null!;
         //end sample
 
-        [Column(Name = "Total", Length = 18, Decimals = 2)]
+        [Column(Length = 18, Decimals = 2)]
         public decimal Total { get; set; }
     }
 
-    [Table("CallerCounter")]
     public sealed class CallerCounter
     {
         [Column(IsKey = true, KeySource = KeySource.Caller)]
@@ -480,15 +500,14 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
     }
     //end sample
 
-    [Table("Ledger")]
     public sealed class Ledger
     {
         //sample: CustomGeneratorKey
-        [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(SnowflakeKeys))]
+        [Column(IsKey = true, KeyGenerator = typeof(SnowflakeKeys))]
         public long Id { get; set; }
         //end sample
 
-        [Column(Name = "Note", Length = 100)]
+        [Column(Length = 100)]
         public string Note { get; set; } = string.Empty;
     }
 
@@ -1289,6 +1308,26 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
         }
 
         [Fact]
+        public async Task The_decorator_of_the_page_forwards_its_calls_and_its_table_views()
+        {
+            var connection = new RecordingDbConnection();
+            var counting = new CountingDatabase(new SingleConnectionDatabase(new MigrationBuilder(), connection));
+
+            await counting.Execute("DELETE FROM [Order]", cancellationToken: Token);
+            await counting.Query<Order>("SELECT [Id] FROM [Order]", cancellationToken: Token);
+            await counting.QuerySingle<Order>("SELECT [Total] FROM [Order]", cancellationToken: Token);
+            await counting.Table<Order>().Query(Token);
+            await counting.Table<Order>("OrderArchive").Query(Token);
+
+            //The raw SQL calls are counted; the table views are those of the database it wraps.
+            Assert.Equal(3, counting.Calls);
+            var text = connection.Commands.Select(c => c.CommandText).ToList();
+            Assert.Equal(5, text.Count);
+            Assert.Equal(["DELETE FROM [Order]", "SELECT [Id] FROM [Order]", "SELECT [Total] FROM [Order]"], text[..3]);
+            Assert.Contains("OrderArchive", text[4]);
+        }
+
+        [Fact]
         public async Task A_fake_database_hands_out_a_fake_table_and_no_server_is_needed()
         {
             var rows = await MigrationPages.FakeTable();
@@ -1407,13 +1446,16 @@ namespace cl2j.Database.Tests.DocumentationSamples.MigrationGuide
             Assert.Throws<ArgumentNullException>(() => builder.GetQueryStatement(default!, default!));
         }
 
+        //A table, or what an upsert is written from, which carries one.
+        private static readonly Type[] TableParameters = [typeof(TableDescriptor), typeof(UpsertDescriptor)];
+
         [Fact]
         public void Nothing_on_the_command_builder_takes_a_type_in_place_of_a_table()
         {
             var statements = typeof(ICommandBuilder).GetMethods().Where(m => m.Name.StartsWith("Get", StringComparison.Ordinal) && m.Name.EndsWith("Statement", StringComparison.Ordinal)).ToList();
 
-            Assert.Equal(11, statements.Count);
-            Assert.All(statements, m => Assert.Equal(typeof(TableDescriptor), m.GetParameters()[0].ParameterType));
+            Assert.Equal(14, statements.Count);
+            Assert.All(statements, m => Assert.Contains(m.GetParameters()[0].ParameterType, TableParameters));
         }
 
         #endregion
@@ -1485,11 +1527,14 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
     {
         private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+        private const string Regenerate = "A generated sample is written from its page: run node .github/scripts/generate-doc-samples.mjs at the root of the repository. A sample written by hand is changed with its page.";
+
         private sealed record Fence(string Page, int Line, string Name, string? NotRun, string[] Code);
 
         private static readonly string[] Integration =
         [
-            "cl2j.Database.IntegrationTests", "cl2j.Database.PostgreSql.IntegrationTests", "cl2j.Database.DerivedMySql.IntegrationTests", "cl2j.Database.MySql.IntegrationTests"
+            "cl2j.Database.IntegrationTests", "cl2j.Database.PostgreSql.IntegrationTests", "cl2j.Database.DerivedMySql.IntegrationTests", "cl2j.Database.MySql.IntegrationTests",
+            "cl2j.Database.SqlServer.Maintenance.IntegrationTests"
         ];
 
         private static string DatabaseFolder()
@@ -1513,7 +1558,7 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
             yield return Path.Combine(folder, "README.md");
             foreach (var file in Directory.GetFiles(Path.Combine(folder, "docs"), "*.md", SearchOption.AllDirectories))
                 yield return file;
-            foreach (var provider in new[] { "MySql", "PostgreSql", "SqlServer" })
+            foreach (var provider in new[] { "MySql", "PostgreSql", "SqlServer", "SqlServer.Maintenance" })
                 yield return Path.Combine(folder, $"cl2j.Database.{provider}", "README.md");
         }
 
@@ -1574,7 +1619,8 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
                         samples.Add(name, Normalize(code.Where(l => !Regex.IsMatch(l.Trim(), @"^using\s+[\w.]+;$"))));
                         name = null;
                     }
-                    else if (name is not null)
+                    //A line ending with //stated checks a statement of the page and is not a line of it.
+                    else if (name is not null && !text.EndsWith(" //stated", StringComparison.Ordinal))
                     {
                         code.Add(line);
                     }
@@ -1601,8 +1647,8 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages
             Assert.NotEmpty(fences);
             foreach (var fence in fences)
             {
-                Assert.True(samples.TryGetValue(fence.Name, out var expected), $"{fence.Page}:{fence.Line} names the sample '{fence.Name}', which the tests do not have.");
-                Assert.True(expected!.SequenceEqual(fence.Code), $"The fence '{fence.Name}' ({fence.Page}:{fence.Line}) differs from its sample.\nPage:\n{string.Join('\n', fence.Code)}\nSample:\n{string.Join('\n', expected!)}");
+                Assert.True(samples.TryGetValue(fence.Name, out var expected), $"{fence.Page}:{fence.Line} names the sample '{fence.Name}', which the tests do not have. {Regenerate}");
+                Assert.True(expected!.SequenceEqual(fence.Code), $"The fence '{fence.Name}' ({fence.Page}:{fence.Line}) differs from its sample. {Regenerate}\nPage:\n{string.Join('\n', fence.Code)}\nSample:\n{string.Join('\n', expected!)}");
             }
         }
 
@@ -1904,10 +1950,9 @@ namespace cl2j.Database.Tests.DocumentationSamples.Pages.ProvidersMysql
     using cl2j.Database.TypeHandlers;
 
     //sample: ProvidersMysql2
-    [Table("BinaryKeyed")]
     public class BinaryKeyed
     {
-        [Column(Name = "Id", TypeName = "binary(16)", IsKey = true, KeySource = KeySource.Caller)]
+        [Column(TypeName = "binary(16)", IsKey = true, KeySource = KeySource.Caller)]
         public Guid Id { get; set; }
     }
     //end sample

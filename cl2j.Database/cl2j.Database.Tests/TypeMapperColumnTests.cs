@@ -37,7 +37,7 @@ namespace cl2j.Database.Tests
         private static Dictionary<string, DbType> Types(DbCommand command)
             => command.Parameters.Cast<DbParameter>().ToDictionary(p => p.ParameterName.TrimStart('@'), p => p.DbType);
 
-        private static Paper NewPaper() => new() { Id = "é-1", Day = new DateTime(2026, 1, 2), At = new DateTime(2026, 1, 2, 3, 4, 5), Title = "t" };
+        private static Paper NewPaper() => new() { Id = "e-1", Day = new DateTime(2026, 1, 2), At = new DateTime(2026, 1, 2, 3, 4, 5), Title = "t" };
 
         private static ICommandBuilder Papers()
             => TypeHandlerHarness.SqlServer(b => b.UseTypeMapper(ours => new FirstOfTypeMappers(

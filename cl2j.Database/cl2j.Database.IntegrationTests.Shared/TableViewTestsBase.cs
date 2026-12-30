@@ -269,7 +269,7 @@ namespace cl2j.Database.IntegrationTests
             var session = database.Use(connection);
 
             await Cycle<ViewTagged>(connection, throughDatabase, label => new() { Label = label }, r => r.Id);
-            await Cycle<ViewSelf>(connection, throughDatabase, label => new() { Id = "id-" + label, Label = label }, r => r.Id);
+            await Cycle<ViewCaller>(connection, throughDatabase, label => new() { Id = "id-" + label, Label = label }, r => r.Id);
             await Cycle<ViewGuid>(connection, throughDatabase, label => new() { Label = label }, r => r.Id);
             await Cycle<ViewCode>(connection, throughDatabase, label => new() { Code = "code-" + label, Label = label }, r => r.Code);
             await Cycle<ViewPair>(connection, throughDatabase, label => new() { First = "f-" + label, Second = "s-" + label, Label = label }, null);
@@ -700,7 +700,7 @@ namespace cl2j.Database.IntegrationTests
             await Drop<ViewParent>(connection, "ViewParents");
             await Drop<ViewItem>(connection, "ViewItems", ItemCopy, "ViewMapped", "ViewMappedLeft", "ViewMappedRight");
             await Drop<ViewTagged>(connection, "ViewTagged", "ViewTaggedCopy");
-            await Drop<ViewSelf>(connection, "ViewSelf", "ViewSelfCopy");
+            await Drop<ViewCaller>(connection, "ViewCaller", "ViewCallerCopy");
             await Drop<ViewGuid>(connection, "ViewGuids", "ViewGuidCopy");
             await Drop<ViewCode>(connection, "ViewCodes", "ViewCodeCopy");
             await Drop<ViewPair>(connection, "ViewPairs", "ViewPairCopy");

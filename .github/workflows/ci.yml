@@ -16,6 +16,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# It only reads the repository, whatever the default given to workflows is.
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build and test
@@ -27,7 +31,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           # The Database family check below diffs against the base branch, so it needs history.
+          # The release notes check looks for the tag of the version: fetch-tags makes that explicit.
           fetch-depth: 0
+          fetch-tags: true
 
       # cl2j.Database references cl2j.Tooling, and dotnet pack pins it at the version in force. A
       # change to it must therefore bump the Database family version in
@@ -38,10 +44,25 @@ jobs:
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: bash .github/scripts/check-database-version.sh "origin/${{ github.base_ref }}"
 
+      # publish.yml releases the version with docs/releases/<version>.md after the packages are on
+      # NuGet.org, too late to find the file missing. Same rule as above for release branches: the
+      # notes are written by the pull request into main.
+      - name: Release notes
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: node .github/scripts/release-notes.mjs
+
       # The floors are only worth what the script that reads them does: one uncovered line must fail
       # a floor of 100, and the report must not round it away. Cheap, so it runs before the build.
       - name: Coverage gate tests
         run: node --test .github/coverage/check-coverage.test.mjs
+
+      - name: Release notes script tests
+        run: node --test .github/scripts/release-notes.test.mjs
+
+      # The last of these tests runs the generator on the pages of the branch: a generated region that
+      # is not the one the generator writes fails here.
+      - name: Documentation sample generator tests
+        run: node --test .github/scripts/generate-doc-samples.test.mjs
 
       - uses: actions/setup-dotnet@v6
         with:

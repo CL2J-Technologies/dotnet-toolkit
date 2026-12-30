@@ -10,13 +10,12 @@ public class Settings
     public List<string> Tags { get; set; } = [];
 }
 
-[Table("Profile")]
 public class Profile
 {
-    [Column(Name = "Id", IsKey = true)]
+    [Column(IsKey = true)]
     public int Id { get; set; }
 
-    [Column(Name = "Settings", Json = true)]
+    [Column(Json = true)]
     public Settings? Settings { get; set; }
 }
 ```
@@ -38,13 +37,12 @@ property's initializer is something else:
 ```cs
 public class Retry { public int Count { get; set; } = 3; }
 
-[Table("Job")]
 public class Job
 {
-    [Column(Name = "Id", IsKey = true)]
+    [Column(IsKey = true)]
     public int Id { get; set; }
 
-    [Column(Name = "Retry", Json = true)]
+    [Column(Json = true)]
     public Retry Retry { get; set; } = new();
 }
 ```

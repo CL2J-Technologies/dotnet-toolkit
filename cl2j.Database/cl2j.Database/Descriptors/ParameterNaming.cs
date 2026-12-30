@@ -1,3 +1,5 @@
+using cl2j.Database.CommandBuilders;
+
 namespace cl2j.Database.Descriptors
 {
     /// <summary>Names the parameter of each column of a type, once, when the type is described.</summary>
@@ -27,6 +29,17 @@ namespace cl2j.Database.Descriptors
                     name = $"{plain}_{suffix}";
 
                 column.ParameterName = name;
+            }
+
+            //After every column has its name, so that no name of a column is taken from it.
+            foreach (var column in columns)
+            {
+                var plain = Plain(UpsertDescriptor.SearchPrefix + column.ParameterName);
+                var name = plain;
+                for (var suffix = 2; !taken.Add(name); ++suffix)
+                    name = $"{plain}_{suffix}";
+
+                column.SearchName = name;
             }
         }
 

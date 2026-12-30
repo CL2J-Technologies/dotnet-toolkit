@@ -336,25 +336,23 @@ says how the digits are made:
 
 <!-- compiled: KeysPrefix1 -->
 ```cs
-[Table("PrefixedInvoice")]
 public sealed class PrefixedInvoice
 {
     // The digits after the prefix are in the order the keys were made.
-    [Column(Name = "Id", KeyPrefix = "inv_", Length = 36)]
+    [Column(KeyPrefix = "inv_", Length = 36)]
     public string Id { get; set; } = null!;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 
-[Table("PrefixedReceipt")]
 public sealed class PrefixedReceipt
 {
     // Random digits, as 6.x made them.
-    [Column(Name = "Id", KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
+    [Column(KeyPrefix = "rcp_", KeyOrdering = KeyOrdering.Random, Length = 36)]
     public string Id { get; set; } = null!;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 ```
@@ -383,13 +381,12 @@ public sealed class OrderKeys : KeyGenerator<string>
     public override string NewKey(ColumnDescriptor column) => prefixed.NewKey(column);
 }
 
-[Table("PrefixedOrder")]
 public sealed class PrefixedOrder
 {
-    [Column(Name = "Id", IsKey = true, KeyGenerator = typeof(OrderKeys), Length = 36)]
+    [Column(IsKey = true, KeyGenerator = typeof(OrderKeys), Length = 36)]
     public string Id { get; set; } = null!;
 
-    [Column(Name = "Total", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Total { get; set; }
 }
 ```
@@ -492,7 +489,6 @@ public sealed class CompositeRow
     public string Label { get; set; } = string.Empty;
 }
 
-[Table("OrderLine")]
 public class OrderLine
 {
     [Column(Name = "OrderId", IsKey = true)] public int OrderId { get; set; }
@@ -610,8 +606,12 @@ if (one is not null)
 - `QueryKeys` sends the keys as parameters, in batches of 2000. An empty list runs no statement and
   returns an empty list.
 - Key values are always parameters, never part of the SQL text.
-- On a `varchar` key column, `QueryKey` binds the key as `varchar`, so the index stays usable. See
+- On a `varchar` key column, `QueryKey` binds a key of ASCII characters as `varchar`, so the index stays usable. A key
+  holding any other character is sent as `nvarchar`: it reaches the server whole, and the column's collation says what
+  it equals. See
   [Parameters and the plan cache](parameters-and-plan-cache.md).
+- On SQL Server, a key whose values come from people is declared `TypeName = "nvarchar(n)"`: a `varchar` column does
+  not hold every character ([which ones, and what happens](type-mapping.md#strings-are-varchar-not-nvarchar)).
 
 ## Limits
 

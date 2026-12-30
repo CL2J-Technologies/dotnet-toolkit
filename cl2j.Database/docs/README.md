@@ -24,6 +24,7 @@ An attribute-driven micro-ORM for .NET, on SQL Server, MySQL and PostgreSQL. Sta
 | [Errors and diagnostics](errors-and-diagnostics.md) | Exceptions, logging, what reaches the logs. |
 | [Edge cases](edge-cases.md) | The non-obvious behaviour, with its proof. |
 | [SQL Server provider](providers/sqlserver.md) | SQL Server specifics. |
+| [SQL Server maintenance](providers/sqlserver-maintenance.md) | Statistics and index maintenance within a time budget: `cl2j.Database.SqlServer.Maintenance`. |
 | [MySQL provider](providers/mysql.md) | MySQL 8.0.13 or later: registration, type mapping, bulk insert. |
 | [PostgreSQL provider](providers/postgresql.md) | PostgreSQL 13 or later: registration, type mapping, binary COPY. |
 | [Implementing a provider](providers/implementing-a-provider.md) | What a provider supplies, to add another database engine. |

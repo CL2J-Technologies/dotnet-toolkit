@@ -10,22 +10,21 @@ using cl2j.Database.DataAnnotations;
 [Table("Sample", Schema = "dbo")]
 public class Sample
 {
-    [Column(Name = "Id", IsKey = true)]
+    [Column(IsKey = true)]
     public int Id { get; set; }
 
-    [Column(Name = "Name", Length = 100, Required = true)]
+    [Column(Length = 100, Required = true)]
     public string Name { get; set; } = null!;
 
-    [Column(Name = "Note", Length = 500)]            // optional: Required is false
+    [Column(Length = 500)]                           // optional: Required is false
     public string? Note { get; set; }
 
-    [Column(Name = "Price", Length = 18, Decimals = 2)]
+    [Column(Length = 18, Decimals = 2)]
     public decimal Price { get; set; }
 
-    [Column(Name = "CreatedAt")]
     public DateTimeOffset CreatedAt { get; set; }
 
-    [Column(Name = "Tags", Json = true)]             // serialized to a varchar(max) column
+    [Column(Json = true)]                            // serialized to an nvarchar(max) column
     public List<string> Tags { get; set; } = [];
 
     [Ignore]
@@ -73,8 +72,11 @@ cannot carry these attributes or to override them: see [Model configuration](mod
   Put `[Ignore]` on computed or get-only properties.
 - **Column order follows the property order** of the type, and the `SELECT` the library builds lists the
   columns by name.
-- **Nullability comes from `Required`, not from C#.** `int Count` without `Required` is a nullable `int`
-  column; a `NULL` reads back as `0`. Add `Required = true` to get `NOT NULL`. Enums are the exception:
+- **Names are optional.** The table is named after the class and a column after its property. Give a name when
+  it differs, or to keep it when the property is renamed or a [naming convention](model-configuration.md#conventions)
+  is set.
+- **Nullability comes from `Required`, not from C#.** `string` and `string?` declare the same
+  column. `int Count` without `Required` is a nullable `int` column; a `NULL` reads back as `0`. Add `Required = true` to get `NOT NULL`. Enums are the exception:
   a non-nullable enum property is always declared `NOT NULL`; `Kind?` gives a nullable `int` column.
   See [Type mapping](type-mapping.md).
 - **A key is found by convention if you declare none:** a property named `Id` becomes the

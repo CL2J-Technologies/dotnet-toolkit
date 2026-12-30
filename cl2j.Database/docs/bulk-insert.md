@@ -7,15 +7,13 @@ PostgreSQL, and `MySqlBulkCopy` or multi-row `INSERT` statements on MySQL
 
 <!-- compiled: BulkInsert0 -->
 ```cs
-[Table("Reading")]
 public sealed class Reading
 {
     public int Id { get; set; }
 
-    [Column(Name = "Sensor", Length = 10)]
+    [Column(Length = 10)]
     public string Sensor { get; set; } = string.Empty;
 
-    [Column(Name = "Value")]
     public int Value { get; set; }
 }
 ```
@@ -35,18 +33,18 @@ await session.Table<Reading>().BulkInsert(rows);
 
 ## Speed
 
-From [`benchmarks/README.md`](../../benchmarks/README.md#bulk-insert), 7.0, SQL Server 2022 in a container, the first
+From [`benchmarks/README.md`](../../benchmarks/README.md#bulk-insert), 7.1.0, SQL Server 2022 in a container, the first
 of two passes of `BulkInsertBenchmarks` on one machine (read the numbers as relative; the page has the conditions and
 the error bars):
 
 | Rows | cl2j.Database `BulkInsert` | Hand-written `SqlBulkCopy` | The same, in a transaction |
 |---:|---:|---:|---:|
-| 10,000 | 29.3 ms, 6.91 MB | 22.4 ms, 7.07 MB | 25.1 ms, 7.07 MB |
-| 100,000 | 213 ms, 68.6 MB | 171 ms, 67.4 MB | 166 ms, 67.4 MB |
-| 1,000,000 | 1.57 s, 686 MB | 1.57 s, 649 MB | 1.58 s, 649 MB |
+| 10,000 | 40.8 ms, 6.89 MB | 22.4 ms, 7.07 MB | 23.6 ms, 7.07 MB |
+| 100,000 | 183 ms, 68.7 MB | 172 ms, 67.4 MB | 170 ms, 67.4 MB |
+| 1,000,000 | 1.15 s, 687 MB | 1.47 s, 649 MB | 1.52 s, 649 MB |
 
-The second pass: 30.9 ms, 189 ms and 1.17 s for `BulkInsert`, against 25.6 ms, 179 ms and 1.51 s for the hand-written
-copy and 23.9 ms, 192 ms and 1.54 s for the one in a transaction. The hand-written copy builds a `DataTable` first and
+The second pass: 29.9 ms, 186 ms and 1.14 s for `BulkInsert`, against 24.4 ms, 167 ms and 1.47 s for the hand-written
+copy and 23.6 ms, 169 ms and 1.45 s for the one in a transaction. The hand-written copy builds a `DataTable` first and
 `BulkInsert` streams the rows. The last column has `SqlBulkCopyOptions.UseInternalTransaction`, which `BulkInsert`
 uses when the connection has no transaction: it is the like-for-like baseline.
 
@@ -161,7 +159,8 @@ exception of a source is the one you get, and the connection stays usable.
 - **SQL Server.** Without a caller's transaction, the copy runs in a transaction of its own. It does not when
   the connection is already in one (a `TransactionScope`, or `EnlistTransaction`): the rows are then part of
   that transaction, and go when it rolls back. The provider asks the server with `SELECT @@TRANCOUNT`, one more
-  round trip.
+  round trip, on a connection you hand over or keep (`Use`, a session) and under a `TransactionScope`. On a
+  connection opened for the call with no ambient transaction, there is nothing to ask and it does not.
 - **MySQL.** The provider begins a transaction and commits it after the last row.
 - **PostgreSQL.** The `COPY` is one statement.
 

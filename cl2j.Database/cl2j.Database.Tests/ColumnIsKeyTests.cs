@@ -94,6 +94,74 @@ namespace cl2j.Database.Tests
             Assert.True(given.ColumnAttribute.IsKey);
         }
 
+        [Theory]
+        [InlineData(typeof(StringKeyed))]
+        [InlineData(typeof(SourceKeyed))]
+        [InlineData(typeof(GeneratorKeyed))]
+        [InlineData(typeof(PrefixKeyed))]
+        public void A_key_declared_on_the_attribute_is_shown_and_handed_to_a_hook_as_one(Type type)
+        {
+            var table = Describe(type);
+            var key = table.Columns.Single(c => c.Property.Name == "Code");
+            var other = table.Columns.Single(c => c.Property.Name == "Id");
+
+            Assert.Contains("Key=Key", key.ToString(), StringComparison.Ordinal);
+            Assert.True(key.ResolvedAttribute.IsKey);
+            Assert.Contains("Key=None", other.ToString(), StringComparison.Ordinal);
+            Assert.False(other.ResolvedAttribute.IsKey);
+        }
+
+        [Fact]
+        public void A_key_declared_in_code_or_by_the_key_convention_is_shown_as_one()
+        {
+            var services = new ServiceCollection();
+            services.AddSqlServerDatabase(o => o.ConnectionString = "Server=localhost;Database=Test")
+                .Conventions(c => c.Key(p => p.Name == "Number"))
+                .Entity<CodeKeyed>(e => e.Key(x => x.Code));
+            using var provider = services.BuildServiceProvider();
+            var builder = ((BaseDatabase)provider.GetRequiredService<IDatabase>()).CommandBuilder.DatabaseFormatter;
+
+            var given = TableDescriptorFactory.Create(typeof(CodeKeyed), builder).Columns.Single(c => c.Property.Name == "Code");
+            var conventional = TableDescriptorFactory.Create(typeof(Undeclared), builder).Columns.Single(c => c.Property.Name == "Number");
+
+            Assert.All([given, conventional], column =>
+            {
+                Assert.Contains("Key=Key", column.ToString(), StringComparison.Ordinal);
+                Assert.True(column.ResolvedAttribute.IsKey);
+            });
+        }
+
+        public sealed class SourceKeyed
+        {
+            public int Id { get; set; }
+
+            [Column(KeySource = KeySource.Caller)]
+            public string Code { get; set; } = "";
+        }
+
+        public sealed class GeneratorKeyed
+        {
+            public int Id { get; set; }
+
+            [Column(KeyGenerator = typeof(ResolvedAttributeTests.RaKeyGenerator))]
+            public string Code { get; set; } = "";
+        }
+
+        public sealed class PrefixKeyed
+        {
+            public int Id { get; set; }
+
+            [Column(KeyPrefix = "pk_", Length = 40)]
+            public string Code { get; set; } = "";
+        }
+
+        public sealed class CodeKeyed
+        {
+            public int Id { get; set; }
+
+            public string Code { get; set; } = "";
+        }
+
         public sealed class IntKeyed
         {
             public int Id { get; set; }

@@ -172,7 +172,6 @@ refused when the table is described.
 ```cs
 public enum Priority { Low, Normal, High }
 
-[Table("Ticket")]
 public class Ticket
 {
     public int Id { get; set; }
